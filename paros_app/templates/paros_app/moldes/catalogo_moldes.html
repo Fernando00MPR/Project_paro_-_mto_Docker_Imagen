@@ -4,127 +4,182 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
 <link rel="stylesheet" href="{% static 'paros_app/css/catalogos_movil.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogo_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/importar_catalogo.css' %}">
 {% endblock %}
 
 {% block title %}{% trans "Catálogo de moldes" %}{% endblock %}
 {% block content %}
 
-<div class="card-header cat-desktop-only" style="margin-bottom:16px;">
-    <div>
-        <div class="card-title">{% trans "Catálogo de moldes" %}</div>
-        <div class="card-subtitle">{% trans "Moldes registrados" %}</div>
-    </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-        {% include 'menu_app/_language_selector.html' %}
-    </div>
-</div>
+{% comment %} ═══ Escritorio (≥1024px): una sola área (la configurada) a todo lo ancho. Ver catalogo_escritorio.css / .js ═══ {% endcomment %}
+<div class="ce cat-desktop-only" id="ce" data-tipo="moldes" data-area-sel="{{ area_sel|default_if_none:'' }}">
+    <header class="ce-head">
+        <div class="ce-head-textos">
+            <h1 class="ce-titulo">{% trans "Catálogo de moldes" %}</h1>
+            <p class="ce-subtitulo">{% blocktrans count total=total_moldes %}{{ total }} molde registrado{% plural %}{{ total }} moldes registrados{% endblocktrans %}</p>
+        </div>
+        <div class="ce-head-acciones">
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
 
-{% for area in areas %}
-<div class="card cat-desktop-only" style="margin-bottom:12px; padding:0; overflow:hidden;">
-    <div style="padding:12px 16px; background:var(--surface); border-bottom:1px solid var(--border);
-                display:flex; align-items:center; gap:10px;">
-        <span style="font-weight:600; font-size:14px; color:var(--text); white-space:nowrap; cursor:pointer;"
-              onclick="toggleArea('area-{{ area.id }}')">{{ area.nombre }}</span>
-        <div style="position:relative; flex:1; max-width:260px;">
-            <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;"
-                 width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-            </svg>
-            <input type="text" placeholder="{% trans 'Buscar número o nombre…' %}"
-                   oninput="filtrarMoldes('{{ area.id }}', this.value)"
-                   onclick="event.stopPropagation()"
-                   style="width:100%;height:32px;border:1px solid var(--border);border-radius:8px;
-                          padding:0 10px 0 30px;font-size:13px;color:var(--text);
-                          background:var(--white);font-family:inherit;outline:none;">
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; margin-left:auto;" onclick="event.stopPropagation()">
-            <span id="cnt-{{ area.id }}" style="font-size:12px; color:var(--text-3); white-space:nowrap;">
-                {% blocktrans count count=area.num_moldes %}
-                    {{ count }} molde
-                {% plural %}
-                    {{ count }} moldes
-                {% endblocktrans %}
-            </span>
-            <a href="{% url 'paros:exportar_moldes_area' area.id %}" class="btn btn-ghost btn-sm">↓ {% trans "Exportar" %}</a>
-            {% if puede_gestionar %}
-                <a href="{% url 'paros:importar_moldes' %}" class="btn btn-primary btn-sm">↑ {% trans "Importar" %}</a>
-            {% endif %}
-            {% if puede_gestionar and area.num_moldes > 0 %}
-                <button type="button" class="btn btn-sm"
-                        style="border-color:var(--red); color:var(--red); background:transparent;"
-                        onclick="confirmarLimpiar(event, '{{ area.id }}', '{{ area.nombre }}', 'moldes')">
-                    🗑 {% trans "Limpiar" %}
-                </button>
-            {% endif %}
-            {% if puede_agregar %}
-                <button type="button" class="btn btn-primary btn-sm"
-                        onclick="abrirModalAgregarMolde(event, '{{ area.id }}', '{{ area.nombre }}', '/catalogos/moldes/agregar/{{ area.id }}/')">
-                    + {% trans "Agregar" %}
-                </button>
+    {% if areas %}
+    <div class="ce-cuerpo ce-cuerpo-unico">
+        <div class="ce-paneles">
+            {% for area in areas %}
+            <section class="ce-panel" id="ce-panel-{{ area.id }}" data-area-id="{{ area.id }}" aria-labelledby="ce-titulo-{{ area.id }}">
+                <div class="ce-panel-head">
+                    <div class="ce-panel-textos">
+                        <h2 class="ce-panel-titulo" id="ce-titulo-{{ area.id }}">{{ area.nombre }}</h2>
+                        <p class="ce-panel-sub">
+                            {% if area.num_moldes %}{% blocktrans count n=area.num_moldes %}{{ n }} molde{% plural %}{{ n }} moldes{% endblocktrans %}{% else %}{% trans "Sin moldes registrados" %}{% endif %}
+                        </p>
+                    </div>
+                    <div class="ce-panel-acciones">
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-sec" aria-haspopup="menu" aria-expanded="false" data-menu>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M12 5v10M5 19h14"/></svg>
+                                {% trans "Importar / Exportar" %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <div class="ce-menu-lista" role="menu" hidden>
+                                {% if puede_gestionar %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:importar_moldes' %}"
+                                    data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_moldes }}">
+                                    <span class="ce-menu-icono ce-icono-azul"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Importar desde Excel" %}</span><span class="ce-menu-sub">{% trans "Agrega o actualiza moldes" %}</span></span>
+                                </a>
+                                {% endif %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:exportar_moldes_area' area.id %}">
+                                    <span class="ce-menu-icono ce-icono-verde"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Exportar a Excel" %}</span><span class="ce-menu-sub">{% blocktrans count n=area.num_moldes %}{{ n }} molde{% plural %}{{ n }} moldes{% endblocktrans %}</span></span>
+                                </a>
+                            </div>
+                        </div>
+                        {% if puede_agregar %}
+                        <button type="button" class="ce-btn ce-btn-pri"
+                                onclick="abrirModalAgregarMolde(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/moldes/agregar/{{ area.id }}/')">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            {% trans "Agregar molde" %}
+                        </button>
+                        {% endif %}
+                        {% if puede_gestionar %}
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-icono" aria-haspopup="menu" aria-expanded="false" aria-label="{% trans 'Más acciones' %}" data-menu>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                            </button>
+                            <div class="ce-menu-lista ce-menu-lista-angosta" role="menu" hidden>
+                                <button type="button" role="menuitem" class="ce-menu-op ce-menu-peligro" data-limpiar
+                                        data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}"
+                                        data-confirm="{% blocktrans with a=area.nombre count n=area.num_moldes %}¿Eliminar el {{ n }} molde de {{ a }}?{% plural %}¿Eliminar los {{ n }} moldes de {{ a }}?{% endblocktrans %}"
+                                        data-boton="{% blocktrans count n=area.num_moldes %}Eliminar {{ n }} molde{% plural %}Eliminar {{ n }} moldes{% endblocktrans %}"
+                                        {% if not area.num_moldes %}disabled{% endif %}>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                    {% trans "Eliminar todos los moldes…" %}
+                                </button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if area.num_moldes %}
+                <div class="ce-barra">
+                    <label class="ce-buscar ce-buscar-area">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                        <input type="search" class="ce-q" autocomplete="off"
+                               placeholder="{% trans 'Buscar número o nombre…' %}" aria-label="{% trans 'Buscar número o nombre…' %}">
+                    </label>
+                    <span class="ce-contador" aria-live="polite"></span>
+                </div>
+                <div class="ce-tabla-wrap" tabindex="0" role="region" aria-label="{{ area.nombre }}">
+                    <table class="ce-tabla" style="--ce-min: 520px;">
+                        <thead><tr>
+                            <th class="ce-col-cod">{% trans "Número de molde" %}</th>
+                            <th>{% trans "Nombre de molde" %}</th>
+                            {% if puede_editar or puede_eliminar %}<th class="ce-col-acc">{% trans "Acciones" %}</th>{% endif %}
+                        </tr></thead>
+                        <tbody>
+                            {% for molde in area.catalogo_moldes.all %}
+                            <tr class="ce-fila" data-id="{{ molde.id }}" data-busqueda="{{ molde.numero_molde }} {{ molde.nombre_molde }}">
+                                <td class="ce-codigo">{{ molde.numero_molde }}</td>
+                                <td class="ce-nombre">{{ molde.nombre_molde }}</td>
+                                {% if puede_editar or puede_eliminar %}
+                                <td class="ce-acciones">
+                                    {% if puede_editar %}
+                                    <button type="button" class="ce-act ce-act-editar"
+                                            aria-label="{% blocktrans with c=molde.numero_molde %}Editar {{ c }}{% endblocktrans %}" title="{% trans 'Editar' %}"
+                                            onclick="abrirModalEditarMolde(event, '{{ molde.id }}', '{{ molde.numero_molde|escapejs }}', '{{ molde.nombre_molde|escapejs }}', '/catalogos/moldes/editar/{{ molde.id }}/')">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                                    </button>
+                                    {% endif %}
+                                    {% if puede_eliminar %}
+                                    <button type="button" class="ce-act ce-act-eliminar"
+                                            aria-label="{% blocktrans with c=molde.numero_molde %}Eliminar {{ c }}{% endblocktrans %}" title="{% trans 'Eliminar' %}"
+                                            onclick="confirmarEliminar(event, '{{ molde.id }}', '{{ molde.nombre_molde|escapejs }}', '/catalogos/moldes/eliminar/{{ molde.id }}/')">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                    </button>
+                                    {% endif %}
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                            <tr class="ce-sin-coincidencias" hidden>
+                                <td colspan="{% if puede_editar or puede_eliminar %}3{% else %}2{% endif %}">
+                                    {% trans "Ningún molde coincide con la búsqueda" %}
+                                    <button type="button" class="ce-link" data-limpiar-filtros>{% trans "Limpiar búsqueda" %}</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                {% comment %} Paginación en el navegador (catalogo_escritorio.js) {% endcomment %}
+                <div class="ce-pag-pie">
+                    <span class="ce-pag-txt"></span>
+                    <div class="pst">
+                        <span class="pst-label" id="ce-tam-lab-{{ area.id }}">{% trans "Filas por página" %}</span>
+                        <div class="pst-riel ce-tam" role="radiogroup" aria-labelledby="ce-tam-lab-{{ area.id }}">
+                            <button type="button" class="pst-op" role="radio" data-value="10">10</button>
+                            <button type="button" class="pst-op" role="radio" data-value="25">25</button>
+                            <button type="button" class="pst-op" role="radio" data-value="50">50</button>
+                        </div>
+                    </div>
+                    <nav class="ce-pag" aria-label="{% trans 'Paginación' %}" hidden></nav>
+                </div>
+                {% else %}
+                <div class="ce-vacio">
+                    <span class="ce-vacio-icono" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h8v8H8z"/></svg></span>
+                    <h3 class="ce-vacio-titulo">{% trans "Aún no hay moldes registrados" %}</h3>
+                    <p class="ce-vacio-texto">{% trans "Agrégalos uno por uno o súbelos todos desde un archivo de Excel." %}</p>
+                    <div class="ce-vacio-botones">
+                        {% if puede_gestionar %}
+                            <a class="ce-btn ce-btn-sec" href="{% url 'paros:importar_moldes' %}"
+                                data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_moldes }}">{% trans "Importar Excel" %}</a>
+                        {% endif %}
+                        {% if puede_agregar %}
+                            <button type="button" class="ce-btn ce-btn-pri"
+                                    onclick="abrirModalAgregarMolde(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/moldes/agregar/{{ area.id }}/')">+ {% trans "Agregar molde" %}
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
                 {% endif %}
-            <svg id="chev-area-{{ area.id }}" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                 style="transition:transform .25s; color:var(--text-3); cursor:pointer; flex-shrink:0;"
-                 onclick="toggleArea('area-{{ area.id }}')">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-            </svg>
+            </section>
+            {% endfor %}
         </div>
     </div>
-    <div id="area-{{ area.id }}" class="area-content">
-        {% if area.catalogo_moldes.all %}
-        <div class="table-wrap">
-            <table>
-                <thead><tr>
-                    <th style="width:80px;">{% trans "Número de molde" %}</th>
-                    <th style="width:400px;">{% trans "Nombre de molde" %}</th>
-                    {% if puede_editar or puede_eliminar %}
-                    <th style="width:90px;">{% trans "Acción" %}</th>
-                    {% endif %}
-                </tr></thead>
-                <tbody id="tbody-{{ area.id }}">
-                    {% for molde in area.catalogo_moldes.all %}
-                    <tr data-busqueda="{{ molde.numero_molde|lower }} {{ molde.nombre_molde|lower }}">
-                        <td style="font-family:'DM Mono',monospace;font-size:12px;color:var(--indigo); white-space:nowrap;">{{ molde.numero_molde }}</td>
-                        <td style="font-weight:500;">{{ molde.nombre_molde }}</td>
-                        {% if puede_editar or puede_eliminar %}
-                        <td>
-                            <div style="display:flex; gap:6px;">
-                                {% if puede_editar %}
-                                <button type="button" class="btn btn-ghost btn-sm" style="min-width:80px;"
-                                        onclick="abrirModalEditarMolde(event, '{{ molde.id }}', '{{ molde.numero_molde }}', '{{ molde.nombre_molde|escapejs }}', '/catalogos/moldes/editar/{{ molde.id }}/')">
-                                    ✏️ {% trans "Editar" %}
-                                </button>
-                                {% endif %}
-                                {% if puede_eliminar %}
-                                <button type="button" class="btn btn-sm" style="min-width:80px; border-color:var(--red); color:var(--red); background:transparent;"
-                                        onclick="confirmarEliminar(event, '{{ molde.id }}', '{{ molde.nombre_molde|escapejs }}', '/catalogos/moldes/eliminar/{{ molde.id }}/')">
-                                    🗑  {% trans "Eliminar" %}
-                                </button>
-                                {% endif %}
-                            </div>
-                        </td>
-                        {% endif %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tbody id="nores-{{ area.id }}" style="display:none;">
-                    <tr><td colspan="{% if puede_editar or puede_eliminar %}3{% else %}2{% endif %}" style="text-align:center;padding:18px;color:var(--text-3);font-size:13px;">{% trans "Sin resultados para esta búsqueda." %}</td></tr>
-                </tbody>
-            </table>
-        </div>
+    {% else %}
+    <div class="card">
+        {% if area_configurada %}
+        <p style="color:var(--text-3);">{% trans "No tienes permiso para ver esta área." %}</p>
         {% else %}
-        <p style="padding:20px; color:var(--text-3); font-size:13px;">{% trans "Sin moldes registrados." %}</p>
+        <p style="color:var(--text-3);">{% trans "No se ha configurado el área de moldes. Contacta a un administrador en el panel de administración." %}</p>
         {% endif %}
     </div>
-</div>
-{% empty %}
-<div class="card">
-    {% if area_configurada %}
-    <p style="color:var(--text-3);">{% trans "No tienes permiso para ver esta área." %}</p>
-    {% else %}
-    <p style="color:var(--text-3);">{% trans "No se ha configurado el área de moldes. Contacta a un administrador en el panel de administración." %}</p>
     {% endif %}
 </div>
-{% endfor %}
+
 
 <!-- ═══ Vista de celular (≤767px) — ver catalogos_movil.css / .js ═══ -->
 <div class="cm-header movil-only">
@@ -468,6 +523,39 @@
     </div>
 </div>
 
+{% if puede_gestionar %}
+{% url 'paros:descargar_plantilla_moldes' as url_plantilla %}
+{% include 'paros_app/catalogos/_importar.html' with url_plantilla=url_plantilla %}
+<script type="application/json" id="ic-textos">
+{
+    "titulo":         "{% trans 'Importar moldes · {area}' %}",
+    "sub1":           "{% trans 'Sube un Excel o CSV con los moldes; revisarás todo antes de guardar' %}",
+    "archivoSub":     "{% trans 'Usa la plantilla para tener las 2 columnas en el orden correcto' %}",
+    "formatos":       "{% trans '.xlsx, .xls o .csv · hasta 5 MB · una fila por molde' %}",
+    "paso3":          "{% trans 'Moldes importados' %}",
+    "detectadas1":    "{% trans '1 molde detectado (fila {a})' %}",
+    "detectadasN":    "{% trans '{n} moldes detectados (filas {a}–{b})' %}",
+    "vacio":          "{% trans 'El archivo no tiene moldes: revisa que tenga una fila de encabezados y un molde por fila.' %}",
+    "pregunta":       "{% trans '¿Qué hacer con los moldes que ya existen?' %}",
+    "reemplazarDesc": "{% trans 'Se borran los moldes actuales de {area} y quedan solo los del archivo. Los registros de producción ya capturados conservan su molde.' %}",
+    "tabTodas":       "{% trans 'MOLDES EN EL ARCHIVO' %}",
+    "colCodigo":      "{% trans 'NÚMERO' %}",
+    "importar0":      "{% trans 'Nada que importar' %}",
+    "importar1":      "{% trans 'Importar 1 molde' %}",
+    "importarN":      "{% trans 'Importar {n} moldes' %}",
+    "confirmar":      "{% trans 'Se borrarán los {m} moldes actuales de {area} y se guardarán {n} del archivo. ¿Continuar?' %}",
+    "res1":           "{% trans '1 molde importado en {area}' %}",
+    "resN":           "{% trans '{n} moldes importados en {area}' %}",
+    "toast1":         "{% trans '1 molde importado' %}",
+    "toastN":         "{% trans '{n} moldes importados' %}",
+    "toastDet":       "{% trans '{c} agregados · {a} actualizados' %}",
+    "columnas": [
+        { "campo": "nombre", "etiqueta": "{% trans 'NOMBRE DE MOLDE' %}", "tipo": "fuerte" }
+    ]
+}
+</script>
+{% endif %}
+
 {% endblock %}
 
 {% block extra_js %}
@@ -479,10 +567,21 @@
         delArea: "{% trans 'del área' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos.js' %}"></script>
 <script>
-    function filtrarMoldes(areaId, q) { filtrarCatalogo(areaId, q, "{% trans 'molde' %}", "{% trans 'moldes' %}"); }
-
+    window.CE_CFG = {
+        i18n: {
+            contador:  "{% trans '{x} de {y}' %}",
+            mostrando: "{% trans 'Mostrando {a}–{b} de {n}' %}",
+            pagina:    "{% trans 'Página {n}' %}",
+            pagAnt:    "{% trans 'Página anterior' %}",
+            pagSig:    "{% trans 'Página siguiente' %}",
+        },
+    };
+</script>
+<script src="{% static 'paros_app/js/catalogos/catalogo_escritorio.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/importar_catalogo.js' %}"></script>
+<script>
     function abrirModalAgregarMolde(event, areaId, areaNombre, url) {
         document.getElementById('modal-agregar-molde-subtitulo').textContent = areaNombre;
         document.getElementById('form-agregar-molde').action = url;
@@ -526,5 +625,5 @@
         limpiarConfirm: "{% trans '¿Eliminar los {n} moldes del área “{area}”?' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos_movil.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos_movil.js' %}"></script>
 {% endblock %}

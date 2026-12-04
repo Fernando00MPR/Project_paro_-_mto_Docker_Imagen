@@ -18,7 +18,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from login_app.permisos import puede_mto
 
-from .utils import areas_visibles_mto
+from .utils import areas_visibles_mto, iniciales_nombre
 from menu_app.avisos import aviso
 from ..models import Bitacora, Responsable, ImagenBitacora
 from paros_app.models import imagen_subida_valida
@@ -134,10 +134,8 @@ def lista_bitacora(request):
     for r in registros_page:                      # datos calculados para la tabla
         r.semana = r.fecha.isocalendar()[1]
         r.dias = (hoy - r.fecha).days
-        partes = r.responsable.split()
-        partes2 = r.responsable2.split()
-        r.iniciales2 = ((partes2[0][0] + (partes2[1][0] if len(partes2) > 1 else '')) if partes2 else '?').upper()
-        r.iniciales = ((partes[0][0] + (partes[1][0] if len(partes) > 1 else '')) if partes else '?').upper()
+        r.iniciales  = iniciales_nombre(r.responsable)
+        r.iniciales2 = iniciales_nombre(r.responsable2)
 
     q_pag = request.GET.copy()
     q_pag.pop('page', None)
@@ -183,11 +181,11 @@ def lista_bitacora(request):
     return render(request, 'mto_app/bitacora/lista.html', ctx)
 
 
-def _leer_registro(request, registro, completo):
+def _leer_registro(request, registro, completo, quitar=0):
     """Lee y valida el registro del POST. Reglas de los dos formularios: área del usuario, fecha válida y no futura,
     actividad, segundo responsable distinto del primero. `completo` (modal de escritorio) además pide equipo,
-    responsable y, si hay pendiente, su texto, y rechaza fotos de más; el formulario de la tabla/celular guarda las
-    que caben y avisa. Devuelve (datos, errores {campo: mensaje})."""
+    responsable y, si hay pendiente, su texto, y rechaza fotos de más (`quitar` = fotos que se van a borrar, 
+    no cuentan para el máximo); el formulario de la tabla/celular guarda las que caben y avisa. Devuelve (datos, errores {campo: mensaje})."""
     area = areas_visibles_mto(request).filter(pk=request.POST.get('area') if str(request.POST.get('area', '')).isdigit() else 0).first()
     hay_pend = request.POST.get('hay_pendiente', 'si') == 'si'
     datos = {
@@ -218,7 +216,7 @@ def _leer_registro(request, registro, completo):
         errores['pendiente'] = _("Describe lo que quedó pendiente")
     if completo:
         imagenes = request.FILES.getlist('imagenes')
-        if (registro.imagenes.count() if registro else 0) + len(imagenes) > MAX_IMAGENES_BITACORA:
+        if ((registro.imagenes.count() - quitar) if registro else 0) + len(imagenes) > MAX_IMAGENES_BITACORA:
             errores['imagenes'] = _("Máximo {n} imágenes por registro").format(n=MAX_IMAGENES_BITACORA)
         elif any(f.size > MAX_BYTES_IMAGEN_BIT or not imagen_subida_valida(f) for f in imagenes):
             errores['imagenes'] = _("Solo imágenes JPG o PNG de hasta 5 MB")
@@ -372,13 +370,20 @@ def bitacora_guardar(request, pk=None):
     if not puede_mto(request.user, 'editar_bitacora'):
         return JsonResponse({'ok': False, 'error': _("No tienes permiso para editar la bitácora.")}, status=403)
     registro = _registro_o_404(request, pk) if pk else None
-    datos, errores = _leer_registro(request, registro, completo=True)
+    
+    # Fotos que el usuario quitó con ✕: solo las de este registro, y se borran únicamente si se guarda
+    ids_quitar = [int(i) for i in request.POST.getlist('quitar_imagenes') if i.isdigit()]
+    quitar = list(registro.imagenes.filter(pk__in=ids_quitar)) if registro and ids_quitar else []
+    datos, errores = _leer_registro(request, registro, completo=True, quitar=len(quitar))
     if errores:
         return JsonResponse({'ok': False, 'error': next(iter(errores.values())), 'errores': errores}, status=400)
 
     registro = _guardar(registro, datos)
     for f in request.FILES.getlist('imagenes'):
         ImagenBitacora.objects.create(bitacora=registro, imagen=f)
+    for img in quitar:
+        img.delete()           
+        # al final: si algo falla antes, la transacción se revierte y la foto sigue; el archivo lo borra la señal post_delete
     return JsonResponse({'ok': True, 'id': registro.pk})
 
 

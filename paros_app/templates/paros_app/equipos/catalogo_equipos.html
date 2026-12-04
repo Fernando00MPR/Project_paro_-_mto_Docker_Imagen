@@ -4,134 +4,251 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
 <link rel="stylesheet" href="{% static 'paros_app/css/catalogos_movil.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogo_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/importar_catalogo.css' %}">
 {% endblock %}
 
 {% block title %}{% trans "Catálogo de equipos" %}{% endblock %}
 {% block content %}
 
-<div class="card-header cat-desktop-only" style="margin-bottom:16px;">
-    <div>
-        <div class="card-title">{% trans "Catálogo de equipos" %}</div>
-        <div class="card-subtitle">{% trans "Equipos registrados por área" %}</div>
-    </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-        <a href="{% url 'paros:exportar_equipos' %}" class="btn btn-ghost" 
-            style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
-                ↓ {% trans "Exportar todo" %}
-        </a>
-        <a href="{% url 'paros:importar_equipos' %}" class="btn btn-primary" 
-            style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
-                ↑ {% trans "Importar multi-área" %}
-        </a>
-        {% include 'menu_app/_language_selector.html' %}
-    </div>
-</div>
+{% comment %} ═══ Escritorio (≥1024px): lista de áreas + panel del área. Ver catalogo_escritorio.css / .js ═══ {% endcomment %}
+<div class="ce cat-desktop-only" id="ce" data-tipo="equipos" data-area-sel="{{ area_sel|default_if_none:'' }}">
+    <header class="ce-head">
+        <div class="ce-head-textos">
+            <h1 class="ce-titulo">{% trans "Catálogo de equipos" %}</h1>
+            <p class="ce-subtitulo">{% blocktrans with n=areas|length count total=total_equipos %}{{ total }} equipo registrado en {{ n }} áreas{% plural %}{{ total }} equipos registrados en {{ n }} áreas{% endblocktrans %}</p>
+        </div>
+        <div class="ce-head-acciones">
+            <div class="ce-global">
+                <label class="ce-buscar ce-buscar-global">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" id="ce-global" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ce-global-lista"
+                           placeholder="{% trans 'Buscar código o equipo en todas las áreas…' %}" aria-label="{% trans 'Buscar código o equipo en todas las áreas…' %}">
+                </label>
+                <div class="ce-global-lista" id="ce-global-lista" role="listbox" hidden></div>
+            </div>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
 
-{% for area in areas %}
-<div class="card cat-desktop-only" style="margin-bottom:12px; padding:0; overflow:hidden;">
-    <div style="padding:12px 16px; background:var(--surface); border-bottom:1px solid var(--border);
-                display:flex; align-items:center; gap:10px;">
-        <span style="font-weight:600; font-size:14px; color:var(--text); white-space:nowrap; cursor:pointer;"
-              onclick="toggleArea('area-{{ area.id }}')">{{ area.nombre }}</span>
-        <div style="position:relative; flex:1; max-width:260px;">
-            <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;"
-                 width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-            </svg>
-            <input type="text" placeholder="{% trans 'Buscar código o equipo…' %}"
-                   oninput="filtrarEquipos('{{ area.id }}', this.value)"
-                   onclick="event.stopPropagation()"
-                   style="width:100%;height:32px;border:1px solid var(--border);border-radius:8px;
-                          padding:0 10px 0 30px;font-size:13px;color:var(--text);
-                          background:var(--white);font-family:inherit;outline:none;">
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; margin-left:auto;" onclick="event.stopPropagation()">
-            <span id="cnt-{{ area.id }}" style="font-size:12px; color:var(--text-3); white-space:nowrap;">
-                {% blocktrans count count=area.num_equipos %}
-                    {{ count }} equipo
-                {% plural %}
-                    {{ count }} equipos
-                {% endblocktrans %}
-            </span>
-            <a href="{% url 'paros:exportar_equipos_area' area.id %}" class="btn btn-ghost btn-sm">↓ {% trans "Exportar" %}</a>
-            {% if puede_gestionar %}
-                <a href="{% url 'paros:importar_equipos_por_area' area.id %}" class="btn btn-primary btn-sm">↑ {% trans "Importar" %}</a>
-            {% endif %}
-            {% if puede_gestionar and area.num_equipos > 0 %}
-                <button type="button" class="btn btn-sm"
-                        style="border-color:var(--red); color:var(--red); background:transparent;"
-                        onclick="confirmarLimpiar(event, '{{ area.id }}', '{{ area.nombre }}', 'equipos')">
-                    🗑 {% trans "Limpiar" %}
-                </button>
-            {% endif %}
-            {% if puede_agregar %}
-                <button type="button" class="btn btn-primary btn-sm"
-                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre }}', '/catalogos/equipos/agregar/{{ area.id }}/')">
-                    + {% trans "Agregar" %}
-                </button>
-            {% endif %}
-            
-            <svg id="chev-area-{{ area.id }}" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                 style="transition:transform .25s; color:var(--text-3); cursor:pointer; flex-shrink:0;"
-                 onclick="toggleArea('area-{{ area.id }}')">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-            </svg>
-        </div>
-    </div>
-    <div id="area-{{ area.id }}" class="area-content">
-        {% if area.catalogo_equipos.all %}
-        <div class="table-wrap">
-            <table>
-                <thead><tr>
-                    <th style="width:80px;" >{% trans "Código" %}</th>
-                    <th style="width:250px;">{% trans "Equipo" %}</th>
-                    <th style="width:150px;">{% trans "Sub área" %}</th>
-                    {% if puede_editar or puede_eliminar %}
-                    <th style="width:90px;" >{% trans "Acción" %}</th>
-                    {% endif %}
-                </tr></thead>
-                <tbody id="tbody-{{ area.id }}">
-                    {% for eq in area.catalogo_equipos.all %}
-                    <tr data-busqueda="{{ eq.codigo|lower }} {{ eq.equipo|lower }} {{ eq.sub_area|lower }}">
-                        <td style="font-family:'DM Mono',monospace;font-size:12px;color:var(--indigo); white-space:nowrap;">{{ eq.codigo }}</td>
-                        <td style="font-weight:500;">{{ eq.equipo }}</td>
-                        <td style="color:var(--text-2);">{{ eq.sub_area }}</td>
-                        {% if puede_editar or puede_eliminar %}
-                        <td>
-                            <div style="display:flex; gap:6px;">
-                                {% if puede_editar %}
-                                <button type="button" class="btn btn-ghost btn-sm" style="min-width:80px;"
-                                        onclick="abrirModalEditar(event, '{{ eq.id }}', '{{ eq.codigo }}', '{{ eq.equipo }}', '/catalogos/equipos/editar/{{ eq.id }}/', '', '{{ eq.equipo_es }}', '{{ eq.equipo_en }}', '{{ eq.sub_area_es }}', '{{ eq.sub_area_en }}')">
-                                    ✏️ {% trans "Editar" %}
-                                </button>
+    {% if areas %}
+    <div class="ce-cuerpo ce-cuerpo-unico">
+        <div class="ce-paneles">
+            {% for area in areas %}
+            <section class="ce-panel" id="ce-panel-{{ area.id }}" aria-labelledby="ce-titulo-{{ area.id }}"
+                     data-area-id="{{ area.id }}" {% if area.id != area_sel %}hidden{% endif %}>
+                <div class="ce-panel-head">
+                    <div class="ce-panel-textos">
+                        <h2 class="ce-panel-titulo" id="ce-titulo-{{ area.id }}">{{ area.nombre }}</h2>
+                        <p class="ce-panel-sub">
+                            {% if area.num_equipos %}{% blocktrans with c=area.num_criticos count n=area.num_equipos %}{{ n }} equipo · {{ c }} críticos{% plural %}{{ n }} equipos · {{ c }} críticos{% endblocktrans %}{% else %}{% trans "Sin equipos registrados" %}{% endif %}
+                        </p>
+                    </div>
+                    <div class="ce-panel-acciones">
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-sec" aria-haspopup="menu" aria-expanded="false" data-menu>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M12 5v10M5 19h14"/></svg>
+                                {% trans "Importar / Exportar" %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <div class="ce-menu-lista" role="menu" hidden>
+                                {% if puede_gestionar %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:importar_equipos_por_area' area.id %}"
+                                    data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_equipos }}">
+                                    <span class="ce-menu-icono ce-icono-azul"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Importar desde Excel" %}</span><span class="ce-menu-sub">{% blocktrans with a=area.nombre_corto %}Agrega o actualiza equipos de {{ a }}{% endblocktrans %}</span></span>
+                                </a>
                                 {% endif %}
-                                {% if puede_eliminar %}
-                                <button type="button" class="btn btn-sm" style="min-width:80px; border-color:var(--red); color:var(--red); background:transparent;"
-                                        onclick="confirmarEliminar(event, '{{ eq.id }}', '{{ eq.equipo }}', '/catalogos/equipos/eliminar/{{ eq.id }}/')">
-                                    🗑 {% trans "Eliminar" %}
-                                </button>
-                                {% endif %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:exportar_equipos_area' area.id %}">
+                                    <span class="ce-menu-icono ce-icono-verde"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Exportar a Excel" %}</span><span class="ce-menu-sub">{% blocktrans with a=area.nombre_corto count n=area.num_equipos %}{{ n }} equipo de {{ a }}{% plural %}{{ n }} equipos de {{ a }}{% endblocktrans %}</span></span>
+                                </a>
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:exportar_equipos_formato' area.id %}">
+                                    <span class="ce-menu-icono ce-icono-gris"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Formato MTM-MX-005" %}</span><span class="ce-menu-sub">{% trans "Formato de equipo crítico" %}</span></span>
+                                </a>
                             </div>
-                        </td>
+                        </div>
+                        {% if puede_agregar %}
+                        <button type="button" class="ce-btn ce-btn-pri"
+                                onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            {% trans "Agregar equipo" %}
+                        </button>
                         {% endif %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tbody id="nores-{{ area.id }}" style="display:none;">
-                    <tr><td colspan="{% if puede_editar or puede_eliminar %}4{% else %}3{% endif %}" style="text-align:center;padding:18px;color:var(--text-3);font-size:13px;">{% trans "Sin resultados para esta búsqueda." %}</td></tr>
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-            <p style="padding:20px; color:var(--text-3); font-size:13px;">{% trans "Sin equipos registrados." %}</p>
-        {% endif %}
-    </div>
-</div>
-{% empty %}
-    <div class="card cat-desktop-only"><p style="color:var(--text-3);">{% trans "No hay áreas registradas." %}</p></div>
-{% endfor %}
+                        {% if puede_gestionar %}
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-icono" aria-haspopup="menu" aria-expanded="false" aria-label="{% trans 'Más acciones' %}" data-menu>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                            </button>
+                            <div class="ce-menu-lista ce-menu-lista-angosta" role="menu" hidden>
+                                <button type="button" role="menuitem" class="ce-menu-op ce-menu-peligro" data-limpiar
+                                        data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}"
+                                        data-confirm="{% blocktrans with a=area.nombre count n=area.num_equipos %}¿Eliminar el {{ n }} equipo de {{ a }}?{% plural %}¿Eliminar los {{ n }} equipos de {{ a }}?{% endblocktrans %}"
+                                        data-boton="{% blocktrans count n=area.num_equipos %}Eliminar {{ n }} equipo{% plural %}Eliminar {{ n }} equipos{% endblocktrans %}"
+                                        {% if not area.num_equipos %}disabled{% endif %}>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                    {% trans "Eliminar todos los equipos del área…" %}
+                                </button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
 
-<!-- ═══ Vista de celular (≤767px) — ver catalogos_movil.css / .js ═══ -->
+                <div class="ce-barra">
+                    {% include 'paros_app/catalogos/_selector_area.html' %}
+                    {% if area.num_equipos %}
+                        <label class="ce-buscar ce-buscar-area">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                            <input type="search" class="ce-q" autocomplete="off"
+                                placeholder="{% blocktrans with a=area.nombre_corto %}Buscar en {{ a }}…{% endblocktrans %}"
+                                aria-label="{% blocktrans with a=area.nombre_corto %}Buscar en {{ a }}…{% endblocktrans %}">
+                        </label>
+                        <span class="ce-barra-label" id="ce-crit-label-{{ area.id }}">{% trans "Criticidad" %}</span>
+                        <div class="ce-pills" role="radiogroup" aria-labelledby="ce-crit-label-{{ area.id }}">
+                            <button type="button" role="radio" aria-checked="true" data-crit="">{% trans "Todos" %}</button>
+                            <button type="button" role="radio" aria-checked="false" data-crit="critico"><span class="ce-punto" aria-hidden="true"></span>{% trans "Críticos" %}</button>
+                            <button type="button" role="radio" aria-checked="false" data-crit="no_critico">{% trans "No críticos" %}</button>
+                        </div>
+                        {% trans "Todas" as txt_todas %}
+                        {% comment %} Sub área: FilterSelect de mto_app (filter_select.js), sin data-param → filtra en el navegador (fs:cambio) {% endcomment %}
+                        <div class="fs ce-fs" id="ce-sub-{{ area.id }}" data-fs data-campo="sub">
+                            <input type="hidden" class="ce-filtro" value="">
+                            <div class="fs-ctl">
+                                <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="ce-sub-{{ area.id }}-lista"
+                                        aria-label="{% trans 'Sub área' %}: {{ txt_todas }}">
+                                    <span class="ce-fs-l">{% trans "Sub área" %}</span>
+                                    <span class="ce-fs-v">{{ txt_todas }}</span>
+                                    <span class="ce-fs-n">{{ area.num_equipos }}</span>
+                                    <svg class="fs-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                            </div>
+                            <div class="fs-capa" hidden>
+                                <div class="fs-menu">
+                                    {% if area.sub_areas|length > 8 %}
+                                    <input type="search" class="fs-buscar" autocomplete="off" aria-controls="ce-sub-{{ area.id }}-lista"
+                                        placeholder="{% trans 'Buscar sub área…' %}" aria-label="{% trans 'Buscar sub área…' %}">
+                                    {% endif %}
+                                    <ul class="fs-lista" id="ce-sub-{{ area.id }}-lista" role="listbox" tabindex="-1" aria-label="{% trans 'Sub área' %}">
+                                        <li class="fs-op" role="option" id="ce-sub-{{ area.id }}-op-todas" data-value="" data-n="{{ area.num_equipos }}" aria-selected="true">
+                                            <span class="ce-fs-ok" aria-hidden="true">✓</span>
+                                            <span class="fs-nombre">{{ txt_todas }}</span>
+                                            <span class="fs-meta">{{ area.num_equipos }}</span>
+                                        </li>
+                                        {% for nombre, n in area.sub_areas %}
+                                        <li class="fs-op" role="option" id="ce-sub-{{ area.id }}-op-{{ forloop.counter }}" data-value="{{ nombre }}" data-n="{{ n }}" aria-selected="false">
+                                            <span class="ce-fs-ok" aria-hidden="true">✓</span>
+                                            <span class="fs-nombre">{{ nombre }}</span>
+                                            <span class="fs-meta">{{ n }}</span>
+                                        </li>
+                                        {% endfor %}
+                                    </ul>
+                                    <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="ce-contador" aria-live="polite"></span>
+                    {% endif %}
+                </div>
+                {% if area.num_equipos %}
+                    <div class="ce-tabla-wrap" tabindex="0" role="region" aria-label="{{ area.nombre }}">
+                        <table class="ce-tabla">
+                            <thead><tr>
+                                <th class="ce-col-cod">{% trans "Código" %}</th>
+                                <th>{% trans "Equipo" %}</th>
+                                <th class="ce-col-sub">{% trans "Sub área" %}</th>
+                                <th class="ce-col-crit">{% trans "Criticidad" %}</th>
+                                {% if puede_editar or puede_eliminar %}<th class="ce-col-acc">{% trans "Acciones" %}</th>{% endif %}
+                            </tr></thead>
+                            <tbody>
+                                {% for eq in area.catalogo_equipos.all %}
+                                <tr class="ce-fila" data-id="{{ eq.id }}" data-busqueda="{{ eq.codigo }} {{ eq.equipo }}"
+                                    data-crit="{{ eq.criticidad }}" data-sub="{{ eq.sub_area }}">
+                                    <td class="ce-codigo">{{ eq.codigo }}</td>
+                                    <td class="ce-nombre">{{ eq.equipo }}</td>
+                                    <td>{% if eq.sub_area %}<span class="ce-chip">{{ eq.sub_area }}</span>{% endif %}</td>
+                                    <td>
+                                        {% if eq.criticidad == 'critico' %}
+                                        <span class="ce-crit ce-crit-si"><span class="ce-punto" aria-hidden="true"></span>{% trans "Crítico" %}</span>
+                                        {% else %}
+                                        <span class="ce-crit"><span class="ce-punto" aria-hidden="true"></span>{% trans "No crítico" %}</span>
+                                        {% endif %}
+                                    </td>
+                                    {% if puede_editar or puede_eliminar %}
+                                    <td class="ce-acciones">
+                                        {% if puede_editar %}
+                                        <button type="button" class="ce-act ce-act-editar"
+                                                aria-label="{% blocktrans with c=eq.codigo %}Editar {{ c }}{% endblocktrans %}" title="{% trans 'Editar' %}"
+                                                onclick="abrirModalEditar(event, '{{ eq.id }}', '{{ eq.codigo|escapejs }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/editar/{{ eq.id }}/', '', '{{ eq.equipo_es|escapejs }}', '{{ eq.equipo_en|escapejs }}', '{{ eq.sub_area_es|escapejs }}', '{{ eq.sub_area_en|escapejs }}'); document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}';">
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                                        </button>
+                                        {% endif %}
+                                        {% if puede_eliminar %}
+                                        <button type="button" class="ce-act ce-act-eliminar"
+                                                aria-label="{% blocktrans with c=eq.codigo %}Eliminar {{ c }}{% endblocktrans %}" title="{% trans 'Eliminar' %}"
+                                                onclick="confirmarEliminar(event, '{{ eq.id }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/eliminar/{{ eq.id }}/')">
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                    {% endif %}
+                                </tr>
+                                {% endfor %}
+                                <tr class="ce-sin-coincidencias" hidden>
+                                    <td colspan="{% if puede_editar or puede_eliminar %}5{% else %}4{% endif %}">
+                                        {% trans "Ningún equipo coincide con los filtros" %}
+                                        <button type="button" class="ce-link" data-limpiar-filtros>{% trans "Limpiar filtros" %}</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    {% comment %} Paginación en el navegador (catalogo_escritorio.js), como en Backlog {% endcomment %}
+                    <div class="ce-pag-pie">
+                        <span class="ce-pag-txt"></span>
+                        <div class="pst">
+                            <span class="pst-label" id="ce-tam-lab-{{ area.id }}">{% trans "Filas por página" %}</span>
+                            <div class="pst-riel ce-tam" role="radiogroup" aria-labelledby="ce-tam-lab-{{ area.id }}">
+                                <button type="button" class="pst-op" role="radio" data-value="10">10</button>
+                                <button type="button" class="pst-op" role="radio" data-value="25">25</button>
+                                <button type="button" class="pst-op" role="radio" data-value="50">50</button>
+                            </div>
+                        </div>
+                        <nav class="ce-pag" aria-label="{% trans 'Paginación' %}" hidden></nav>
+                    </div>
+                {% else %}
+                    <div class="ce-vacio">
+                        <span class="ce-vacio-icono" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+                        <h3 class="ce-vacio-titulo">{% blocktrans with a=area.nombre_corto %}{{ a }} aún no tiene equipos{% endblocktrans %}</h3>
+                        <p class="ce-vacio-texto">{% trans "Agrégalos uno por uno o súbelos todos desde un archivo de Excel." %}</p>
+                        <div class="ce-vacio-botones">
+                            <a class="ce-btn ce-btn-verde" href="{% url 'paros:exportar_equipos_formato' area.id %}">{% trans "Formato MTM-MX-005" %}</a>
+                            {% if puede_gestionar %}
+                                <a class="ce-btn ce-btn-sec" href="{% url 'paros:importar_equipos_por_area' area.id %}"
+                                    data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_equipos }}">{% trans "Importar Excel" %}</a>
+                            {% endif %}
+                            {% if puede_agregar %}
+                                <button type="button" class="ce-btn ce-btn-pri"
+                                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">+ {% trans "Agregar equipo" %}
+                                </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            </section>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="card"><p style="color:var(--text-3);">{% trans "No hay áreas registradas." %}</p></div>
+    {% endif %}
+</div>
+
+
+<!-- ═══ Vista de celular (≤1023px) — ver catalogos_movil.css / .js ═══ -->
 <div class="cm-header movil-only">
     <div class="cm-titulos">
         <div class="cm-titulo">{% trans "Catálogo de equipos" %}</div>
@@ -170,7 +287,18 @@
                     <div class="cm-item-main" {% if puede_editar %}role="button" tabindex="0" onclick="cmEditarFila(this)" onkeydown="if(event.key==='Enter'){cmEditarFila(this)}"{% endif %}>
                         <span class="cm-codigo">{{ eq.codigo }}</span>
                         <span class="cm-nombre">{{ eq.equipo }}</span>
-                        <span class="cm-tags">{% if eq.sub_area %}<span class="cm-tag">{{ eq.sub_area }}</span>{% endif %}</span>
+                        <span class="cm-tags">
+                            {% if eq.criticidad == 'critico' %}
+                                <span class="cm-tag" data-tipo="critico">
+                                    {% trans "Crítico" %}
+                                </span>
+                            {% endif %}
+                            {% if eq.sub_area %}
+                                <span class="cm-tag">
+                                    {{ eq.sub_area }}
+                                </span>
+                            {% endif %}
+                        </span>
                     </div>
                     {% if puede_editar or puede_eliminar %}
                     <button type="button" class="cm-item-mas" aria-label="{% trans 'Editar o eliminar' %}" onclick="cmAbrirAccionesItem(this, event)">
@@ -179,7 +307,18 @@
                     {% endif %}
                     {% if puede_editar %}
                     <button type="button" class="cm-accion-editar" hidden
-                            onclick="abrirModalEditar(event, '{{ eq.id }}', '{{ eq.codigo }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/editar/{{ eq.id }}/', '', '{{ eq.equipo_es|escapejs }}', '{{ eq.equipo_en|escapejs }}', '{{ eq.sub_area_es|escapejs }}', '{{ eq.sub_area_en|escapejs }}')"></button>
+                            onclick="abrirModalEditar(event, 
+                            '{{ eq.id }}', 
+                            '{{ eq.codigo }}', 
+                            '{{ eq.equipo|escapejs }}', 
+                            '/catalogos/equipos/editar/{{ eq.id }}/', 
+                            '', 
+                            '{{ eq.equipo_es|escapejs }}', 
+                            '{{ eq.equipo_en|escapejs }}', 
+                            '{{ eq.sub_area_es|escapejs }}', 
+                            '{{ eq.sub_area_en|escapejs }}'); 
+                            document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}';">
+                    </button>
                     {% endif %}
                     {% if puede_eliminar %}
                     <button type="button" class="cm-accion-eliminar" hidden
@@ -218,12 +357,6 @@
 <div id="cm-sheet-mas" class="modal-backdrop movil-only cm-hoja" style="display:none;">
     <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-label="{% trans 'Más acciones' %}">
         <h2 class="cm-sheet-titulo">{% trans "Más acciones" %}</h2>
-        <div class="cm-acciones" style="margin-top:8px;">
-            <a href="{% url 'paros:exportar_equipos' %}" class="cm-accion">
-                <span class="cm-accion-icono">↓</span>
-                <span class="cm-accion-textos"><span class="cm-accion-label">{% trans "Exportar todo" %}</span><span class="cm-accion-desc">{% trans "Todas las áreas en Excel" %}</span></span>
-            </a>
-        </div>
         <div class="cm-idioma">
             <span class="cm-idioma-label">{% trans "Idioma" %}</span>
             {% include 'menu_app/_language_selector.html' %}
@@ -341,6 +474,17 @@
     border-color: var(--indigo);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--indigo) 22%, transparent);
 }
+#modal-agregar .form-field select, #modal-editar .form-field select {
+    width: 100%; box-sizing: border-box; padding: 9px 34px 9px 12px;
+    border: 1px solid #d8d8e0; border-radius: 8px; color: #1d1d24; font-size: 14px; font-family: inherit;
+    outline: none; cursor: pointer; appearance: none; -webkit-appearance: none;
+    background: #fff url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231E1B4B' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") no-repeat right 10px center / 14px;
+    transition: border-color .15s, box-shadow .15s;
+}
+#modal-agregar .form-field select:focus, #modal-editar .form-field select:focus {
+    border-color: var(--indigo);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--indigo) 22%, transparent);
+}
 #modal-agregar .mf-footer, #modal-editar .mf-footer {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     padding: 14px 24px; border-top: 1px solid #ececf0; background: #fafafb;
@@ -412,6 +556,13 @@
                         <input type="text" name="sub_area_en" id="agregar-subarea-en"
                             placeholder="Sub area in english">
                     </div>
+                    <div class="form-field">
+                        <label for="agregar-criticidad">{% trans "Criticidad" %} <span class="mf-req">*</span></label>
+                        <select name="criticidad" id="agregar-criticidad" required data-default="no_critico">
+                            <option value="no_critico">{% trans "No crítico" %}</option>
+                            <option value="critico">{% trans "Crítico" %}</option>
+                        </select>
+                    </div>
                 </fieldset>
             </div>
             <div class="mf-footer">
@@ -474,6 +625,13 @@
                         <label for="editar-subarea-en">{% trans "Sub área (inglés)" %}</label>
                         <input type="text" name="sub_area_en" id="editar-subarea-en">
                     </div>
+                    <div class="form-field">
+                        <label for="editar-criticidad">{% trans "Criticidad" %} <span class="mf-req">*</span></label>
+                        <select name="criticidad" id="editar-criticidad" required>
+                            <option value="no_critico">{% trans "No crítico" %}</option>
+                            <option value="critico">{% trans "Crítico" %}</option>
+                        </select>
+                    </div>
                 </fieldset>
             </div>
             <div class="mf-footer">
@@ -513,23 +671,76 @@
     </div>
 </div>
 
+
+{% if puede_gestionar %}
+{% url 'paros:plantilla_equipos' as url_plantilla %}
+{% include 'paros_app/catalogos/_importar.html' with url_plantilla=url_plantilla %}
+<script type="application/json" id="ic-textos">
+{
+    "titulo":         "{% trans 'Importar equipos · {area}' %}",
+    "sub1":           "{% trans 'Sube un Excel o CSV con los equipos; revisarás todo antes de guardar' %}",
+    "archivoSub":     "{% trans 'Usa la plantilla para tener las 6 columnas en el orden correcto' %}",
+    "formatos":       "{% trans '.xlsx, .xls o .csv · hasta 5 MB · una fila por equipo' %}",
+    "paso3":          "{% trans 'Equipos importados' %}",
+    "detectadas1":    "{% trans '1 equipo detectado (fila {a})' %}",
+    "detectadasN":    "{% trans '{n} equipos detectados (filas {a}–{b})' %}",
+    "vacio":          "{% trans 'El archivo no tiene equipos: revisa que tenga una fila de encabezados y un equipo por fila.' %}",
+    "pregunta":       "{% trans '¿Qué hacer con los equipos que ya existen?' %}",
+    "reemplazarDesc": "{% trans 'Se borran los equipos actuales de {area} y quedan solo los del archivo. Los paros ya registrados conservan su equipo.' %}",
+    "tabTodas":       "{% trans 'EQUIPOS EN EL ARCHIVO' %}",
+    "importar0":      "{% trans 'Nada que importar' %}",
+    "importar1":      "{% trans 'Importar 1 equipo' %}",
+    "importarN":      "{% trans 'Importar {n} equipos' %}",
+    "confirmar":      "{% trans 'Se borrarán los {m} equipos actuales de {area} y se guardarán {n} del archivo. ¿Continuar?' %}",
+    "res1":           "{% trans '1 equipo importado en {area}' %}",
+    "resN":           "{% trans '{n} equipos importados en {area}' %}",
+    "toast1":         "{% trans '1 equipo importado' %}",
+    "toastN":         "{% trans '{n} equipos importados' %}",
+    "toastDet":       "{% trans '{c} agregados · {a} actualizados' %}",
+    "critVacia":      "{% trans 'no cambia' %}",
+    "criticidades":   { "critico": "{% trans 'Crítico' %}", "no_critico": "{% trans 'No crítico' %}" },
+    "columnas": [
+        { "campo": "equipo_es",  "etiqueta": "{% trans 'EQUIPO (ES)' %}",     "tipo": "fuerte" },
+        { "campo": "equipo_en",  "etiqueta": "{% trans 'EQUIPMENT (EN)' %}",  "tipo": "en" },
+        { "campo": "sub_es",     "etiqueta": "{% trans 'SUB ÁREA (ES)' %}",   "tipo": "chip" },
+        { "campo": "sub_en",     "etiqueta": "{% trans 'SUB AREA (EN)' %}",   "tipo": "suave" },
+        { "campo": "criticidad", "etiqueta": "{% trans 'CRITICIDAD' %}",      "tipo": "crit", "ancho": "130px" }
+    ]
+}
+</script>
+{% endif %}
+
 {% endblock %}
 
 {% block extra_js %}
 {% load static %}
 <script>
     const i18n = {
-        eliminar: "{% trans '¿Eliminar' %}",
-        agregar: "{% trans 'Agregar' %}",
-        sinResponsables: "{% trans 'Sin equipos registrados' %}",
-        errorCargar: "{% trans 'Error al cargar' %}",
-        cargando: "{% trans 'Cargando…' %}",
+        eliminar:              "{% trans '¿Eliminar' %}",
+        agregar:               "{% trans 'Agregar' %}",
+        sinResponsables:       "{% trans 'Sin equipos registrados' %}",
+        errorCargar:           "{% trans 'Error al cargar' %}",
+        cargando:              "{% trans 'Cargando…' %}",
         seleccionaResponsable: "{% trans 'Selecciona responsable' %}",
-        eliminarTodos: "{% trans 'Eliminar todos los' %}",
-        delArea: "{% trans 'del área' %}",
+        eliminarTodos:         "{% trans 'Eliminar todos los' %}",
+        delArea:               "{% trans 'del área' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos.js' %}"></script>
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos.js' %}"></script>
+<script>
+    window.CE_CFG = {
+        i18n: {
+            contador:      "{% trans '{x} de {y}' %}",
+            sinResultados: "{% trans 'Sin resultados para' %}",
+            mostrando:     "{% trans 'Mostrando {a}–{b} de {n}' %}",
+            pagina:        "{% trans 'Página {n}' %}",
+            pagAnt:        "{% trans 'Página anterior' %}",
+        },
+    };
+</script>
+<script src="{% static 'paros_app/js/catalogos/catalogo_escritorio.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/importar_catalogo.js' %}"></script>
 <script>
     window.CM_CFG = {
         tipo:           'equipos',
@@ -543,5 +754,5 @@
         limpiarConfirm: "{% trans '¿Eliminar los {n} equipos del área “{area}”?' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos_movil.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos_movil.js' %}"></script>
 {% endblock %}

@@ -722,15 +722,17 @@
 {% block extra_js %}
 <!-- Variables Django para el JS -->
 <script>
-    const CSRF_SM    = '{{ csrf_token }}';
-    const AREA_ID_SM = '{{ area_filtro }}';
-    const AREA_NOMBRE_SM = '{{ area_nombre|default:""|escapejs }}';
-    const URL_SM_ADD = "{% url 'mto:agregar_seguimiento_manual' %}";
-    const URL_SM_EDIT = "/mto/seguimiento-manual/editar/";
-    const URL_SM_DEL  = "/mto/seguimiento-manual/eliminar/";
-    const URL_OT_EDIT = "/mto/seguimiento/editar/";
-    const URL_OT_DEL  = "/mto/seguimiento/eliminar/";
+    const CSRF_SM                 = '{{ csrf_token }}';
+    const AREA_ID_SM              = '{{ area_filtro }}';
+    const AREA_NOMBRE_SM          = '{{ area_nombre|default:""|escapejs }}';
+    const URL_SM_ADD              = "{% url 'mto:agregar_seguimiento_manual' %}";
+    const URL_SM_EDIT             = "/mto/seguimiento-manual/editar/";
+    const URL_SM_DEL              = "/mto/seguimiento-manual/eliminar/";
+    const URL_OT_EDIT             = "/mto/seguimiento/editar/";
+    const URL_OT_DEL              = "/mto/seguimiento/eliminar/";
     const CONTADOR_SEG_TPL        = "{% trans 'Imagen {n} de {total}' %}";
+    const SEG_ERROR_FOTOS         = "{% trans 'No se pudieron cargar las fotos' %}";
+    const SEG_SIN_FOTOS           = "{% trans 'Este seguimiento no tiene fotos' %}";
     const SM_PROBLEMA_OBLIGATORIO = "{% trans 'El problema es obligatorio.' %}";
     const SM_ERROR_GUARDAR        = "{% trans 'No se pudo guardar el seguimiento' %}";
     const SM_ERROR_ELIMINAR       = "{% trans 'No se pudo eliminar el seguimiento' %}";
@@ -741,113 +743,117 @@
 <script src="{% static 'menu_app/js/date_picker.js' %}"></script>
 <script src="{% static 'mto_app/js/filter_select.js' %}"></script>
 <script src="{% static 'menu_app/js/page_size_toggle.js' %}"></script>
-<script src="{% static 'mto_app/js/lista_seguimientos.js' %}"></script>
+<script src="{% static 'mto_app/js/seguimientos/lista_seguimientos.js' %}"></script>
 <script>
 /* Textos del JS de escritorio (seguimientos_escritorio.js), mismo patrón que SEG_MOVIL. */
 window.SGE_I18N = {
-    noValidableTit:"{% trans 'Aún no se puede validar' %}",
-    noValidable:   "{% trans 'La actividad no está completada' %}",
-    errorValidar:  "{% trans 'No se pudo cambiar la validación' %}",
-    descargando:   "{% trans 'Descargando…' %}",
-    preparando:    "{% trans 'Preparando archivo' %}",
-    descargados:   "{% trans 'Archivo descargado' %}",
-    descargadosDet:"{% trans '{n} seguimientos' %}",
-    errorDescarga: "{% trans 'No se pudo generar el archivo' %}",
-    nuevoTitulo:   "{% trans 'Nuevo seguimiento' %}",
-    editarTitulo:  "{% trans 'Editar seguimiento' %}",
-    nuevoSub:      "{% trans 'Acción correctiva independiente de OTs' %}",
-    editarSub:     "{% trans 'Creado el {fecha}' %}",
-    crear:         "{% trans 'Crear seguimiento' %}",
-    guardar:       "{% trans 'Guardar cambios' %}",
-    guardando:     "{% trans 'Guardando…' %}",
-    creadoToast:   "{% trans 'Seguimiento {orden} creado' %}",
-    guardadoToast: "{% trans 'Cambios guardados' %}",
-    eliminadoToast:"{% trans 'Seguimiento {orden} eliminado' %}",
-    eliminarMsg:   "{% trans '¿Eliminar el seguimiento {orden}? Esta acción no se puede deshacer.' %}",
-    fechaMin:      "{% trans 'La fecha compromiso no puede ser anterior a {fecha}' %}",
-    semana:        "{% trans 'Semana {n}' %}",
-    buscando:      "{% trans 'Buscando…' %}",
+    noValidableTit:   "{% trans 'Aún no se puede validar' %}",
+    noValidable:      "{% trans 'La actividad no está completada' %}",
+    errorValidar:     "{% trans 'No se pudo cambiar la validación' %}",
+    descargando:      "{% trans 'Descargando…' %}",
+    preparando:       "{% trans 'Preparando archivo' %}",
+    descargados:      "{% trans 'Archivo descargado' %}",
+    descargadosDet:   "{% trans '{n} seguimientos' %}",
+    errorDescarga:    "{% trans 'No se pudo generar el archivo' %}",
+    nuevoTitulo:      "{% trans 'Nuevo seguimiento' %}",
+    editarTitulo:     "{% trans 'Editar seguimiento' %}",
+    nuevoSub:         "{% trans 'Acción correctiva independiente de OTs' %}",
+    editarSub:        "{% trans 'Creado el {fecha}' %}",
+    crear:            "{% trans 'Crear seguimiento' %}",
+    guardar:          "{% trans 'Guardar cambios' %}",
+    guardando:        "{% trans 'Guardando…' %}",
+    creadoToast:      "{% trans 'Seguimiento {orden} creado' %}",
+    guardadoToast:    "{% trans 'Cambios guardados' %}",
+    eliminadoToast:   "{% trans 'Seguimiento {orden} eliminado' %}",
+    eliminarMsg:      "{% trans '¿Eliminar el seguimiento {orden}? Esta acción no se puede deshacer.' %}",
+    fechaMin:         "{% trans 'La fecha compromiso no puede ser anterior a {fecha}' %}",
+    semana:           "{% trans 'Semana {n}' %}",
     sinCoincidencias: "{% trans 'Sin coincidencias' %}",
-    errorBuscar:   "{% trans 'No se pudo buscar' %}",
-    agregar:       "{% trans 'Agregar' %}",
-    quitarImg:     "{% trans 'Quitar imagen' %}",
-    verImg:        "{% trans 'Ver imagen' %}",
-    fotoNoValida:  "{% trans 'Foto no válida' %}",
-    tipoImg:       "{% trans 'Solo se aceptan imágenes JPG o PNG' %}",
-    fotoPesada:    "{% trans 'Foto muy pesada' %}",
-    tamImg:        "{% trans 'Cada imagen debe pesar máximo 5 MB' %}",
-    validado:      "{% trans 'Validado' %}",
-    porValidar:    "{% trans 'Por validar' %}",
-    descartarNuevo:  "{% trans 'Este seguimiento todavía no se ha guardado. Si sales ahora, perderás lo que escribiste y las imágenes.' %}",
-    descartarEditar: "{% trans 'Modificaste este seguimiento. Si sales ahora, se quedará como estaba antes.' %}",
+    errorBuscar:      "{% trans 'No se pudo buscar' %}",
+    agregar:          "{% trans 'Agregar' %}",
+    quitarImg:        "{% trans 'Quitar imagen' %}",
+    verImg:           "{% trans 'Ver imagen' %}",
+    fotoNoValida:     "{% trans 'Foto no válida' %}",
+    tipoImg:          "{% trans 'Solo se aceptan imágenes JPG o PNG' %}",
+    fotoPesada:       "{% trans 'Foto muy pesada' %}",
+    tamImg:           "{% trans 'Cada imagen debe pesar máximo 5 MB' %}",
+    validado:         "{% trans 'Validado' %}",
+    porValidar:       "{% trans 'Por validar' %}",
+    descartarNuevo:   "{% trans 'Este seguimiento todavía no se ha guardado. Si sales ahora, perderás lo que escribiste y las imágenes.' %}",
+    descartarEditar:  "{% trans 'Modificaste este seguimiento. Si sales ahora, se quedará como estaba antes.' %}",
+    fotosError:       "{% trans 'Algunas fotos no se pudieron guardar. Ábrelo de nuevo para revisarlas.' %}",
+    errorFotos:       "{% trans 'No se pudieron cargar las fotos' %}",
 };
 </script>
-<script src="{% static 'mto_app/js/seguimientos_escritorio.js' %}"></script>
+<script src="{% static 'mto_app/js/seguimientos/seguimientos_escritorio.js' %}"></script>
 {{ responsables_movil|json_script:"sg-responsables" }}
 <script>
 window.SEG_MOVIL = {
-    hoy: "{{ hoy|date:'Y-m-d' }}",
-    areaNombre: "{{ area_nombre|default:''|escapejs }}",
-    puedeEditar: {% if puede_editar_seguimiento %}true{% else %}false{% endif %},
+    hoy:          "{{ hoy|date:'Y-m-d' }}",
+    areaNombre:   "{{ area_nombre|default:''|escapejs }}",
+    puedeEditar:  {% if puede_editar_seguimiento %} true{% else %}false{% endif %},
     puedeValidar: {% if puede_validar_seguimiento %}true{% else %}false{% endif %},
     i18n: {
-        ot:              "{% trans 'OT' %}",
-        correctivo:      "{% trans 'Correctivo' %}",
-        pendiente:       "{% trans 'Pendiente' %}",
-        en_proceso:      "{% trans 'En proceso' %}",
-        completado:      "{% trans 'Completado' %}",
-        soloCompletadoTit: "{% trans 'Aún no se puede validar' %}",
-    soloCompletado:  "{% trans 'La actividad no está completada' %}",
-    errorValidar:    "{% trans 'No se pudo cambiar la validación' %}",
-        lblProblema:     "{% trans 'Problema' %}",
-        lblAccion:       "{% trans 'Acción' %}",
-        lblNotas:        "{% trans 'Notas' %}",
-        creado:          "{% trans 'Creado' %}",
-        sinFecha:        "{% trans 'Sin fecha' %}",
-        vencido:         "{% trans '{fecha} · vencido {n} d' %}",
-        sinResp:         "{% trans 'Sin responsable' %}",
-        validado:        "{% trans 'Validado' %}",
-        porValidar:      "{% trans 'Por validar' %}",
-        unaFoto:         "{% trans '1 foto' %}",
-        nFotos:          "{% trans '{n} fotos' %}",
-        verFotos:        "{% trans 'Ver imágenes' %}",
-        plan:            "{% trans 'Plan {codigo}' %}",
-        abrirSeg:        "{% trans 'Editar seguimiento {orden}' %}",
-        nuevo:           "{% trans 'Nuevo seguimiento' %}",
-        editar:          "{% trans 'Editar seguimiento' %}",
-        subNuevo:        "{% trans 'Seguimiento independiente de OTs' %}",
-        subEditar:       "{% trans 'No. orden {orden}' %}",
-        elegirResp:      "{% trans 'Elegir responsable' %}",
-        sinAsignar:      "{% trans 'Sin asignar' %}",
-        fechaVacia:      "{% trans 'dd/mm/aaaa' %}",
-        nDe4:            "{% trans '{n} de 4' %}",
-        quitarImg:       "{% trans 'Quitar imagen' %}",
-        camara:          "{% trans 'Cámara' %}",
-        tomarFoto:       "{% trans 'Tomar foto' %}",
-        galeria:         "{% trans 'Galería' %}",
-        elegirGaleria:   "{% trans 'Elegir de la galería' %}",
-        limiteFotos:     "{% trans 'Límite de fotos' %}",
-    maxImg:          "{% trans 'Máximo 4 por seguimiento' %}",
-        guardando:       "{% trans 'Guardando…' %}",
-        guardado:        "{% trans 'Seguimiento guardado' %}",
-        eliminado:       "{% trans 'Seguimiento eliminado' %}",
-        errorGuardar:    "{% trans 'No se pudo guardar. Intenta de nuevo.' %}",
-        errorCargar:     "{% trans 'No se pudo cargar. Revisa tu conexión.' %}",
-    errorGuardarTit: "{% trans 'No se pudo guardar' %}",
-    errorCargarTit:  "{% trans 'No se pudo cargar' %}",
-    errorEliminarTit:"{% trans 'No se pudo eliminar' %}",
-        marcarValidado:  "{% trans 'Marcar como validado' %}",
-        quitarValidado:  "{% trans 'Quitar validación' %}",
-        unSeg:           "{% trans '1 seguimiento' %}",
-        nSeg:            "{% trans '{n} seguimientos' %}",
-        verUno:          "{% trans 'Ver 1 seguimiento' %}",
-        verN:            "{% trans 'Ver {n} seguimientos' %}",
-        sinResultados:   "{% trans 'Sin resultados' %}",
-        cargarN:         "{% trans 'Cargar {n} más' %}",
-        salirNuevoTitulo:    "{% trans '¿Salir sin guardar?' %}",
-        salirNuevoTexto:     "{% trans 'Este seguimiento todavía no se ha guardado. Si sales ahora, perderás lo que escribiste y las imágenes.' %}",
-        salirNuevoSeguir:    "{% trans 'Seguir con el seguimiento' %}",
-        salirNuevoDescartar: "{% trans 'Salir y descartar' %}",
+        ot:                   "{% trans 'OT' %}",
+        correctivo:           "{% trans 'Correctivo' %}",
+        pendiente:            "{% trans 'Pendiente' %}",
+        en_proceso:           "{% trans 'En proceso' %}",
+        completado:           "{% trans 'Completado' %}",
+        soloCompletadoTit:    "{% trans 'Aún no se puede validar' %}",
+        soloCompletado:       "{% trans 'La actividad no está completada' %}",
+        errorValidar:         "{% trans 'No se pudo cambiar la validación' %}",
+        lblProblema:          "{% trans 'Problema' %}",
+        lblAccion:            "{% trans 'Acción' %}",
+        lblNotas:             "{% trans 'Notas' %}",
+        creado:               "{% trans 'Creado' %}",
+        compromiso:           "{% trans 'Compromiso' %}",
+        sinFecha:             "{% trans 'Sin fecha' %}",
+        vencido:              "{% trans '{fecha} · vencido {n} d' %}",
+        sinResp:              "{% trans 'Sin responsable' %}",
+        validado:             "{% trans 'Validado' %}",
+        porValidar:           "{% trans 'Por validar' %}",
+        unaFoto:              "{% trans '1 foto' %}",
+        nFotos:               "{% trans '{n} fotos' %}",
+        verFotos:             "{% trans 'Ver imágenes' %}",
+        plan:                 "{% trans 'Plan {codigo}' %}",
+        abrirSeg:             "{% trans 'Editar seguimiento {orden}' %}",
+        nuevo:                "{% trans 'Nuevo seguimiento' %}",
+        editar:               "{% trans 'Editar seguimiento' %}",
+        subNuevo:             "{% trans 'Seguimiento independiente de OTs' %}",
+        subEditar:            "{% trans 'No. orden {orden}' %}",
+        elegirResp:           "{% trans 'Elegir responsable' %}",
+        sinAsignar:           "{% trans 'Sin asignar' %}",
+        fechaVacia:           "{% trans 'dd/mm/aaaa' %}",
+        nDe4:                 "{% trans '{n} de 4' %}",
+        quitarImg:            "{% trans 'Quitar imagen' %}",
+        camara:               "{% trans 'Cámara' %}",
+        tomarFoto:            "{% trans 'Tomar foto' %}",
+        galeria:              "{% trans 'Galería' %}",
+        elegirGaleria:        "{% trans 'Elegir de la galería' %}",
+        limiteFotos:          "{% trans 'Límite de fotos' %}",
+        maxImg:               "{% trans 'Máximo 4 por seguimiento' %}",
+        fotoNoValida:         "{% trans 'Foto no válida' %}",
+        tipoImg:              "{% trans 'Solo se aceptan imágenes JPG o PNG' %}",
+        fotosError:           "{% trans 'Algunas fotos no se pudieron guardar. Ábrelo de nuevo para revisarlas.' %}",
+        errorFotos:           "{% trans 'No se pudieron cargar las fotos' %}",
+        guardando:            "{% trans 'Guardando…' %}",
+        guardado:             "{% trans 'Seguimiento guardado' %}",
+        eliminado:            "{% trans 'Seguimiento eliminado' %}",
+        errorGuardarTit:      "{% trans 'No se pudo guardar' %}",
+        errorCargarTit:       "{% trans 'No se pudo cargar' %}",
+        errorEliminarTit:     "{% trans 'No se pudo eliminar' %}",
+        marcarValidado:       "{% trans 'Marcar como validado' %}",
+        quitarValidado:       "{% trans 'Quitar validación' %}",
+        unSeg:                "{% trans '1 seguimiento' %}",
+        nSeg:                 "{% trans '{n} seguimientos' %}",
+        verUno:               "{% trans 'Ver 1 seguimiento' %}",
+        verN:                 "{% trans 'Ver {n} seguimientos' %}",
+        sinResultados:        "{% trans 'Sin resultados' %}",
+        cargarN:              "{% trans 'Cargar {n} más' %}",
+        salirNuevoTitulo:     "{% trans '¿Salir sin guardar?' %}",
+        salirNuevoTexto:      "{% trans 'Este seguimiento todavía no se ha guardado. Si sales ahora, perderás lo que escribiste y las imágenes.' %}",
+        salirNuevoSeguir:     "{% trans 'Seguir con el seguimiento' %}",
+        salirNuevoDescartar:  "{% trans 'Salir y descartar' %}",
         salirEditarTitulo:    "{% trans '¿Salir sin guardar los cambios?' %}",
         salirEditarTexto:     "{% trans 'Modificaste este seguimiento. Si sales ahora, se quedará como estaba antes.' %}",
         salirEditarSeguir:    "{% trans 'Seguir editando' %}",
@@ -855,5 +861,5 @@ window.SEG_MOVIL = {
     },
 };
 </script>
-<script src="{% static 'mto_app/js/seguimientos_movil.js' %}"></script>
+<script src="{% static 'mto_app/js/seguimientos/seguimientos_movil.js' %}"></script>
 {% endblock %}

@@ -472,8 +472,6 @@ window.DSHD_I18N = {
     tituloMes:           "{% trans 'Cumplimiento por mes — {anio}' %}",
     sub:                 "{% trans '{area} · haz clic en una semana para verla' %}",
     subMes:              "{% trans '{area} · haz clic en un mes para ver sus semanas' %}",
-    tipSem:              "{% trans '{n} · {rango}: {pct} · {c} de {t}' %}",
-    tipMes:              "{% trans '{mes}: {pct} · {c} de {t}' %}",
     tipDetalle:          "{% trans '{c} de {t}' %}",
     sinDatos:            "{% trans 'sin datos' %}",
     grafAria:            "{% trans 'Cumplimiento de {desde} a {hasta}. Meta {meta}%.' %}",
@@ -492,11 +490,10 @@ window.DSHD_I18N = {
     errorCargarTit:      "{% trans 'No se pudo cargar' %}",
     semanasDe:           "{% trans 'Semanas de {anio}' %}",
     celda:               "{% trans 'Semana {n}, {rango}' %}",
-    estaSemana:          "{% trans 'Esta semana' %}",
     archivo:             "Cumplimiento_{{ anio }}.png",
 };
 </script>
-<script src="{% static 'mto_app/js/dashboard_escritorio.js' %}"></script>
+<script src="{% static 'mto_app/js/dashboard/dashboard_escritorio.js' %}"></script>
 {{ datos_movil|json_script:"dsm-datos" }}
 <script>
 window.DSM_I18N = {
@@ -515,5 +512,5 @@ window.DSM_I18N = {
     archivo:      "Cumplimiento_Semanas_{{ anio }}.png",
 };
 </script>
-<script src="{% static 'mto_app/js/dashboard_movil.js' %}"></script>
+<script src="{% static 'mto_app/js/dashboard/dashboard_movil.js' %}"></script>
 {% endblock %}

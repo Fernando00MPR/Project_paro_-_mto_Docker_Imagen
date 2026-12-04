@@ -3,16 +3,41 @@ from collections import defaultdict
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 import json
 
-from ..models import Area, Paro, RegistroProduccion, CatalogoEquipo, CatalogoMolde, ConfiguracionMoldes, ConfiguracionHoraHora
+from ..models import (
+    Area, 
+    Paro, 
+    RegistroProduccion, 
+    CatalogoEquipo, 
+    CatalogoMolde, 
+    ConfiguracionMoldes, 
+    ConfiguracionHoraHora, 
+    TargetIndicador
+)
 from login_app.permisos import get_perfil
 
 RESPONSABLES_MANT = {'Mantenimiento', 'Maintenance', 'Robótica', 'Robotic', 'Robotics'}
+
+DOWNTIME_TARGET_DEFAULT = 10   # % — cuando el área no tiene target de downtime en el mes
+
+
+def _areas_produccion_usuario(user):
+    """Áreas de Registro de producción que el usuario puede abrir (admin: todas)."""
+    perfil = get_perfil(user)
+    if user.is_superuser or (perfil and perfil.es_admin):
+        return list(Area.objects.all())
+    return list(perfil.areas_produccion.all()) if perfil else []
+
+
+def _puede_area(user, area_id):
+    return area_id in {a.id for a in _areas_produccion_usuario(user)}
+
 
 def _area_moldes_id():
     config = ConfiguracionMoldes.objects.only('area_id').first()
@@ -25,6 +50,7 @@ def _area_hora_hora_id():
      
     config = ConfiguracionHoraHora.objects.only('area_id').first()
     return config.area_id if config else None
+
 
 def _normalizar_equipo(area, texto_equipo):
     """Busca el equipo en el catálogo (bilingüe) para guardar ambas
@@ -151,58 +177,77 @@ def _construir_registros_data(regs, paros_area):
 
 @login_required
 def registro_produccion(request):
-    perfil   = get_perfil(request.user)
-    es_admin = request.user.is_superuser or (perfil and perfil.es_admin)
-
-    if es_admin:
-        areas = list(Area.objects.all())
-    else:
-        areas = list(perfil.areas_produccion.all()) if perfil else []
-
     area_hh_id = _area_hora_hora_id()
-    if area_hh_id:
-        areas = [a for a in areas if a.id != area_hh_id]
+    todas      = [a for a in Area.objects.all() if a.id != area_hh_id]
+    permitidas = {a.id for a in _areas_produccion_usuario(request.user)}
 
-    fecha_str = request.GET.get('fecha', date.today().strftime('%Y-%m-%d'))
+    hoy       = date.today()
+    fecha_str = request.GET.get('fecha', hoy.strftime('%Y-%m-%d'))
     turno     = request.GET.get('turno', '')
-
     try:
         fecha = date.fromisoformat(fecha_str)
     except ValueError:
-        fecha = date.today()
+        fecha = hoy
+    if fecha > hoy:
+        fecha = hoy
 
-    registros_qs = RegistroProduccion.objects.filter(fecha=fecha, area__in=areas)
-    if turno in ('1', '2'):
-        registros_qs = registros_qs.filter(turno=int(turno))
-    registros_list = list(registros_qs)
+    # Registros del día por área y turno, de TODAS las áreas (las bloqueadas
+    # solo muestran este número, nunca sus registros) — 1 query.
+    conteo = defaultdict(dict)
+    for c in (RegistroProduccion.objects.filter(fecha=fecha, area__in=todas)
+              .order_by().values('area_id', 'turno').annotate(n=Count('id'))):
+        conteo[c['area_id']][c['turno']] = c['n']
 
-    equipos_por_area = defaultdict(list)
-    for ce in CatalogoEquipo.objects.filter(area__in=areas).values('area_id', 'codigo', 'equipo'):
-        equipos_por_area[ce['area_id']].append({'codigo': ce['codigo'], 'equipo': ce['equipo']})
+    tabs = []
+    for a in todas:
+        por_turno = conteo[a.id]
+        n_dia = sum(por_turno.values())
+        tabs.append({
+            'area':      a,
+            'n':         por_turno.get(int(turno), 0) if turno in ('1', '2') else n_dia,
+            'n_dia':     n_dia,
+            'permitida': a.id in permitidas,
+        })
+
+    # Área elegida: la de ?area= si tiene permiso; si no, la primera
+    # permitida con registros; si ninguna tiene, la primera permitida.
+    abiertas = [t['area'] for t in tabs if t['permitida']]
+    pedido   = request.GET.get('area', '')
+    area_sel = next((a for a in abiertas if str(a.id) == pedido), None)
+    if area_sel is None and abiertas:
+        con_reg  = [t['area'] for t in tabs if t['permitida'] and t['n']]
+        area_sel = con_reg[0] if con_reg else abiertas[0]
 
     area_moldes_id = _area_moldes_id()
-    moldes_area = []
-    if area_moldes_id and any(a.id == area_moldes_id for a in areas):
-        moldes_area = list(
-            CatalogoMolde.objects.filter(area_id=area_moldes_id)
-            .order_by('numero_molde')
-            .values('numero_molde', 'nombre_molde')
-        )
+    moldes_area    = []
+    equipos        = []
+    d              = None
 
-    paros_por_area = defaultdict(list)
-    for p in Paro.objects.filter(area__in=areas, fecha=fecha):
-        paros_por_area[p.area_id].append(p)
+    if area_sel:
+        regs_qs = RegistroProduccion.objects.filter(fecha=fecha, area=area_sel)
+        if turno in ('1', '2'):
+            regs_qs = regs_qs.filter(turno=int(turno))
+        paros_area     = list(Paro.objects.filter(area=area_sel, fecha=fecha))
+        registros_data = _construir_registros_data(list(regs_qs), paros_area)
+        equipos        = list(CatalogoEquipo.objects.filter(area=area_sel).values('codigo', 'equipo'))
 
-    datos_areas = []
-    for area in areas:
-        regs             = [r for r in registros_list if r.area_id == area.id]
-        equipos_catalogo = equipos_por_area[area.id]
-        paros_area       = paros_por_area[area.id]
+        es_area_moldes = area_sel.id == area_moldes_id
+        if es_area_moldes:
+            moldes_area = list(
+                CatalogoMolde.objects.filter(area_id=area_moldes_id)
+                .order_by('numero_molde')
+                .values('numero_molde', 'nombre_molde')
+            )
 
-        registros_data = _construir_registros_data(regs, paros_area)
-        total_planeado = sum(r['planeado'] for r in registros_data)
-        total_muerto   = sum(r['muerto']   for r in registros_data)
+        target = TargetIndicador.objects.filter(
+            area=area_sel, indicador='downtime', anio=fecha.year, mes=fecha.month
+        ).first()
+        dt_target = float(target.valor) if target else DOWNTIME_TARGET_DEFAULT
+        for r in registros_data:
+            r['dt_fuera'] = bool(r['planeado']) and r['downtime'] >= dt_target
 
+        total_planeado     = sum(r['planeado'] for r in registros_data)
+        total_muerto       = sum(r['muerto']   for r in registros_data)
         equipo_unicos      = len(set(r['equipo'] for r in registros_data))
         t_muerto_mant_area = sum(r['t_muerto_mant'] for r in registros_data)
         n_paros_mant_area  = sum(r['n_paros_mant']  for r in registros_data)
@@ -211,37 +256,66 @@ def registro_produccion(request):
         mtbf_area          = round(((total_planeado - t_muerto_mant_area) / n_paros_mant_area / 60) / equipo_unicos, 2) if n_paros_mant_area else round(total_planeado / 60 / max(equipo_unicos, 1), 2)
         disp_area          = round(100 - downtime_area, 1) if downtime_area is not None else None
 
-        es_area_moldes = area.id == area_moldes_id
-
-        datos_areas.append({
-            'area':               area,
+        d = {
+            'area':               area_sel,
             'registros':          registros_data,
-            'equipos':            equipos_catalogo,
-            'tiene_equipos':      len(equipos_catalogo) > 0,
+            'equipos':            equipos,
+            'tiene_equipos':      len(equipos) > 0,
             'es_area_moldes':     es_area_moldes,
-            'moldes':             moldes_area if es_area_moldes else [],
+            'moldes':             moldes_area,
             'n_columnas':         15 if es_area_moldes else 13,
             'n_registros':        len(registros_data),
             'total_planeado':     total_planeado,
             'total_muerto':       total_muerto,
             'downtime_area':      downtime_area,
+            'dt_target':          dt_target,
+            'dt_area_fuera':      downtime_area is not None and downtime_area >= dt_target,
             'disp_area':          disp_area,
             'mttr_area':          mttr_area,
             'mtbf_area':          mtbf_area,
             't_muerto_mant_area': t_muerto_mant_area,
             'n_paros_mant_area':  n_paros_mant_area,
-        })
-
-    equipos_por_area_json = {str(area_id): lista for area_id, lista in equipos_por_area.items()}
+        }
 
     return render(request, 'paros_app/registro_produccion.html', {
-        'datos_areas':           datos_areas,
+        'd':                     d,
+        'tabs':                  tabs,
+        'area_sel':              area_sel,
         'fecha':                 fecha.strftime('%Y-%m-%d'),
+        'fecha_obj':             fecha,
+        'hoy':                   hoy.strftime('%Y-%m-%d'),
+        'es_hoy':                fecha == hoy,
+        'semana':                fecha.isocalendar()[1],
         'turno':                 turno,
+        'total_dia':             sum(t['n_dia'] for t in tabs),
+        'areas_con_reg':         sum(1 for t in tabs if t['n_dia']),
+        'n_areas':               len(tabs),
         'area_moldes_id':        area_moldes_id,
         'moldes_area':           moldes_area,
-        'equipos_por_area_json': equipos_por_area_json,
+        'equipos_por_area_json': {str(area_sel.id): equipos} if area_sel else {},
     })
+
+
+@login_required
+def conteo_registros_mes(request):
+    """Registros por día de un mes, de todas las áreas menos hora x hora, para
+    los globos del calendario. GET ?mes=AAAA-MM → {"ok": true, "dias": {"2026-11-03": 5}}"""
+
+    try:
+        anio, mes = (int(x) for x in request.GET.get('mes', '').split('-'))
+        desde = date(anio, mes, 1)
+
+    except ValueError:
+        return JsonResponse({'ok': False}, status=400)
+    hasta = date(anio + 1, 1, 1) if mes == 12 else date(anio, mes + 1, 1)
+
+    qs = RegistroProduccion.objects.filter(fecha__gte=desde, fecha__lt=hasta)
+    area_hh_id = _area_hora_hora_id()
+
+    if area_hh_id:
+        qs = qs.exclude(area_id=area_hh_id)
+    dias = {c['fecha'].isoformat(): c['n'] for c in qs.order_by().values('fecha').annotate(n=Count('id'))}
+    return JsonResponse({'ok': True, 'dias': dias})
 
 
 @login_required
@@ -259,6 +333,8 @@ def agregar_registro(request):
         nombre_molde = data.get('nombre_molde', '').strip()
 
         area  = Area.objects.get(id=area_id)
+        if not _puede_area(request.user, area.id):
+            return JsonResponse({'ok': False, 'error': _('No tienes permiso para esta área.')}, status=403)
         fecha = date.fromisoformat(fecha_str)
 
         from datetime import time as _time
@@ -294,6 +370,9 @@ def agregar_registro(request):
 @require_POST
 def eliminar_registro(request, registro_id):
     try:
+        reg = RegistroProduccion.objects.filter(id=registro_id).only('area_id').first()
+        if reg and not _puede_area(request.user, reg.area_id):
+            return JsonResponse({'ok': False, 'error': _('No tienes permiso para esta área.')}, status=403)
         RegistroProduccion.objects.filter(id=registro_id).delete()
         return JsonResponse({'ok': True})
     except Exception as e:
@@ -315,6 +394,8 @@ def actualizar_registro(request, registro_id):
 
         from datetime import time as _time
         reg = RegistroProduccion.objects.get(id=registro_id)
+        if not _puede_area(request.user, reg.area_id):
+            return JsonResponse({'ok': False, 'error': _('No tienes permiso para esta área.')}, status=403)
 
         equipo_final = equipo if equipo is not None else reg.equipo
         turno_final  = int(turno) if turno else reg.turno
@@ -363,6 +444,9 @@ def actualizar_orden(request):
         orden = data.get('orden', [])
         posicion = {int(reg_id): i for i, reg_id in enumerate(orden)}
         registros = list(RegistroProduccion.objects.filter(id__in=posicion.keys()))
+        permitidas = {a.id for a in _areas_produccion_usuario(request.user)}
+        if any(r.area_id not in permitidas for r in registros):
+            return JsonResponse({'ok': False, 'error': _('No tienes permiso para esta área.')}, status=403)
         for reg in registros:
             reg.orden = posicion[reg.id]
         RegistroProduccion.objects.bulk_update(registros, ['orden'])

@@ -6,7 +6,8 @@ los **Seguimientos** (correctivos ligados a una OT o manuales) y la **Bitácora*
 `ver_/editar_/eliminar_bitacora`.
 **Archivos:** `mto_app/views/backlog.py`, `lista_seguimientos.py`, `seguimiento_ot.py`, `seguimiento_manual.py`,
 `seguimientos_exportar.py`, `bitacora.py`; plantillas `seguimientos/backlog_seguimientos.html`,
-`seguimientos/lista_seguimientos.html`, `bitacora/lista.html`.
+`seguimientos/lista_seguimientos.html`, `bitacora/lista.html`; JS `js/seguimientos/` (`lista_seguimientos.js` = visor de
+fotos, `seguimientos_escritorio.js`, `seguimientos_movil.js`), `js/backlog/` y `js/bitacora/`.
 **Revisado:** 2026-11-08 — `backlog.py` completo (10 hallazgos corregidos y probados). Seguimientos y Bitácora:
 pendiente.
 

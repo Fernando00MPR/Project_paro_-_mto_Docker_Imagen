@@ -1,3 +1,4 @@
+import re
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import JsonResponse
@@ -53,8 +54,6 @@ def buscar_responsables(request):
     resultados = list(qs.values('pk', 'codigo', 'responsable')[:20])
     return JsonResponse(resultados, safe=False)
 
-import re
-from ..models import Area
 
 def _siguiente_codigo(qs, area_id):
     """
@@ -62,6 +61,10 @@ def _siguiente_codigo(qs, area_id):
     Soporta patrones como AWH-F001, R-016, EQ-003, etc.
     Si no hay códigos previos devuelve None.
     """
+
+    if not str(area_id).isdigit():
+        return None
+    
     codigos = list(qs.filter(area_id=area_id).values_list('codigo', flat=True))
     if not codigos:
         return None

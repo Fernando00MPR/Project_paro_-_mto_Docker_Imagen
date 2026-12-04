@@ -8,6 +8,7 @@
 (function () {
     const fondo = document.getElementById('ssv-cat');
     if (!fondo) return;
+
     const $ = id => document.getElementById(id);
     const caja = fondo.querySelector('.ive-cats');
     const T = (window.SRD_CFG || {}).i18n || {};
@@ -20,7 +21,11 @@
 
     let servicios = null;     // se leen al abrir: #ssv-catalogo va al final de la página
     const tipos = leer('ssv-tipos');
-    let editando = null, nuevo = null, cambios = false, disparador = null, alCrear = null;
+    let editando = null;
+    let nuevo = null;
+    let cambios = false;
+    let disparador = null;
+    let alCrear = null;
 
     function enviar(dest, datos) {
         const fd = new FormData();
@@ -30,8 +35,14 @@
             .then(r => r.json())
             .catch(() => ({ ok: false, errores: { general: T.errorRed } }));
     }
-    const primerError = d => { const e = d.errores || {}; return e.no_item || e.nombre || e.tipo || e.general || d.error || T.errorRed; };
-    const campoError = d => { const e = d.errores || {}; return e.no_item ? 'item' : e.nombre ? 'nombre' : e.tipo ? 'tipo' : 'item'; };
+    const primerError = d => { 
+        const e = d.errores || {}; 
+        return e.no_item || e.nombre || e.tipo || e.general || d.error || T.errorRed; 
+    };
+    const campoError = d => { 
+        const e = d.errores || {}; 
+        return e.no_item ? 'item' : e.nombre ? 'nombre' : e.tipo ? 'tipo' : 'item'; 
+    };
 
     function chipTipo(s) {
         const c = document.createElement('span');
@@ -47,14 +58,21 @@
     }
     function boton(clase, svg, etiqueta) {
         const b = document.createElement('button');
-        b.type = 'button'; b.className = clase; b.innerHTML = svg;
-        b.setAttribute('aria-label', etiqueta); b.title = etiqueta;
+        b.type = 'button'; 
+        b.className = clase; 
+        b.innerHTML = svg;
+        b.setAttribute('aria-label', etiqueta); 
+        b.title = etiqueta;
         return b;
     }
     function selectTipos(valor) {
         const s = document.createElement('select');
         s.className = 'ive-cats-in ive-ed-sel';
-        tipos.forEach(tp => { const o = new Option(tp.nombre, tp.id); o.selected = tp.id === valor; s.appendChild(o); });
+        tipos.forEach(tp => { 
+            const o = new Option(tp.nombre, tp.id); 
+            o.selected = tp.id === valor; 
+            s.appendChild(o); 
+        });
         return s;
     }
 
@@ -66,14 +84,20 @@
         tr.appendChild(celda('es', s.nombre));
         tr.appendChild(celda('', chipTipo(s)));
         tr.appendChild(celda('num', String(s.n)));
+        
         const acc = document.createElement('td');
         acc.className = 'acc';
+        
         const ed = boton('ive-ico-btn', SVG_LAPIZ, t('catEditar', { nombre: s.nombre }));
         ed.addEventListener('click', () => { editando = s.id; nuevo = null; pintar(); });
+        
         // Con seguimientos no se elimina: aria-disabled (no disabled) para que el tooltip se vea
         const el = boton('ive-ico-btn ive-cats-elim', SVG_BASURA, s.n ? T.catEnUso : t('catEliminar', { nombre: s.nombre }));
-        if (s.n) el.setAttribute('aria-disabled', 'true');
-        else el.addEventListener('click', () => confirmarEliminar(s, el));
+        if (s.n) {
+            el.setAttribute('aria-disabled', 'true');
+        } else {
+            el.addEventListener('click', () => confirmarEliminar(s, el));
+        }
         acc.append(ed, el);
         tr.appendChild(acc);
         return tr;
@@ -84,31 +108,68 @@
         tr.dataset.id = s.id;
         const entrada = (valor, etiqueta, clase, max) => {
             const i = document.createElement('input');
-            i.className = 'ive-cats-in ' + clase; i.maxLength = max; i.autocomplete = 'off';
-            i.value = valor; i.setAttribute('aria-label', etiqueta);
+            i.className = 'ive-cats-in ' + clase; 
+            i.maxLength = max; 
+            i.autocomplete = 'off';
+            i.value = valor; 
+            i.setAttribute('aria-label', etiqueta);
             return i;
         };
+        
         const inItem = entrada(s.no_item, T.catNoItem, 'srd-cod es-in', 10), inNom = entrada(s.nombre, T.catNombre, '', 100);
         const selTipo = selectTipos(s.tipo_id);
         selTipo.setAttribute('aria-label', T.catTipo);
+        
         const err = document.createElement('div');
-        err.className = 'ive-ed-err'; err.hidden = true; err.setAttribute('role', 'alert');
-        const tdItem = document.createElement('td'); tdItem.append(inItem, err);
-        const tdNom = document.createElement('td'); tdNom.append(inNom);
-        const tdTipo = document.createElement('td'); tdTipo.append(selTipo);
-        const tdB = document.createElement('td'); tdB.colSpan = 2;
-        const botones = document.createElement('div'); botones.className = 'botones';
-        const no = document.createElement('button'); no.type = 'button'; no.className = 'ive-btn'; no.textContent = T.cancelar;
-        const si = document.createElement('button'); si.type = 'button'; si.className = 'ive-btn ive-btn-pri'; si.textContent = T.guardar;
-        botones.append(no, si); tdB.appendChild(botones);
+        err.className = 'ive-ed-err'; 
+        err.hidden = true; 
+        err.setAttribute('role', 'alert');
+        
+        const tdItem = document.createElement('td'); 
+        tdItem.append(inItem, err);
+
+        const tdNom = document.createElement('td'); 
+        tdNom.append(inNom);
+
+        const tdTipo = document.createElement('td'); 
+        tdTipo.append(selTipo);
+
+        const tdB = document.createElement('td'); 
+        tdB.colSpan = 2;
+
+        const botones = document.createElement('div'); 
+        botones.className = 'botones';
+
+        const no = document.createElement('button'); 
+        no.type = 'button'; 
+        no.className = 'ive-btn'; 
+        no.textContent = T.cancelar;
+
+        const si = document.createElement('button'); 
+        si.type = 'button'; 
+        si.className = 'ive-btn ive-btn-pri'; 
+        si.textContent = T.guardar;
+        botones.append(no, si); 
+        tdB.appendChild(botones);
         tr.append(tdItem, tdNom, tdTipo, tdB);
 
-        const fallo = (msg, inp) => { err.textContent = msg; err.hidden = false; (inp || inItem).classList.add('mal'); (inp || inItem).focus(); };
-        const cancelar = () => { editando = null; pintar(); enfocarFila(s.id, 0); };
+        const fallo = (msg, inp) => { 
+            err.textContent = msg; 
+            err.hidden = false; 
+            (inp || inItem).classList.add('mal'); 
+            (inp || inItem).focus(); 
+        };
+        const cancelar = () => { 
+            editando = null; 
+            pintar(); 
+            enfocarFila(s.id, 0); 
+        };
         const guardar = () => {
-            const vItem = inItem.value.trim(), vNom = inNom.value.trim(), vTipo = Number(selTipo.value);
+            const vItem = inItem.value.trim();
+            const vNom  = inNom.value.trim();
+            const vTipo = Number(selTipo.value);
             if (!vItem) return fallo(T.obligatorio, inItem);
-            if (!vNom) return fallo(T.obligatorio, inNom);
+            if (!vNom)  return fallo(T.obligatorio, inNom);
             if (vItem === s.no_item && vNom === s.nombre && vTipo === s.tipo_id) return cancelar();
             si.disabled = true;
             enviar(url('urlEditar', s.id), { no_item: vItem, nombre: vNom, tipo: vTipo }).then(d => {
@@ -123,11 +184,20 @@
         no.addEventListener('click', cancelar);
         si.addEventListener('click', guardar);
         tr.addEventListener('keydown', e => {
-            if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); guardar(); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelar(); }
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT') { 
+                e.preventDefault(); 
+                guardar(); 
+            } else if (e.key === 'Escape') { 
+                e.preventDefault(); 
+                e.stopPropagation(); 
+                cancelar(); 
+            }
         });
         [inItem, inNom, selTipo].forEach(i => i.addEventListener('input', () => { err.hidden = true; [inItem, inNom, selTipo].forEach(x => x.classList.remove('mal')); }));
-        setTimeout(() => { inNom.focus(); inNom.select(); });
+        setTimeout(() => { 
+            inNom.focus(); 
+            inNom.select(); 
+        });
         return tr;
     }
     function enfocarFila(id, i) {
@@ -135,7 +205,8 @@
         if (b) b.focus();
     }
     function pintar() {
-        const qTxt = $('ssv-cat-q').value.trim(), q = norm(qTxt);
+        const qTxt = $('ssv-cat-q').value.trim();
+        const q = norm(qTxt);
         const visibles = servicios
             .filter(s => !q || norm(s.no_item + ' ' + s.nombre + ' ' + s.tipo).includes(q))
             .sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, { sensitivity: 'base' }));
@@ -148,25 +219,45 @@
     $('ssv-cat-q').addEventListener('input', () => { editando = null; pintar(); });
 
     // ── Agregar ──
-    const inItem = $('ssv-cat-item'), inNom = $('ssv-cat-nombre'), selTipo = $('ssv-cat-tipo'), errNuevo = $('ssv-cat-err');
-    const falloNuevo = (msg, inp) => { errNuevo.textContent = msg; errNuevo.hidden = false; inp.classList.add('mal'); inp.focus(); };
+    const inItem = $('ssv-cat-item');
+    const inNom = $('ssv-cat-nombre');
+    const selTipo = $('ssv-cat-tipo');
+    const errNuevo = $('ssv-cat-err');
+    const falloNuevo = (msg, inp) => { 
+        errNuevo.textContent = msg; 
+        errNuevo.hidden = false; 
+        inp.classList.add('mal'); 
+        inp.focus(); 
+    };
     [inItem, inNom, selTipo].forEach(i => i.addEventListener('input', () => { errNuevo.hidden = true; [inItem, inNom, selTipo].forEach(x => x.classList.remove('mal')); }));
     $('ssv-cat-nueva').addEventListener('submit', e => {
         e.preventDefault();
-        const vItem = inItem.value.trim(), vNom = inNom.value.trim(), vTipo = selTipo.value;
+        
+        const vItem = inItem.value.trim();
+        const vNom  = inNom.value.trim();
+        const vTipo = selTipo.value;
         if (!vItem) return falloNuevo(T.obligatorio, inItem);
-        if (!vNom) return falloNuevo(T.obligatorio, inNom);
+        if (!vNom)  return falloNuevo(T.obligatorio, inNom);
         if (!vTipo) return falloNuevo(T.obligatorio, selTipo);
+        
         const btn = e.target.querySelector('[type=submit]');
         btn.disabled = true;
         enviar(fondo.dataset.urlCrear, { no_item: vItem, nombre: vNom, tipo: vTipo }).then(d => {
             btn.disabled = false;
             if (!d.ok) return falloNuevo(primerError(d), { item: inItem, nombre: inNom, tipo: selTipo }[campoError(d)]);
             servicios.push(d.servicio);
-            if (alCrear) { const fn = alCrear; cerrar(true); fn(d.servicio); return; }   // vuelve al modal de seguimiento
+
+            // vuelve al modal de seguimiento
+            if (alCrear) { 
+                const fn = alCrear; 
+                cerrar(true); 
+                fn(d.servicio); 
+                return; 
+            }   
             nuevo = d.servicio.id; editando = null;
             inItem.value = inNom.value = ''; selTipo.value = ''; $('ssv-cat-q').value = '';
             pintar();
+            
             const tr = $('ssv-cat-filas').querySelector('tr[data-id="' + d.servicio.id + '"]');
             if (tr) tr.scrollIntoView({ block: 'nearest' });
             inItem.focus();
@@ -175,9 +266,11 @@
 
     // ── Eliminar (pide confirmación) ──
     const conf = $('ssv-cat-conf');
-    let porEliminar = null, botonEliminar = null;
+    let porEliminar   = null;
+    let botonEliminar = null;
     function confirmarEliminar(s, b) {
-        porEliminar = s; botonEliminar = b;
+        porEliminar = s; 
+        botonEliminar = b;
         $('ssv-cat-conf-t').textContent = t('catEliminarT', { nombre: s.nombre });
         conf.hidden = false;
         $('ssv-cat-conf-no').focus();
@@ -194,8 +287,12 @@
         $('ssv-cat-conf-si').disabled = true;
         enviar(url('urlEliminar', s.id), {}).then(d => {
             $('ssv-cat-conf-si').disabled = false;
-            conf.hidden = true; porEliminar = botonEliminar = null;
-            if (!d.ok) { if (window.showToast) showToast({ title: T.errorGuardarTit, description: primerError(d) }, 'error'); return; }
+            conf.hidden = true; 
+            porEliminar = botonEliminar = null;
+            if (!d.ok) { 
+                if (window.showToast) showToast({ title: T.errorGuardarTit, description: primerError(d) }, 'error'); 
+                return; 
+            }
             servicios = servicios.filter(x => x.id !== s.id);
             cambios = true;
             pintar();
@@ -210,9 +307,12 @@
         if (!servicios) servicios = leer('ssv-catalogo');
         alCrear = o.alCrear || null;
         editando = nuevo = null;
-        inItem.value = ''; inNom.value = o.prefill || ''; selTipo.value = '';
+        inItem.value = ''; 
+        inNom.value = o.prefill || ''; 
+        selTipo.value = '';
         $('ssv-cat-q').value = '';
-        errNuevo.hidden = true; [inItem, inNom, selTipo].forEach(x => x.classList.remove('mal'));
+        errNuevo.hidden = true; 
+        [inItem, inNom, selTipo].forEach(x => x.classList.remove('mal'));
         conf.hidden = true;
         pintar();
         fondo.hidden = false;
@@ -221,7 +321,11 @@
     }
     function cerrar(sinRecargar) {
         if (fondo.hidden) return;
-        if (cambios && !sinRecargar && !alCrear) { location.reload(); return; }   // la lista copia nombre y tipo
+        // la lista copia nombre y tipo
+        if (cambios && !sinRecargar && !alCrear) { 
+            location.reload(); 
+            return; 
+        }   
         fondo.hidden = true;
         alCrear = null;
         // Si quedó abierto el modal de seguimiento debajo, el scroll sigue bloqueado
@@ -229,27 +333,43 @@
         if (disparador && disparador.focus) disparador.focus();
     }
     caja.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar(false)));
-    fondo.addEventListener('mousedown', e => { if (e.target === fondo) cerrar(false); });
+    fondo.addEventListener('mousedown', e => { 
+        if (e.target === fondo) cerrar(false); 
+    });
 
     // ── Teclado: Escape y foco atrapado (va antes que el del modal de seguimiento) ──
     document.addEventListener('keydown', e => {
         if (fondo.hidden) return;
         if (e.key === 'Escape') {
-            e.preventDefault(); e.stopImmediatePropagation();
-            if (!conf.hidden) cerrarConf();
-            else if (editando !== null) { const id = editando; editando = null; pintar(); enfocarFila(id, 0); }
-            else cerrar(false);
+            e.preventDefault(); 
+            e.stopImmediatePropagation();
+            if (!conf.hidden) {
+                cerrarConf();
+            } else if (editando !== null) { 
+                const id = editando; 
+                editando = null; 
+                pintar(); 
+                enfocarFila(id, 0); 
+            } else {
+                cerrar(false);
+            }
             return;
         }
         if (e.key !== 'Tab') return;
         e.stopImmediatePropagation();
+        
         const zona = conf.hidden ? caja : conf;
         const f = [...zona.querySelectorAll('button, input:not([type=hidden]), select')]
             .filter(el => !el.disabled && el.offsetParent !== null && (conf.hidden ? !conf.contains(el) : true));
         if (!f.length) return;
         const i = f.indexOf(document.activeElement);
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        if (e.shiftKey && i <= 0) { 
+            e.preventDefault(); 
+            f[f.length - 1].focus(); 
+        } else if (!e.shiftKey && i === f.length - 1) { 
+            e.preventDefault(); 
+            f[0].focus(); 
+        }
     }, true);
 
     window.ssvCatalogo = { abrir };

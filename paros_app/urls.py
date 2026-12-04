@@ -10,6 +10,7 @@ urlpatterns = [
     # ── Paros ──────────────────────────────────────────────────────────────
     path('paros/',                              views.lista_paros,             name='lista_paros'),
     path('paros/area/<int:area_id>/',           views.lista_paros_por_area,    name='lista_paros_por_area'),
+    path('paros/conteo/',                       views.conteo_paros,            name='conteo_paros'),
     path('paros/nuevo/',                        views.crear_paro,              name='crear_paro'),
     path('paros/editar/<int:paro_id>/',         views.editar_paro,             name='editar_paro'),
     path('paros/eliminar/<int:paro_id>/',       views.eliminar_paro,           name='eliminar_paro'),
@@ -33,11 +34,9 @@ urlpatterns = [
     # ── Catálogo de FALLAS ─────────────────────────────────────────────────
     path('catalogos/fallas/',                              views.catalogo_fallas_general,       name='catalogo_fallas_general'),
     path('catalogos/fallas/area/<int:area_id>/',           views.catalogo_fallas,               name='catalogo_fallas'),
-    path('catalogos/fallas/importar/',                     views.importar_fallas_v2,            name='importar_fallas'),
     path('catalogos/fallas/importar/area/<int:area_id>/',  views.importar_fallas_por_area,      name='importar_fallas_por_area'),
-    path('catalogos/fallas/exportar/',                     views.exportar_fallas,               name='exportar_fallas'),
+    path('catalogos/fallas/plantilla-importar/',           views.plantilla_fallas,              name='plantilla_fallas'),
     path('catalogos/fallas/exportar/area/<int:area_id>/',  views.exportar_fallas,               name='exportar_fallas_area'),
-    path('catalogos/fallas/plantilla/',                    views.descargar_plantilla_fallas_v2, name='descargar_plantilla_fallas'),
     path('catalogos/fallas/eliminar/<int:falla_id>/',      views.eliminar_falla,                name='eliminar_falla'), 
     path('catalogos/fallas/limpiar/<int:area_id>/',        views.limpiar_fallas_area,           name='limpiar_fallas_area'),
     path('catalogos/fallas/agregar/<int:area_id>/',        views.agregar_falla,                 name='agregar_falla'),
@@ -45,11 +44,10 @@ urlpatterns = [
 
     # ── Catálogo de EQUIPOS ────────────────────────────────────────────────
     path('catalogos/equipos/',                             views.catalogo_equipos_general,       name='catalogo_equipos'),
-    path('catalogos/equipos/importar/',                    views.importar_equipos,               name='importar_equipos'),
     path('catalogos/equipos/importar/area/<int:area_id>/', views.importar_equipos_por_area,      name='importar_equipos_por_area'),
-    path('catalogos/equipos/exportar/',                    views.exportar_equipos,               name='exportar_equipos'),
+    path('catalogos/equipos/plantilla-importar/',          views.plantilla_equipos,              name='plantilla_equipos'),
     path('catalogos/equipos/exportar/area/<int:area_id>/', views.exportar_equipos,               name='exportar_equipos_area'),
-    path('catalogos/equipos/plantilla/',                   views.descargar_plantilla_equipos,    name='descargar_plantilla_equipos'),
+    path('catalogos/equipos/exportar/formato/<int:area_id>/', views.exportar_equipos_formato,    name='exportar_equipos_formato'),
     path('catalogos/equipos/eliminar/<int:equipo_id>/',    views.eliminar_equipo,                name='eliminar_equipo'),
     path('catalogos/equipos/limpiar/<int:area_id>/',       views.limpiar_equipos_area,           name='limpiar_equipos_area'),
     path('catalogos/equipos/agregar/<int:area_id>/',       views.agregar_equipos,                name='agregar_equipo'),
@@ -57,11 +55,9 @@ urlpatterns = [
 
     # ── Catálogo de RESPONSABLES ───────────────────────────────────────────
     path('catalogos/responsables/',                              views.catalogo_responsables_general,    name='catalogo_responsables'),
-    path('catalogos/responsables/importar/',                     views.importar_responsables,            name='importar_responsables'),
     path('catalogos/responsables/importar/area/<int:area_id>/',  views.importar_responsables_por_area,   name='importar_responsables_por_area'),
-    path('catalogos/responsables/exportar/',                     views.exportar_responsables,            name='exportar_responsables'),
+    path('catalogos/responsables/plantilla-importar/',           views.plantilla_responsables,           name='plantilla_responsables'),
     path('catalogos/responsables/exportar/area/<int:area_id>/',  views.exportar_responsables,            name='exportar_responsables_area'),
-    path('catalogos/responsables/plantilla/',                    views.descargar_plantilla_responsables, name='descargar_plantilla_responsables'),
     path('catalogos/responsables/eliminar/<int:responsable_id>/',views.eliminar_responsable,             name='eliminar_responsable'),
     path('catalogos/responsables/limpiar/<int:area_id>/',        views.limpiar_responsables_area,        name='limpiar_responsables_area'),
     path('catalogos/responsables/agregar/<int:area_id>/',        views.agregar_responsables,             name='agregar_responsable'),
@@ -70,7 +66,6 @@ urlpatterns = [
     # ── Catálogo de MOLDES ───────────────────────────────────────────────
     path('catalogos/moldes/',                              views.catalogo_moldes_general,       name='catalogo_moldes'),
     path('catalogos/moldes/importar/',                     views.importar_moldes,               name='importar_moldes'),
-    path('catalogos/moldes/exportar/',                     views.exportar_moldes,               name='exportar_moldes'),
     path('catalogos/moldes/exportar/area/<int:area_id>/',  views.exportar_moldes,               name='exportar_moldes_area'),
     path('catalogos/moldes/plantilla/',                    views.descargar_plantilla_moldes,    name='descargar_plantilla_moldes'),
     path('catalogos/moldes/eliminar/<int:molde_id>/',      views.eliminar_molde,                name='eliminar_molde'),
@@ -86,6 +81,7 @@ urlpatterns = [
     path('produccion/orden/',                        views.actualizar_orden,              name='actualizar_orden'),
     path('produccion/exportar/',                     views.exportar_registros_produccion, name='exportar_registros_produccion'),
     path('produccion/exportar/contar/',              views.contar_registros_produccion,   name='contar_registros_produccion'),
+    path('produccion/conteo-mes/',                   views.conteo_registros_mes,          name='conteo_registros_mes'),
     path('produccion/indicadores/',                  views.indicadores_produccion,        name='indicadores_produccion'),
     path('produccion/indicadores/tendencia/',        views.tendencia_indicadores,         name='tendencia_indicadores'),
     path('produccion/target/',                       views.guardar_target,                name='guardar_target'),

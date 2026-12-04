@@ -22,5 +22,8 @@ urlpatterns = [
 
     # Respaldos de la BD — solo superusuario
     path('respaldos/',                        views_respaldos.lista_respaldos,    name='lista_respaldos'),
+    path('respaldos/crear/',                  views_respaldos.crear_respaldo,     name='crear_respaldo'),
+    path('respaldos/estado/',                 views_respaldos.estado_respaldo,    name='estado_respaldo'),
+    path('respaldos/cancelar/',               views_respaldos.cancelar_respaldo,  name='cancelar_respaldo'),
     path('respaldos/<str:nombre>/',           views_respaldos.descargar_respaldo, name='descargar_respaldo'),
 ]

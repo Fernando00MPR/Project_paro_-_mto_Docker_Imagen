@@ -7,6 +7,8 @@ from django.dispatch import receiver
 from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator, RegexValidator
 from django.core.exceptions import ValidationError
+from django.db.models import Case, IntegerField, Value, When
+from django.db.models.functions import Length
 from paros_app.models import comprimir_imagen_pil
 
 
@@ -106,7 +108,15 @@ class PlanMantenimiento(models.Model):
     class Meta:
         verbose_name = _("Plan de mantenimiento")
         verbose_name_plural = _("Planes de mantenimiento")
-        ordering = ['area', 'locacion', 'actividad', 'codigo']
+        # Área, locación, N° de plan, actividad y código. El N° de plan es texto ('1', '2', '10'):
+        # los numéricos van primero y en orden numérico (por largo y luego texto: '2' antes que '10');
+        # los que no son número van al final, en orden alfabético. Igual que _orden_por_plan_trabajo.
+        ordering = [
+            'area', 'locacion',
+            Case(When(plan_trabajo__regex=r'^\d+$', then=Value(0)), default=Value(1), output_field=IntegerField()).asc(),
+            Case(When(plan_trabajo__regex=r'^\d+$', then=Length('plan_trabajo')), default=Value(0), output_field=IntegerField()).asc(),
+            'plan_trabajo', 'actividad', 'codigo',
+        ]
 
 
 class RegistroEjecucion(models.Model):

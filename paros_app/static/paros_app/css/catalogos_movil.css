@@ -91,6 +91,7 @@
     }
     .cm-tag[data-tipo^="mec"] { background: #E6EBFB; color: #2C44A8; }
     .cm-tag[data-tipo^="oper"] { background: #FCEFD6; color: #8A5A08; }
+    .cm-tag[data-tipo="critico"] { background: #FDECEC; color: #B42318; }
     .cm-origen { font-size: 11px; color: var(--text-3); }
     .cm-item-mas {
         width: 44px; height: 44px; min-width: 44px; margin-right: 6px; border-radius: 10px;

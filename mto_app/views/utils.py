@@ -76,9 +76,22 @@ def numero_ot(lunes, consecutivo, prefijo=''):
     return f"{prefijo}-{numero}" if prefijo else numero
 
 
+def iniciales_nombre(nombre):
+    """Iniciales del avatar: nombre + primer apellido, misma regla en todo Mantenimiento (Seguimientos,
+    Bitácora, Backlog y sus JS). 'Felipe Hernández' → FH, 'Juan Manuel Perez Lopez' → JP (4+ palabras:
+    la 3.ª es el apellido); una palabra → 2 letras; vacío → '?'."""
+    partes = (nombre or '').split()
+    if not partes:
+        return '?'
+    if len(partes) == 1:
+        return partes[0][:2].upper()
+    apellido = partes[2] if len(partes) >= 4 else partes[1]
+    return (partes[0][0] + apellido[0]).upper()
+
+
 def numeros_ot_semana(planes, lunes):
     """{plan_id: No. de OT} de los planes que tocan esa semana, numerados en el orden en que vienen (el del
-    modelo: área, locación, actividad y código), igual que Exportar Excel. Cada número lleva el prefijo del área
+    modelo: área, locación, N° de plan, actividad y código), igual que Exportar Excel. Cada número lleva el prefijo del área
     de su plan: los planes deben venir con select_related('area')."""
     return {p.id: numero_ot(lunes, i, p.area.prefijo_ot) for i, p in enumerate(_planes_que_tocan(planes, lunes), start=1)}
 
@@ -89,11 +102,14 @@ def _frecuencia_desde_excel(valor):
         return 'mensual'
     texto   = str(valor).strip().upper().replace(' ', '')
     numeros = ''.join(c for c in texto if c.isdigit())
+    
     if not numeros:
         return 'mensual'
     n = int(numeros)
+    
     if 'M' in texto:
         n = n * 4
+    
     if n <= 1:
         return 'semanal'
     elif n <= 3:
@@ -154,6 +170,7 @@ def seguimiento_o_404(request, modelo, pk):
     
     es_ot = modelo is SeguimientoOT
     seg = get_object_or_404(modelo.objects.select_related('registro__plan') if es_ot else modelo.objects, pk=pk)
+    
     if not area_visible(request, seg.registro.plan.area_id if es_ot else seg.area_id):
         raise Http404
     return seg

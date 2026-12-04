@@ -1,7 +1,10 @@
 /* documentacion.js */
 
-const docCfg = window.DOC_CFG || {};
+const docCfg  = window.DOC_CFG || {};
 const docI18n = docCfg.i18n || {};
+
+// Texto inicial de la zona de subir (ya traducido en la plantilla): se reutiliza al limpiar
+const DOC_TXT_ZONA = ((document.getElementById('doc-zona-texto') || {}).textContent || '').trim();
 
 // CSRF desde cookie — usado por el renombrado en línea (única llamada AJAX de este archivo).
 const DOC_CSRF = document.cookie.split(';').find(s => s.trim().startsWith('csrftoken='))?.trim().split('=')[1] || '';
@@ -29,7 +32,7 @@ function abrirModalSubir(event, carpetaId, nombreMostrado) {
     document.getElementById('form-subir').action = `${docCfg.urlSubirBase}${carpetaId}/subir/`;
     document.getElementById('modal-subir-categoria').textContent = nombreMostrado;
     document.getElementById('form-subir').reset();
-    document.getElementById('doc-zona-texto').textContent = 'Haz clic para seleccionar un archivo';
+    document.getElementById('doc-zona-texto').textContent = DOC_TXT_ZONA;
     abrirModalConAnimacion('modal-subir', event);
 }
 
@@ -65,22 +68,28 @@ function cerrarModalEditarCarpeta() {
 // Pide escribir ELIMINAR (como "Eliminar todos" del Plan): cada vez que se abre, el campo se limpia y el botón
 // "Sí, eliminar" queda desactivado hasta que lo escriban.
 function prepararConfirmacionEliminar() {
-    const inp = document.getElementById('doc-elim-in'), ok = document.getElementById('doc-elim-ok');
+    const inp = document.getElementById('doc-elim-in');
+    const ok  = document.getElementById('doc-elim-ok');
     if (!inp || !ok) return;
     inp.value = '';
     ok.disabled = true;
     setTimeout(() => inp.focus(), 150);   // después de la animación de entrada
 }
 document.addEventListener('DOMContentLoaded', () => {
-    const inp = document.getElementById('doc-elim-in'), ok = document.getElementById('doc-elim-ok');
+    const inp  = document.getElementById('doc-elim-in');
+    const ok   = document.getElementById('doc-elim-ok');
     const form = document.getElementById('form-eliminar-doc');
     if (!inp || !ok || !form) return;
-    inp.addEventListener('input', () => { ok.disabled = inp.value.trim() !== 'ELIMINAR'; });
-    form.addEventListener('submit', e => { if (inp.value.trim() !== 'ELIMINAR') e.preventDefault(); });
+    inp.addEventListener('input', () => { 
+        ok.disabled = inp.value.trim() !== 'ELIMINAR'; 
+    });
+    form.addEventListener('submit', e => { 
+        if (inp.value.trim() !== 'ELIMINAR') e.preventDefault(); 
+    });
 });
 function confirmarEliminarCarpeta(event, carpetaId, nombre, totalDocs) {
     document.getElementById('titulo-eliminar-doc').textContent = docI18n.tituloCarpeta;
-    document.getElementById('texto-eliminar-doc').textContent = totalDocs > 0
+    document.getElementById('texto-eliminar-doc').textContent  = totalDocs > 0
         ? formatearMensajeDoc(docI18n.confirmarCarpetaConDocs, { nombre: nombre, n: totalDocs })
         : formatearMensajeDoc(docI18n.confirmarCarpetaSinDocs, { nombre: nombre });
     document.getElementById('form-eliminar-doc').action = `${docCfg.urlEliminarCarpetaBase}${carpetaId}/eliminar/`;
@@ -90,7 +99,7 @@ function confirmarEliminarCarpeta(event, carpetaId, nombre, totalDocs) {
 
 function confirmarEliminarDocumento(event, docId, nombre) {
     document.getElementById('titulo-eliminar-doc').textContent = docI18n.tituloDocumento;
-    document.getElementById('texto-eliminar-doc').textContent = formatearMensajeDoc(docI18n.confirmarDocumento, { nombre: nombre });
+    document.getElementById('texto-eliminar-doc').textContent  = formatearMensajeDoc(docI18n.confirmarDocumento, { nombre: nombre });
     document.getElementById('form-eliminar-doc').action = `${docCfg.urlEliminarDocBase}${docId}/eliminar/`;
     prepararConfirmacionEliminar();
     abrirModalConAnimacion('modal-eliminar-doc', event);
@@ -106,13 +115,15 @@ function cerrarModalEliminarDoc() {
 // tabla (un popover por fila, con position:absolute dentro de la celda, sí
 // quedaría recortado por ese overflow).
 
-let docMenuContexto = null;
+let docMenuContexto    = null;
 let docMenuBotonActivo = null;
 
 function toggleMenuAcciones(event, boton, tipo, id, nombre, totalDocs) {
     event.stopPropagation();
+    
     const menu = document.getElementById('doc-menu-acciones');
     if (!menu) return;
+    
     const claveNueva = tipo + ':' + id;
     const yaAbiertoParaEste = menu.style.display !== 'none' && menu.dataset.abiertoPara === claveNueva;
     cerrarMenuAcciones();
@@ -150,6 +161,7 @@ function cerrarMenuAcciones() {
         menu.style.display = 'none';
         menu.dataset.abiertoPara = '';
     }
+
     if (docMenuBotonActivo) {
         docMenuBotonActivo.setAttribute('aria-expanded', 'false');
         docMenuBotonActivo = null;
@@ -158,6 +170,7 @@ function cerrarMenuAcciones() {
 
 function menuAccionesMover(event) {
     if (!docMenuContexto) return;
+    
     const ctx = docMenuContexto;
     cerrarMenuAcciones();
     abrirModalMover(event, ctx.tipo, ctx.id, ctx.nombre);
@@ -165,6 +178,7 @@ function menuAccionesMover(event) {
 
 function menuAccionesEliminar(event) {
     if (!docMenuContexto) return;
+    
     const ctx = docMenuContexto;
     cerrarMenuAcciones();
     if (ctx.tipo === 'carpeta') {
@@ -177,6 +191,7 @@ function menuAccionesEliminar(event) {
 function menuAccionesRenombrar(event) {
     event.stopPropagation();
     if (!docMenuContexto) return;
+    
     const ctx = docMenuContexto;
     cerrarMenuAcciones();
     iniciarRenombrarElemento(ctx.tipo, ctx.id);
@@ -210,6 +225,7 @@ function iniciarRenombrarElemento(tipo, id) {
     if (docRenombreActivo && (docRenombreActivo.tipo !== tipo || docRenombreActivo.id !== id)) {
         cancelarRenombreElemento(docRenombreActivo.tipo, docRenombreActivo.id);
     }
+
     if (docRenombreActivo) return;
 
     const wrap = _renombreWrap(tipo, id);
@@ -247,8 +263,13 @@ function iniciarRenombrarElemento(tipo, id) {
     input.addEventListener('dblclick', function (e) { e.stopPropagation(); });
     input.addEventListener('keydown', function (e) {
         e.stopPropagation();
-        if (e.key === 'Enter') { e.preventDefault(); guardarRenombreElemento(tipo, id); }
-        else if (e.key === 'Escape') { e.preventDefault(); cancelarRenombreElemento(tipo, id); }
+        if (e.key === 'Enter') { 
+            e.preventDefault(); 
+            guardarRenombreElemento(tipo, id); 
+        } else if (e.key === 'Escape') { 
+            e.preventDefault(); 
+            cancelarRenombreElemento(tipo, id); 
+        }
     });
     input.addEventListener('input', function () {
         const err = wrap.querySelector('.doc-rename-error');
@@ -278,12 +299,16 @@ function cancelarRenombreElemento(tipo, id) {
 
 function guardarRenombreElemento(tipo, id) {
     if (!docRenombreActivo || docRenombreActivo.tipo !== tipo || docRenombreActivo.id !== id) return;
-    const wrap = docRenombreActivo.wrap;
-    const fila = docRenombreActivo.fila;
-    const input = wrap.querySelector('.doc-rename-input');
+    
+    const wrap   = docRenombreActivo.wrap;
+    const fila   = docRenombreActivo.fila;
+    const input  = wrap.querySelector('.doc-rename-input');
     const nombre = input.value.trim();
 
-    if (!nombre) { cancelarRenombreElemento(tipo, id); return; }
+    if (!nombre) { 
+        cancelarRenombreElemento(tipo, id); 
+        return; 
+    }
 
     const urlBase = (tipo === 'carpeta') ? docCfg.urlRenombrarCarpetaBase : docCfg.urlRenombrarDocBase;
 
@@ -297,7 +322,8 @@ function guardarRenombreElemento(tipo, id) {
         if (!docRenombreActivo || docRenombreActivo.tipo !== tipo || docRenombreActivo.id !== id) return;
         if (data.ok) {
             wrap.innerHTML = docRenombreActivo.original;
-            const textoEl = wrap.querySelector('.doc-carpeta-nombre-texto');
+            
+            const textoEl  = wrap.querySelector('.doc-carpeta-nombre-texto');
             if (textoEl) textoEl.textContent = data.nombre;
             fila.dataset.nombre = data.nombre;
             docRenombreActivo = null;
@@ -309,18 +335,24 @@ function guardarRenombreElemento(tipo, id) {
             if (typeof ordenActual !== 'undefined' && ordenActual.key === 'name') {
                 aplicarOrdenActual();
             }
+
             if (typeof showToast === 'function') {
                 showToast(docI18n.renombrarExito || 'Nombre cambiado');
             }
         } else {
             const err = wrap.querySelector('.doc-rename-error');
-            if (err) { err.textContent = data.error || ''; err.style.display = 'block'; }
+            if (err) { 
+                err.textContent   = data.error || ''; 
+                err.style.display = 'block'; 
+            }
             input.style.borderColor = 'var(--red)';
             input.style.boxShadow = '0 0 0 3px color-mix(in oklab, var(--red) 20%, transparent)';
             input.focus();
         }
     })
-    .catch(function () { cancelarRenombreElemento(tipo, id); });
+    .catch(function () { 
+        cancelarRenombreElemento(tipo, id); 
+    });
 }
 
 document.addEventListener('click', function (e) {
@@ -341,6 +373,7 @@ document.addEventListener('keydown', function (e) {
 function obtenerCarpetasGlobales() {
     const el = document.getElementById('doc-carpetas-data');
     if (!el) return [];
+
     try {
         return JSON.parse(el.textContent);
     } catch (e) {
@@ -363,7 +396,9 @@ function construirListaDestinosMover(tipo, id) {
             }
         });
     }
-    return todas.filter(function (c) { return !excluidos.has(c.id); });
+    return todas.filter(function (c) { 
+        return !excluidos.has(c.id); 
+    });
 }
 
 // Camino de ancestros (nombres) de una carpeta, del más lejano al más
@@ -384,10 +419,12 @@ function construirRutaCarpeta(carpetaId, porId) {
 
 function crearItemDestinoMover(id, nombre, ruta) {
     const boton = document.createElement('button');
-    boton.type = 'button';
+    boton.type  = 'button';
     boton.className = 'doc-mover-item';
     boton.dataset.nombre = nombre.toLowerCase();
-    boton.onclick = function () { seleccionarDestinoMover(id, boton); };
+    boton.onclick = function () { 
+        seleccionarDestinoMover(id, boton); 
+    };
 
     const tieneRuta = ruta && ruta.length;
     boton.innerHTML =
@@ -426,6 +463,7 @@ function seleccionarDestinoMover(id, elemento) {
     });
     elemento.classList.add('doc-mover-item-activo');
     document.getElementById('modal-mover-destino-id').value = id;
+    
     const boton = document.getElementById('modal-mover-confirmar');
     if (boton) boton.disabled = false;
 }
@@ -444,7 +482,7 @@ function abrirModalMover(event, tipo, id, nombre) {
     const destinos = construirListaDestinosMover(tipo, id);
     renderizarListaDestinosMover(destinos, tipo === 'carpeta');
 
-    const form = document.getElementById('form-mover-doc');
+    const form  = document.getElementById('form-mover-doc');
     form.action = (tipo === 'carpeta')
         ? `${docCfg.urlMoverCarpetaBase}${id}/mover/`
         : `${docCfg.urlMoverDocBase}${id}/mover/`;
@@ -489,7 +527,10 @@ function cerrarModalPdf() {
 
 function verImagen(event, url, nombre, subidoEn) {
     document.getElementById('titulo-imagen').textContent = nombre;
-    document.getElementById('fecha-imagen').textContent = subidoEn ? `Subido el ${subidoEn}` : '';
+    document.getElementById('fecha-imagen').textContent = subidoEn
+        ? formatearMensajeDoc(docI18n.subidoEl || 'Subido el {fecha}', { fecha: subidoEn })
+        : '';
+
 
 
     document.getElementById('descargar-imagen').href = url;
@@ -518,7 +559,7 @@ function previsualizarArchivoDoc(input) {
     if (input.files && input.files[0]) {
         zonaTexto.textContent = input.files[0].name;
     } else {
-        zonaTexto.textContent = 'Haz clic para seleccionar un archivo';
+        zonaTexto.textContent = DOC_TXT_ZONA;
     }
 }
 
@@ -532,8 +573,12 @@ function selectorHijosCarpeta(carpetaId) {
 function toggleDocCarpetaRow(carpetaId, btn) {
     const filas = document.querySelectorAll(selectorHijosCarpeta(carpetaId));
     if (!filas.length) return;
+    
     const abrir = filas[0].style.display === 'none';
-    filas.forEach(function (fila) { fila.style.display = abrir ? 'table-row' : 'none'; });
+    filas.forEach(function (fila) { 
+        fila.style.display = abrir ? 'table-row' : 'none'; 
+    });
+    
     const svgPath = btn.querySelector('svg path');
     if (svgPath) svgPath.setAttribute('d', abrir ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6');
     btn.title = abrir
@@ -564,6 +609,7 @@ function colapsarSubarbolCarpeta(carpetaId) {
 function actualizarEtiquetaExpandirTodo() {
     const enlace = document.getElementById('doc-toggle-all');
     if (!enlace) return;
+    
     const conHijos = Array.from(document.querySelectorAll('.doc-toggle-btn')).filter(function (btn) {
         return document.querySelectorAll(selectorHijosCarpeta(btn.dataset.carpeta)).length;
     });
@@ -594,7 +640,10 @@ function toggleAllDocCatRows() {
 
     conHijos.forEach(function (btn) {
         const filas = document.querySelectorAll(selectorHijosCarpeta(btn.dataset.carpeta));
-        filas.forEach(function (fila) { fila.style.display = abrir ? 'table-row' : 'none'; });
+        filas.forEach(function (fila) { 
+            fila.style.display = abrir ? 'table-row' : 'none'; 
+        });
+        
         const svgPath = btn.querySelector('svg path');
         if (svgPath) svgPath.setAttribute('d', abrir ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6');
         btn.title = abrir
@@ -669,6 +718,7 @@ function compararFilasOrdenDoc(a, b) {
     const va = valorOrdenDoc(a.fila, ordenActual.key);
     const vb = valorOrdenDoc(b.fila, ordenActual.key);
     let cmp;
+
     if (ordenActual.key === 'name') {
         cmp = va.localeCompare(vb, 'es', { sensitivity: 'base' });
     } else if (ordenActual.key === 'size') {
@@ -701,7 +751,7 @@ function ordenarHijosDeCarpeta(carpetaId) {
     });
 
     const ultimoBloque = bloques[bloques.length - 1];
-    const referencia = ultimoBloque.filas[ultimoBloque.filas.length - 1].nextElementSibling;
+    const referencia   = ultimoBloque.filas[ultimoBloque.filas.length - 1].nextElementSibling;
 
     bloques.sort(compararFilasOrdenDoc);
 
@@ -729,8 +779,8 @@ function actualizarUIOrdenDoc() {
     });
 
     document.querySelectorAll('.doc-th-sort').forEach(function (th) {
-        const activo = th.dataset.sortKey === ordenActual.key;
-        const arrow = th.querySelector('.doc-th-arrow');
+        const activo   = th.dataset.sortKey === ordenActual.key;
+        const arrow    = th.querySelector('.doc-th-arrow');
         th.style.color = activo ? 'var(--text)' : 'var(--text-3)';
         if (arrow) arrow.textContent = activo ? (ordenActual.dir === 'asc' ? ' ↑' : ' ↓') : '';
     });
@@ -757,6 +807,7 @@ function elegirOrden(key, dir) {
 
 function toggleMenuOrden(event) {
     event.stopPropagation();
+    
     const menu = document.getElementById('doc-orden-menu');
     if (!menu) return;
     menu.style.display = (menu.style.display === 'none') ? 'block' : 'none';
@@ -769,7 +820,7 @@ function cerrarMenuOrden() {
 
 document.addEventListener('click', function (e) {
     const menu = document.getElementById('doc-orden-menu');
-    const btn = document.getElementById('doc-orden-btn');
+    const btn  = document.getElementById('doc-orden-btn');
     if (!menu || menu.style.display === 'none') return;
     if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) {
         cerrarMenuOrden();

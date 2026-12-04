@@ -1,16 +1,33 @@
-/* lista_plan_extra.js
-   Depende de: CSRF_MTO (definido en el template)
-*/
+/* plan_lista.js — Modales de la lista del Plan de mantenimiento (escritorio), plan/lista.html: el detalle de un
+   plan (iframe con modal_calendario.html) y "Eliminar tarea". También abre directo una tarea con ?abrir=<pk>.
+   Las funciones son GLOBALES a propósito: la plantilla las llama desde onclick (abrirModal, filaClickVer,
+   cerrarModal, confirmarEliminar, cerrarModalEliminar) y plan_escritorio.js / plan_movil.js usan
+   confirmarEliminar y mostrarToast. No meterlas en una IIFE.
+   Mensajes del detalle (postMessage desde el iframe): 'hubo_cambio' · 'cerrar_modal' · 'cambiar_anio:<anio>:<pk>'.
+   Endpoints: GET /mto/equipos/<pk>/modal/?anio=&semana= (detalle) · GET url de eliminar con X-Requested-With
+   (cuánto historial se borra) y POST del formulario #form-eliminar.
+   Depende de: CSRF_MTO (plantilla) y showToast (base_menu.html).
+   Documentación: docs/flujos/01-plan-mantenimiento.md.
 
-// ── Modal calendario ──────────────────────────────────────────────────────────
+   plan_lista.js
+   ├── 1. Modal del detalle ────────────── abrirModal · filaClickVer (clic en la fila) · cerrarModal
+   ├── 2. Mensajes del detalle ─────────── hubo_cambio · cerrar_modal (recarga solo si hubo cambio) · cambiar_anio
+   ├── 3. Modal Eliminar tarea ─────────── confirmarEliminar (avisa cuánto historial se borra) · cerrarModalEliminar
+   ├── 4. Avisos ───────────────────────── mostrarToast (lo usa plan_movil.js)
+   ├── 5. Abrir una tarea de la URL ────── ?abrir=<pk> (p. ej. desde el Backlog); en celular lo atiende plan_movil.js
+   └── 6. Escape ───────────────────────── con el detalle abierto, él decide (pide confirmar si hay cambios) */
+
+// ── 1. Modal del detalle (iframe con el calendario del plan) ─────────────────
 let modalHuboCambio = false;
 
 function abrirModal(pk, semana, anio) {
     modalHuboCambio = false;
+
     let url = '/mto/equipos/' + pk + '/modal/';
     const params = new URLSearchParams();
     if (anio) params.set('anio', anio);
     if (semana) params.set('semana', semana);
+
     const qs = params.toString();
     if (qs) url += '?' + qs;
 
@@ -33,8 +50,8 @@ function cerrarModal() {
     document.body.style.overflow = '';
 }
 
+// ── 2. Mensajes del detalle (postMessage desde el iframe) ────────────────────
 window.addEventListener('message', function(e) {
-    
     if (e.data === 'hubo_cambio') {
         modalHuboCambio = true;
     } else if (e.data === 'cerrar_modal') {
@@ -51,9 +68,10 @@ window.addEventListener('message', function(e) {
     }
 });
 
-// ── Modal eliminar ────────────────────────────────────────────────────────────
+// ── 3. Modal Eliminar tarea ──────────────────────────────────────────────────
 function confirmarEliminar(url) {
-    const modal = document.getElementById('modal-eliminar'), det = document.getElementById('modal-eliminar-detalle');
+    const modal = document.getElementById('modal-eliminar');
+    const det   = document.getElementById('modal-eliminar-detalle');
     
     document.getElementById('form-eliminar').action = url;
     det.hidden = true; det.textContent = '';
@@ -78,23 +96,25 @@ document.getElementById('modal-eliminar').addEventListener('click', function(e) 
     if (e.target === this) cerrarModalEliminar();
 });
 
+// ── 4. Avisos ────────────────────────────────────────────────────────────────
 // Avisos del Plan (los usa plan_movil.js): el componente común de base_menu.html.
 function mostrarToast(msg, tipo) {
     if (typeof window.showToast === 'function') window.showToast(msg, tipo || 'success');
 }
 
-// ── Abrir directo una tarea (?abrir=<pk>), p. ej. desde el Backlog ─────────────
+// ── 5. Abrir directo una tarea (?abrir=<pk>), p. ej. desde el Backlog ────────
 // En celular lo atiende plan_movil.js (abre el detalle móvil).
 document.addEventListener('DOMContentLoaded', function () {
     const params = new URLSearchParams(window.location.search);
     const pk = params.get('abrir');
+
     if (!pk || window.matchMedia('(max-width: 1023px)').matches) return;
     params.delete('abrir');
     history.replaceState(null, '', window.location.pathname + (params.toString() ? '?' + params.toString() : ''));
     abrirModal(pk, params.get('semana') || '', params.get('anio') || '');
 });
 
-// ── Escape cierra modales ─────────────────────────────────────────────────────
+// ── 6. Escape cierra modales ─────────────────────────────────────────────────
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         // Si el detalle del plan está abierto, él decide: pide confirmar si hay cambios sin guardar.
@@ -102,7 +122,10 @@ document.addEventListener('keydown', function(e) {
         if (abierto) {
             try {
                 const ventana = document.getElementById('modal-iframe').contentWindow;
-                if (ventana && ventana.mcCerrarConConfirmacion) { ventana.mcCerrarConConfirmacion(); return; }
+                if (ventana && ventana.mcCerrarConConfirmacion) { 
+                    ventana.mcCerrarConConfirmacion(); 
+                    return; 
+                }
             } catch (err) { /* sin acceso: se cierra normal */ }
         }
         cerrarModal();

@@ -1,0 +1,12 @@
+{% if t.v %}
+    {% if t.s %}
+        <span class="ipf-sigma ipf-sigma-in">Σ</span>
+    {% endif %}
+    <span class="ipf-v ipf-c-{{ t.v }}">
+        <i></i>{{ t.l }}
+    </span>
+{% elif t.op %}
+    <span class="ipf-op">{{ t.op }}</span>
+{% else %}
+    <span class="ipf-k">{{ t.k }}</span>
+{% endif %}

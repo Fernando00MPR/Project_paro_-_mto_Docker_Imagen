@@ -5,13 +5,22 @@
     'use strict';
     const fondo = document.getElementById('ha-fondo');
     if (!fondo) return;
-    const cuerpo = document.getElementById('ha-cuerpo'), btnX = document.getElementById('ha-x');
-    const CFG = window.HA_CFG || {}, I = window.HA_I18N || {};
+
+    const cuerpo   = document.getElementById('ha-cuerpo');
+    const btnX     = document.getElementById('ha-x');
+    const CFG      = window.HA_CFG || {};
+    const I        = window.HA_I18N || {};
     const CLAVE_PP = 'pageSize:historial';
-    let params = new URLSearchParams(), abrio = null, tq = null, pedido = 0;
+    let params = new URLSearchParams();
+    let abrio  = null;
+    let tq     = null;
+    let pedido = 0;
 
     function perPageGuardado() {
-        try { const v = localStorage.getItem(CLAVE_PP); return ['10', '25', '50'].indexOf(v) !== -1 ? v : ''; } catch (e) { return ''; }
+        try { 
+            const v = localStorage.getItem(CLAVE_PP); 
+            return ['10', '25', '50'].indexOf(v) !== -1 ? v : ''; 
+        } catch (e) { return ''; }
     }
 
     function iniciarComponentes() {
@@ -20,11 +29,14 @@
     }
 
     async function cargar() {
-        const mio = ++pedido, previo = document.activeElement && document.activeElement.id;
+        const mio    = ++pedido;
+        const previo = document.activeElement && document.activeElement.id;
         cuerpo.classList.add('ocupado');
+        
         try {
             const r = await fetch(CFG.url + '?' + params.toString(), { credentials: 'same-origin' });
             if (!r.ok) throw new Error('http ' + r.status);
+            
             const html = await r.text();
             if (mio !== pedido) return;    // llegó una respuesta más nueva
             document.querySelectorAll('.dpr-popover').forEach(p => p.remove());   // el selector los mueve a <body>
@@ -37,16 +49,20 @@
                 if (el.type === 'search') el.setSelectionRange(el.value.length, el.value.length);
             }
         } catch (e) {
-            if (mio === pedido && !cuerpo.querySelector('.ha')) cuerpo.innerHTML = '<div class="ha-cargando">' + I.error + '</div>';
-            else if (typeof window.showToast === 'function') window.showToast({ title: I.error, description: window.TXT_REVISA_CONEXION }, 'error');
+            if (mio === pedido && !cuerpo.querySelector('.ha')) {
+                cuerpo.innerHTML = '<div class="ha-cargando">' + I.error + '</div>';
+            } else if (typeof window.showToast === 'function') {
+                window.showToast({ title: I.error, description: window.TXT_REVISA_CONEXION }, 'error');
+            }
         } finally {
             if (mio === pedido) cuerpo.classList.remove('ocupado');
         }
     }
 
     function abrir(origen) {
-        abrio = origen || document.activeElement;
+        abrio  = origen || document.activeElement;
         params = new URLSearchParams();
+        
         const pp = perPageGuardado();
         if (pp) params.set('per_page', pp);
         if (CFG.area) params.set('area', CFG.area);
@@ -67,15 +83,24 @@
 
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-abrir-historial]');
-        if (b) { e.preventDefault(); abrir(b); }
+        if (b) { 
+            e.preventDefault(); 
+            abrir(b); 
+        }
     });
     btnX.addEventListener('click', cerrar);
-    fondo.addEventListener('mousedown', e => { if (e.target === fondo) cerrar(); });
+    fondo.addEventListener('mousedown', e => { 
+        if (e.target === fondo) cerrar(); 
+    });
 
     // ── Filtros (delegación: el contenido se reemplaza en cada carga) ──
     
     function poner(clave, valor) {
-        if (valor) params.set(clave, valor); else params.delete(clave);
+        if (valor) {
+            params.set(clave, valor);
+        } else {
+            params.delete(clave);
+        }
         params.delete('page');
         cargar();
     }
@@ -90,8 +115,17 @@
         const d = cuerpo.querySelector('.dpr-desde-value'), h = cuerpo.querySelector('.dpr-hasta-value');
         if (!d || !h) return;
         if ((d.value || '') === (params.get('desde') || '') && (h.value || '') === (params.get('hasta') || '')) return;
-        if (d.value) params.set('desde', d.value); else params.delete('desde');
-        if (h.value) params.set('hasta', h.value); else params.delete('hasta');
+        if (d.value) {
+            params.set('desde', d.value);
+        } else {
+            params.delete('desde');
+        }
+        
+        if (h.value) {
+            params.set('hasta', h.value);
+        } else {
+            params.delete('hasta');
+        }
         params.delete('page');
         cargar();
     }
@@ -125,12 +159,18 @@
         }
         const pp = e.target.closest('#ha-pp [role="radio"]');
         if (pp) {
-            try { localStorage.setItem(CLAVE_PP, pp.dataset.value); } catch (er) { /* sin storage */ }
+            try { 
+                localStorage.setItem(CLAVE_PP, pp.dataset.value); 
+            } catch (er) { /* sin storage */ }
             poner('per_page', pp.dataset.value);
             return;
         }
         const pag = e.target.closest('a[data-page]');
-        if (pag) { e.preventDefault(); params.set('page', pag.dataset.page); cargar(); }
+        if (pag) { 
+            e.preventDefault(); 
+            params.set('page', pag.dataset.page); 
+            cargar(); 
+        }
     });
 
     // ── Teclado: Escape cierra; Tab queda dentro del modal ──
@@ -138,7 +178,9 @@
         if (fondo.hidden) return;
         if (e.key === 'Escape') {
             if (fondo.querySelector('.dpr-popover.dpr-abierto, .fs-abierto')) return;   // lo cierra el propio componente
-            e.stopPropagation(); cerrar(); return;
+            e.stopPropagation(); 
+            cerrar(); 
+            return;
         }
 
         if (e.key !== 'Tab') return;
@@ -147,7 +189,12 @@
         if (!f.length) return;
         const a = f[0], z = f[f.length - 1];
 
-        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-        else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+        if (e.shiftKey && document.activeElement === a) { 
+            e.preventDefault(); 
+            z.focus(); 
+        } else if (!e.shiftKey && document.activeElement === z) { 
+            e.preventDefault(); 
+            a.focus(); 
+        }
     }, true);
 })();

@@ -34,49 +34,14 @@
     word-break: break-word;
     line-height: 1.35;
 }
-
 #tabla-paros td[data-campo="falla"],
 #tabla-paros td[data-campo="comentarios"] {
     min-width: 300px;
 }
-
 #tabla-paros td[data-semana] {
     max-width: 30px;
 }
-
 .table-wrap { overflow-x: auto; }
-
-/* Colores de estatus */
-.btn-estatus-rojo     { background: #EF4444 !important; }
-.btn-estatus-amarillo { background: #F59E0B !important; }
-.btn-estatus-verde    { background: #10B981 !important; }
-
-/* Botones de acciones */
-.acciones-wrap {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-wrap: nowrap;
-}
-.btn-accion {
-    padding: 4px 9px;
-    border-radius: 6px;
-    border: none;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: inherit;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    white-space: nowrap;
-    transition: opacity .15s;
-}
-.btn-accion:hover  { opacity: .85; }
-.btn-accion-est    { background: #10B981;     color: #fff; }
-.btn-accion-edit   { background: var(--indigo); color: #fff; }
-.btn-accion-del    { background: #EF4444;     color: #fff; }
-
 
 /* ── crear_paro / editar_paro — autocomplete de fallas ────────────────────── */
 .falla-item {
@@ -106,7 +71,6 @@
     color: var(--text-3);
     text-align: center;
 }
-
 
 /* ── editar_paro — colores de estatus en el select ────────────────────────── */
 #id_estatus.estatus-rojo     { background-color: #FEE2E2 !important; color: #991B1B !important; border-color: #FECACA !important; }

@@ -4,11 +4,10 @@
 {% block title %}{% trans "Registro de producción" %}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_range_picker.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/analisis_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/registro_produccion_escritorio.css' %}">
 <style>
-    .fila-agregar { flex-wrap: nowrap; }
-    .fila-agregar > * { flex-shrink: 0; }
     :root {
         --row-action-muted: #cfd2de;
         --row-action-muted-hover: #8a8fa3;
@@ -210,318 +209,320 @@
 {% endblock %}
 
 {% block content %}
+
 {% include 'menu_app/_no_disponible_movil.html' %}
 
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:20px;">
-    <div>
-        <div class="card-title" style="margin-bottom:4px;">{% trans "Registro de producción" %}</div>
-        <div class="card-subtitle" style="margin-bottom:18px;">{% trans "Doble clic en turno u hora para editar · El downtime se calcula automáticamente" %}</div>
-    </div>
-    <div style="padding-top:20px; margin-left:auto; display:flex; align-items:center; gap:8px;">
-            {% if datos_areas %}
-                <button type="button" class="btn btn-ghost" onclick="abrirModalExportar(event)" 
-                    style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
-                        ⬇ {% trans "Exportar" %}
+{% comment %}
+    Escritorio (≥1024 px). En celular .ae se oculta y queda solo _no_disponible_movil.
+    Estilos: analisis_escritorio.css (ae-*) + registro_produccion_escritorio.css (rpe-*).
+{% endcomment %}
+<div class="ae rpe" id="rpe" data-fecha="{{ fecha }}" data-hoy="{{ hoy }}" data-turno="{{ turno }}" data-area="{{ area_sel.id|default:'' }}">
+
+    {% comment %} ── Encabezado ── {% endcomment %}
+    <header class="ae-head">
+        <div class="ae-head-textos">
+            <h1 class="ae-titulo">{% trans "Registro de producción" %}</h1>
+            <p class="ae-subtitulo">{% trans "Doble clic en turno u hora para editar · El downtime se calcula automáticamente" %}</p>
+        </div>
+        <div class="ae-head-acciones">
+            {% if area_sel %}
+                <button type="button" class="ae-btn" onclick="abrirModalExportar(event)">
+                    <svg class="ae-ico-verde" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                    {% trans "Exportar" %}
                 </button>
             {% endif %}
             {% include 'menu_app/_language_selector.html' %}
-    </div>
-</div>
+        </div>
+    </header>
 
-<!-- Filtros -->
-<style>
-  /* Flecha nativa del select pegada al borde → chevron propio con espacio.
-     Mismo tono que el texto (--text): hex literal porque no se puede meter
-     var() dentro del data URI. */
-  #filtro-turno,
-  select[id^="turno-"] {
-      padding-right: 34px !important;
-      appearance: none !important; -webkit-appearance: none !important;
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231E1B4B' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
-      background-repeat: no-repeat !important;
-      background-position: right 10px center !important;
-      background-size: 14px !important;
-  }
-  [data-theme="dark"] #filtro-turno,
-  [data-theme="dark"] select[id^="turno-"] {
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23E2E0FF' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
-      background-repeat: no-repeat !important;
-      background-position: right 10px center !important;
-      background-size: 14px !important;
-  }
-  /* Altura de antes (33px) para este filtro; el selector de fecha trae 42px
-     por defecto (compartido con el resto del sitio), así que se achica solo
-     aquí para que combine con "Turno". */
-  #dp-filtro-fecha .dp-control {
-      height: 33px;
-      border-radius: 7px;
-  }
-</style>
-<div style="display:flex; gap:10px; align-items:flex-end; margin-bottom:16px; flex-wrap:wrap;">
-    <div style="display:flex; flex-direction:column; gap:4px;">
-        <label style="font-size:11px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.05em;">{% trans "Fecha" %}</label>
-        {% include 'menu_app/_date_picker.html' with name='filtro_fecha_dp' initial=fecha dp_id='dp-filtro-fecha' %}
-    </div>
-    <div style="display:flex; flex-direction:column; gap:4px;">
-        <label style="font-size:11px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.05em;">{% trans "Turno" %}</label>
-        <select id="filtro-turno" onchange="aplicarFiltros()"
-                style="height:33px; border:1px solid var(--border); border-radius:7px; padding:0 10px; font-size:14px; background:var(--white); color:var(--text); box-sizing:border-box;">
-            <option value="" {% if turno == '' %}selected{% endif %}>{% trans "Ambos turnos" %}</option>
-            <option value="1" {% if turno == '1' %}selected{% endif %}>{% trans "Turno 1" %}</option>
-            <option value="2" {% if turno == '2' %}selected{% endif %}>{% trans "Turno 2" %}</option>
-        </select>
-    </div>
-</div>
-
-
-{% for d in datos_areas %}
-<div class="card" style="padding:0; margin-bottom:12px; overflow:hidden;">
-
-    <!-- Header del área -->
-    <div class="area-header" onclick="toggleArea('area-{{ d.area.id }}')"
-         style="display:flex; align-items:center; gap:12px; padding:12px 16px;
-                background:var(--surface); border-bottom:1px solid var(--border); cursor:pointer;">
-        <div>
-            <div style="font-size:13px; font-weight:600; color:var(--text);">{{ d.area.nombre }}</div>
-            <div style="font-size:11px; color:var(--text-3); margin-top:2px;">
-                {% if d.n_registros == 0 %}
-                    <span style="background:#FEE2E2; color:#991B1B; padding:1px 7px; border-radius:4px; font-size:10px; font-weight:500;">
-                        {% trans "sin registros hoy" %}
+    {% comment %} ── Barra de día y turno ── {% endcomment %}
+    <section class="ae-card rpe-barra" aria-label="{% trans 'Día y turno' %}">
+        <div class="rpe-fecha-wrap">
+            <div class="rpe-fecha" id="rpe-fecha">
+                <button type="button" class="rpe-flecha" id="rpe-dia-ant" aria-label="{% trans 'Día anterior' %}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <button type="button" class="rpe-fecha-btn" id="rpe-fecha-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="rpe-cal">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                    <span class="rpe-fecha-txt">
+                        <b>{{ fecha_obj|date:"l d F Y"|capfirst }}</b>
+                        <small>{% blocktrans with n=semana %}Semana {{ n }}{% endblocktrans %}</small>
                     </span>
-                {% elif d.tiene_equipos %}
-                    <span style="background:#FEF3C7; color:#92400E; padding:1px 7px; border-radius:4px; font-size:10px; font-weight:500;">
-                        {% blocktrans count count=d.n_registros %}
-                            {{ count }} registrado
-                        {% plural %}
-                            {{ count }} registrados
-                        {% endblocktrans %}
-                    </span>
+                    <span class="rpe-globo{% if not total_dia %} vacio{% endif %}"
+                          title="{% blocktrans count n=total_dia %}{{ n }} registro este día{% plural %}{{ n }} registros este día{% endblocktrans %}">{{ total_dia }}</span>
+                </button>
+                <button type="button" class="rpe-flecha" id="rpe-dia-sig" aria-label="{% trans 'Día siguiente' %}"{% if es_hoy %} disabled{% endif %}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+            {% if es_hoy %}
+                <span class="rpe-hoy">{% trans "Hoy" %}</span>
+            {% else %}
+                <button type="button" class="rpe-ir-hoy" data-ir-hoy>{% trans "Ir a hoy" %}</button>
+            {% endif %}
+            {% comment %} Calendario: lo dibuja registro_produccion.js (conteos por mes) {% endcomment %}
+            <div class="rpe-cal" id="rpe-cal" role="dialog" aria-label="{% trans 'Calendario' %}" hidden></div>
+        </div>
+
+        <div class="rpe-turno">
+            <span class="rpe-etq" id="rpe-turno-etq">{% trans "Turno" %}</span>
+            <div class="ae-seg" id="rpe-turno" role="radiogroup" aria-labelledby="rpe-turno-etq">
+                <button type="button" role="radio" data-turno="" aria-checked="{% if turno != '1' and turno != '2' %}true{% else %}false{% endif %}">{% trans "Ambos" %}</button>
+                <button type="button" role="radio" data-turno="1" aria-checked="{% if turno == '1' %}true{% else %}false{% endif %}">{% trans "Turno 1" %}</button>
+                <button type="button" role="radio" data-turno="2" aria-checked="{% if turno == '2' %}true{% else %}false{% endif %}">{% trans "Turno 2" %}</button>
+            </div>
+        </div>
+
+        <div class="rpe-resumen">
+            <span class="rpe-barritas" aria-hidden="true">{% for t in tabs %}<i{% if t.n_dia %} class="si"{% endif %}></i>{% endfor %}</span>
+            <span>
+                {% if es_hoy %}
+                    {% blocktrans with n=areas_con_reg t=n_areas %}<b>{{ n }} de {{ t }}</b> áreas con registro hoy{% endblocktrans %}
                 {% else %}
-                    <span style="background:#D1FAE5; color:#065F46; padding:1px 7px; border-radius:4px; font-size:10px; font-weight:500;">
-                        {% trans "completo" %}
-                    </span>
+                    {% blocktrans with n=areas_con_reg t=n_areas %}<b>{{ n }} de {{ t }}</b> áreas con registro este día{% endblocktrans %}
+                {% endif %}
+            </span>
+        </div>
+    </section>
+
+    {% comment %} ── Filtro de área: una pestaña por área; las bloqueadas solo muestran su número ── {% endcomment %}
+    {% if tabs %}
+    <div class="rpe-areas">
+        <span class="rpe-etq" id="rpe-area-etq">{% trans "Área" %}</span>
+        <nav class="rpe-tabs" aria-labelledby="rpe-area-etq">
+            {% for t in tabs %}
+            {% if t.permitida %}
+            <a class="rpe-tab" href="?fecha={{ fecha }}&amp;turno={{ turno }}&amp;area={{ t.area.id }}"{% if t.area == area_sel %} aria-current="page"{% endif %}>
+                {{ t.area.nombre }}
+                <span class="rpe-cont{% if not t.n %} cero{% endif %}">{{ t.n }}</span>
+            </a>
+            {% else %}
+            <button type="button" class="rpe-tab bloq" aria-disabled="true" data-area-nombre="{{ t.area.nombre }}" data-n="{{ t.n_dia }}"
+                    title="{% blocktrans with area=t.area.nombre n=t.n_dia %}Sin permiso para {{ area }} · {{ n }} registros{% endblocktrans %}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                {{ t.area.nombre }}
+                <span class="rpe-cont{% if not t.n %} cero{% endif %}">{{ t.n }}</span>
+            </button>
+            {% endif %}
+            {% endfor %}
+        </nav>
+        <p class="rpe-nota" id="rpe-nota">{% trans "El número es la cantidad de registros del día · sin permiso: solo ves el número" %}</p>
+        <div class="rpe-aviso" id="rpe-aviso" role="status" hidden>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span id="rpe-aviso-txt"></span>
+            <button type="button" class="rpe-aviso-x" id="rpe-aviso-x" aria-label="{% trans 'Cerrar' %}">✕</button>
+        </div>
+    </div>
+    {% endif %}
+
+    {% comment %} ── Tarjeta del área elegida ── {% endcomment %}
+    {% if d %}
+        <section class="ae-card rpe-card" id="area-{{ d.area.id }}" data-target="{{ d.dt_target|stringformat:'g' }}">
+            <div class="rpe-card-head">
+                <div class="rpe-card-tit">
+                    <h2>{{ d.area.nombre }}</h2>
+                    {% if d.n_registros %}
+                    <span class="rpe-chip ok">{% blocktrans count n=d.n_registros %}{{ n }} registro{% plural %}{{ n }} registros{% endblocktrans %}</span>
+                    {% else %}
+                    <span class="rpe-chip">{% trans "Sin registros hoy" %}</span>
+                    {% endif %}
+                </div>
+
+                {% if d.n_registros %}
+                <div class="rpe-kpis">
+                    <div class="rpe-grupo">
+                        <span class="rpe-grupo-t">{% trans "Producción" %}</span>
+                        <div class="rpe-cajas">
+                            <div class="rpe-caja{% if not d.total_planeado %} cero{% endif %}"><b>{{ d.total_planeado }} <small>min</small></b><span>{% trans "Planeado" %}</span></div>
+                            <div class="rpe-caja {% if d.total_muerto %}mal{% else %}cero{% endif %}"><b>{{ d.total_muerto }} <small>min</small></b><span>{% trans "Tiempo muerto" %}</span></div>
+                            <div class="rpe-caja {% if not d.downtime_area %}cero{% elif d.dt_area_fuera %}mal{% else %}ok{% endif %}"><b>{{ d.downtime_area|default:0 }}%</b><span>{% trans "Downtime" %}</span></div>
+                        </div>
+                    </div>
+                    <span class="rpe-kpis-sep" aria-hidden="true"></span>
+                    <div class="rpe-grupo">
+                        <span class="rpe-grupo-t">{% trans "Mantenimiento" %}</span>
+                        <div class="rpe-cajas">
+                            <div class="rpe-caja {% if d.disp_area is None %}cero{% elif d.dt_area_fuera %}mal{% else %}ok{% endif %}"><b>{% if d.disp_area is not None %}{{ d.disp_area }}%{% else %}—{% endif %}</b><span>{% trans "Disponibilidad" %}</span></div>
+                            <div class="rpe-caja{% if not d.t_muerto_mant_area %} cero{% endif %}"><b>{{ d.t_muerto_mant_area }} <small>min</small></b><span>{% trans "T. perdido mant." %}</span></div>
+                            <div class="rpe-caja{% if not d.mttr_area %} cero{% endif %}"><b>{{ d.mttr_area|default:0 }} <small>min</small></b><span>{% trans "MTTR" %}</span></div>
+                            <div class="rpe-caja {% if d.mtbf_area %}info{% else %}cero{% endif %}"><b>{{ d.mtbf_area|default:0 }} <small>h</small></b><span>{% trans "MTBF" %}</span></div>
+                            <div class="rpe-caja{% if not d.n_paros_mant_area %} cero{% endif %}"><b>{{ d.n_paros_mant_area }}</b><span>{% trans "Paros" %}</span></div>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <span class="rpe-sin-datos">{% trans "Sin datos para este día" %}</span>
                 {% endif %}
             </div>
-        </div>
-        <div style="display:flex; gap:20px; margin-left:auto; align-items:center;">
-            {% if d.downtime_area is not None %}
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600;
-                    {% if d.downtime_area >= 25 %}color:#EF4444;
-                    {% elif d.downtime_area >= 10 %}color:#F59E0B;
-                    {% else %}color:#10B981;{% endif %}">{{ d.downtime_area }}%</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "Downtime" %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:var(--text);">{{ d.total_planeado }} min</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "Planeado" %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:#EF4444;">{{ d.total_muerto }} min</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "Muerto" %}</div>
-            </div>
-            {% if d.disp_area is not None %}
-            <div style="width:1px; height:28px; background:var(--border);"></div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:var(--indigo);">{{ d.disp_area }}%</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "Disponibilidad" %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:#EF4444;">{{ d.t_muerto_mant_area }} min</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "T. Perdido Mant." %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:var(--text);">{{ d.mttr_area|default:0 }} min</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "MTTR" %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:var(--text);">{{ d.mtbf_area }} h</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "MTBF" %}</div>
-            </div>
-            <div style="text-align:center;">
-                <div style="font-size:14px; font-weight:600; color:var(--text);">{{ d.n_paros_mant_area }}</div>
-                <div style="font-size:10px; color:var(--text-3);">{% trans "No. Paros" %}</div>
-            </div>
+
+            {% if not d.n_registros %}
+                {% if turno == '1' %}
+                    {% trans "turno 1" as t_turno %}
+                {% elif turno == '2' %}
+                    {% trans "turno 2" as t_turno %}
+                {% else %}
+                    {% trans "ambos turnos" as t_turno %}
+                {% endif %}
+                <div class="rpe-vacio" role="status">
+                    <svg class="rpe-vacio-ilus" width="176" height="128" viewBox="0 0 176 128" aria-hidden="true">
+                        <ellipse class="sombra" cx="88" cy="121" rx="86" ry="6"/>
+                        <rect class="banda" x="0" y="82" width="176" height="28" rx="8"/>
+                        <line class="banda-linea" x1="30" y1="96" x2="146" y2="96"/>
+                        <circle class="rueda" cx="18" cy="96" r="9"/>
+                        <circle class="rueda" cx="158" cy="96" r="9"/>
+                        <rect class="papel" x="40" y="12" width="92" height="74" rx="9"/>
+                        <rect class="clip" x="68" y="4" width="36" height="14" rx="5"/>
+                        <rect class="linea" x="52" y="32" width="46" height="4" rx="2"/>
+                        <rect class="linea" x="52" y="44" width="60" height="4" rx="2"/>
+                        <rect class="linea" x="52" y="56" width="34" height="4" rx="2"/>
+                        <circle class="mas" cx="130" cy="20" r="15"/>
+                        <path class="mas-cruz" d="M130 13v14M123 20h14"/>
+                        <path class="equis" d="M8 28l5 5M13 28l-5 5M160 46l5 5M165 46l-5 5"/>
+                        <circle class="punto-ambar" cx="22" cy="52" r="3"/>
+                        <circle class="punto-verde" cx="150" cy="72" r="3"/>
+                    </svg>
+                    <h3 class="rpe-vacio-t">{% blocktrans with area=d.area.nombre %}Aún no hay registros de {{ area }}{% endblocktrans %}</h3>
+                    <p class="rpe-vacio-sub">{% blocktrans with dia=fecha_obj|date:"j" mes=fecha_obj|date:"F" t=t_turno %}Para el {{ dia }} de {{ mes }} · {{ t }}. Llena la fila de abajo para agregar el primero.{% endblocktrans %}</p>
+                </div>
             {% endif %}
-            {% else %}
-            <div style="font-size:12px; color:var(--text-3);">{% trans "Sin datos para este día" %}</div>
-            {% endif %}
-        </div>
-        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-             style="color:var(--text-3); flex-shrink:0; transition:transform .2s;" class="chev-{{ d.area.id }}">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-        </svg>
-    </div>
 
-    <!-- Tabla del área -->
-    <div id="area-{{ d.area.id }}" class="area-content">
-        <div style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse; font-size:12px;">
-            <thead>
-                <tr style="background:var(--surface);">
-                    <th style="padding:7px 12px; width:240px; text-align:left;   color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Equipo" %}</th>
-                    <th style="padding:7px 12px; width:100px; text-align:left;   color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Turno" %}</th>
-                    <th style="padding:7px 12px; width: 90px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Inicio" %}</th>
-                    <th style="padding:7px 12px; width: 90px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Fin" %}</th>
-                    {% if d.es_area_moldes %}
-                        <th style="padding:7px 12px; width:110px; text-align:left; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "No. molde" %}</th>
-                        <th style="padding:7px 12px; width:200px; text-align:left; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Nombre de molde" %}</th>
-                    {% endif %}
-                    <th style="padding:7px 12px; width: 90px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Planeado" %}</th>
-                    <th style="padding:7px 12px; width:110px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "T. muerto" %}</th>
-                    <th style="padding:7px 12px; width:140px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Downtime %" %}</th>
-                    <th style="padding:7px 12px; width:110px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Disponibilidad" %}</th>
-                    <th style="padding:7px 12px; width:100px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "Tiempo Mant." %}</th>
-                    <th style="padding:7px 12px; width:100px; text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "MTTR" %}</th>
-                    <th style="padding:7px 12px; width:80px;  text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "MTBF" %}</th>
-                    <th style="padding:7px 12px; width:80px;  text-align:center; color:var(--text-3); font-weight:500; border-bottom:1px solid var(--border); font-size:11px;">{% trans "No. Paros" %}</th>
-                    <th style="padding:7px 12px; width:56px; border-bottom:1px solid var(--border);"></th>
-                </tr>
-            </thead>
-            <tbody id="tbody-{{ d.area.id }}">
-                {% for reg in d.registros %}
-                <tr id="row-{{ reg.id }}"
-                    data-id="{{ reg.id }}"
-                    data-area="{{ d.area.id }}"
-                    data-equipo="{{ reg.equipo }}"
-                    data-turno="{{ reg.turno }}"
-                    data-inicio="{{ reg.hora_inicio }}"
-                    data-fin="{{ reg.hora_fin }}">
-
-                    <td style="padding:8px 12px; border-bottom:1px solid var(--border);">
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <span class="drag-handle" draggable="true" tabindex="0" role="button"
-                                  aria-label="{% trans 'Reordenar' %}"
-                                  style="color:var(--row-action-muted); cursor:grab; user-select:none; font-size:13px; line-height:1;">⠿</span>
-                            <span style="flex:1; min-width:0; font-weight:500; color:var(--text); cursor:pointer;" ondblclick="editarEquipo(this)">{{ reg.equipo }}</span>
-                        </div>
-                    </td>
-
-                    <!-- Turno — doble clic para editar -->
-                    <td style="padding:8px 12px; border-bottom:1px solid var(--border); cursor:pointer;" class="td-turno"
-                        ondblclick="editarTurno(this)">
-                        <span class="badge {% if reg.turno == 1 %}badge-t1{% else %}badge-t2{% endif %}">
-                            {% trans "Turno" %} {{ reg.turno }}
-                        </span>
-                    </td>
-
-                    <!-- Hora inicio — doble clic para editar -->
-                    <td style="text-align:center; padding:8px 12px; border-bottom:1px solid var(--border); cursor:pointer; font-family:'DM Mono',monospace; font-size:12px;" class="td-inicio"
-                        ondblclick="editarHora(this, 'inicio')">
-                        {{ reg.hora_inicio }}
-                    </td>
-
-                    <!-- Hora fin — doble clic para editar -->
-                    <td style="text-align:center; padding:8px 12px; border-bottom:1px solid var(--border); cursor:pointer; font-family:'DM Mono',monospace; font-size:12px;" class="td-fin"
-                        ondblclick="editarHora(this, 'fin')">
-                        {{ reg.hora_fin }}
-                    </td>
-
-                    {% if d.es_area_moldes %}
-                        <td class="td-numero-molde" style="padding:8px 12px; border-bottom:1px solid var(--border); font-family:'DM Mono',monospace; font-size:12px; color:var(--indigo); cursor:pointer;"
-                            ondblclick="editarMolde(this.nextElementSibling)">{{ reg.numero_molde|default:"—" }}</td>
-                        <td class="td-nombre-molde" style="padding:8px 12px; border-bottom:1px solid var(--border); color:var(--text); cursor:pointer;"
-                            ondblclick="editarMolde(this)">{{ reg.nombre_molde|default:"—" }}</td>
-                    {% endif %}
-
-                    <td style="text-align:center;padding:8px 12px; border-bottom:1px solid var(--border); color:var(--text-2);" id="plan-{{ reg.id }}">{{ reg.planeado }} min</td>
-                    <td style="text-align:center;padding:8px 12px; border-bottom:1px solid var(--border); color:#EF4444; font-weight:500;" id="muerto-{{ reg.id }}">{{ reg.muerto }} min</td>
-                    <td style="padding:8px 12px; border-bottom:1px solid var(--border);" id="dt-{{ reg.id }}">
-                        {% if reg.planeado %}
-                        <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
-                            <div style="width:60px; height:5px; background:var(--border); border-radius:3px; overflow:hidden;">
-                                <div style="height:100%; border-radius:3px; width:{{ reg.downtime }}%;
-                                    {% if reg.downtime >= 25 %}background:#EF4444;
-                                    {% elif reg.downtime >= 10 %}background:#F59E0B;
-                                    {% else %}background:#10B981;{% endif %}"></div>
-                            </div>
-                            <span style="font-size:12px; font-weight:500;
-                                {% if reg.downtime >= 25 %}color:#EF4444;
-                                {% elif reg.downtime >= 10 %}color:#F59E0B;
-                                {% else %}color:#10B981;{% endif %}">{{ reg.downtime }}%</span>
-                        </div>
-                        {% else %}—{% endif %}
-                    </td>
-                    <td style="padding:8px 12px; border-bottom:1px solid var(--border); color:var(--indigo); font-weight:500; text-align:center;">
-                        {% if reg.disponibilidad is not None %}{{ reg.disponibilidad }}%{% else %}—{% endif %}
-                    </td>
-                    <td style="padding:8px 6px; border-bottom:1px solid var(--border); color:#EF4444; font-weight:500; text-align:center;">
-                        {% if reg.t_muerto_mant %}{{ reg.t_muerto_mant }} min{% else %}0 min{% endif %}
-                    </td>
-                    <td style="padding:8px 6px; border-bottom:1px solid var(--border); color:var(--text-2); text-align:center;">
-                        {% if reg.mttr is not None %}{{ reg.mttr }} min{% else %}0 min{% endif %}
-                    </td>
-                    <td style="padding:8px 6px; border-bottom:1px solid var(--border); color:var(--text-2); text-align:center;">
-                        {% if reg.mtbf is not None %}{{ reg.mtbf }} h{% else %}—{% endif %}
-                    </td>
-                    <td style="padding:8px 6px; border-bottom:1px solid var(--border); color:var(--text-2); text-align:center;">
-                        {{ reg.n_paros_mant|default:0 }}
-                    </td>
-                    <td style="padding:8px 12px; border-bottom:1px solid var(--border); text-align:right;">
-                        <button type="button" class="btn-menu-fila" data-registro="{{ reg.id }}"
-                                onclick="toggleMenuFila(this)"
-                                aria-haspopup="menu" aria-expanded="false" aria-label="{% trans 'Acciones del registro' %}"
-                                style="border:1px solid transparent; background:transparent; border-radius:7px;
-                                       padding:2px 9px; font-size:20px; letter-spacing:1px; font-weight:700;
-                                       color:var(--row-action-muted-hover); cursor:pointer; line-height:1.4;">⋯</button>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-                <!-- Fila agregar -->
-                <tfoot>
-                <tr style="background:var(--surface); border-top:1px solid var(--border);">
-                    <td style="padding:10px 12px;" colspan="{{ d.n_columnas }}">
-                    <div class="fila-agregar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                        {% if d.tiene_equipos %}
-                        <input type="text" id="eq-{{ d.area.id }}" autocomplete="off"
-                            placeholder="— {% trans 'Área completa' %} —"
-                            oninput="filtrarEquipoDropdown(this, {{ d.area.id }})"
-                            onfocus="filtrarEquipoDropdown(this, {{ d.area.id }})"
-                            onblur="validarEquipoTexto(this, {{ d.area.id }})"
-                            style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--white); color:var(--text); min-width:240px;">
-                        {% else %}
-                        <span style="font-size:12px; color:var(--text-2); font-weight:500;">{% trans "Área completa" %}</span>
-                        <input type="hidden" id="eq-{{ d.area.id }}" value="">
+            <div class="rpe-tabla-wrap"{% if not d.n_registros %} hidden{% endif %}>
+            <table class="rpe-tabla{% if d.es_area_moldes %} con-molde{% endif %}">
+                <colgroup>
+                    <col style="width:220px"><col style="width:92px"><col style="width:132px">
+                    {% if d.es_area_moldes %}<col style="width:110px"><col style="width:200px">{% endif %}
+                    <col style="width:88px"><col style="width:88px"><col style="width:140px">
+                    <col style="width:88px"><col style="width:84px"><col style="width:80px"><col style="width:72px"><col style="width:60px">
+                    <col style="width:52px">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th scope="col">{% trans "Equipo" %}</th>
+                        <th scope="col">{% trans "Turno" %}</th>
+                        <th scope="col">{% trans "Horario" %}</th>
+                        {% if d.es_area_moldes %}
+                        <th scope="col">{% trans "No. molde" %}</th>
+                        <th scope="col">{% trans "Nombre de molde" %}</th>
                         {% endif %}
+                        <th scope="col" class="num">{% trans "Planeado" %}</th>
+                        <th scope="col" class="num">{% trans "T. muerto" %}</th>
+                        <th scope="col">{% trans "Downtime" %}</th>
+                        <th scope="col" class="num rpe-sep">{% trans "Disponib." %}</th>
+                        <th scope="col" class="num">{% trans "T. mant." %}</th>
+                        <th scope="col" class="num">{% trans "MTTR" %}</th>
+                        <th scope="col" class="num">{% trans "MTBF" %}</th>
+                        <th scope="col" class="num">{% trans "Paros" %}</th>
+                        <th scope="col"><span class="ae-sr">{% trans "Acciones" %}</span></th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-{{ d.area.id }}">
+                    {% for reg in d.registros %}
+                    <tr id="row-{{ reg.id }}"
+                        data-id="{{ reg.id }}"
+                        data-area="{{ d.area.id }}"
+                        data-equipo="{{ reg.equipo }}"
+                        data-turno="{{ reg.turno }}"
+                        data-inicio="{{ reg.hora_inicio }}"
+                        data-fin="{{ reg.hora_fin }}">
 
-                        <select id="turno-{{ d.area.id }}"
-                                style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--white); color:var(--text);">
-                        <option value="1">{% trans "Turno" %} 1</option>
-                        <option value="2">{% trans "Turno" %} 2</option>
-                        </select>
+                        <td class="rpe-eq">
+                            <div class="rpe-eq-cel">
+                                <span class="drag-handle" draggable="true" tabindex="0" role="button" aria-label="{% trans 'Reordenar' %}">⠿</span>
+                                <span class="rpe-eq-nombre" ondblclick="editarEquipo(this)">{{ reg.equipo }}</span>
+                            </div>
+                        </td>
 
-                        <input type="time" id="ini-{{ d.area.id }}" aria-label="{% trans 'Inicio' %}"
-                            style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--white); color:var(--text); width:120px;">
-                        <input type="time" id="fin-{{ d.area.id }}" aria-label="{% trans 'Fin' %}"
-                            style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--white); color:var(--text); width:120px;">
+                        {% comment %} Turno — doble clic para editar {% endcomment %}
+                        <td class="td-turno" ondblclick="editarTurno(this)">
+                            <span class="rpe-turno-chip t{{ reg.turno }}">{% trans "Turno" %} {{ reg.turno }}</span>
+                        </td>
+
+                        {% comment %} Horario — doble clic en cada hora para editarla {% endcomment %}
+                        <td class="rpe-horario">
+                            <span class="td-inicio rpe-hora" ondblclick="editarHora(this, 'inicio')">{{ reg.hora_inicio }}</span><span class="rpe-a" aria-hidden="true">→</span><span class="td-fin rpe-hora" ondblclick="editarHora(this, 'fin')">{{ reg.hora_fin }}</span>
+                        </td>
 
                         {% if d.es_area_moldes %}
-                        <input type="text" id="molde-{{ d.area.id }}" readonly placeholder="{% trans 'Número de molde' %}"
-                            style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--surface); color:var(--text-2); width:140px;">
-                        <input type="text" id="molde-nombre-{{ d.area.id }}" autocomplete="off"
-                            placeholder="{% trans 'Buscar nombre de molde…' %}"
-                            oninput="filtrarMoldes({{ d.area.id }}, this.value)"
-                            onfocus="filtrarMoldes({{ d.area.id }}, this.value)"
-                            onblur="setTimeout(() => validarMoldeSeleccionado({{ d.area.id }}), 150)"
-                            style="border:0.5px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; background:var(--white); color:var(--text); width:200px;">
+                        <td class="td-numero-molde" ondblclick="editarMolde(this.nextElementSibling)">{{ reg.numero_molde|default:"—" }}</td>
+                        <td class="td-nombre-molde" ondblclick="editarMolde(this)">{{ reg.nombre_molde|default:"—" }}</td>
                         {% endif %}
 
-                        <button type="button" onclick="agregarRegistro({{ d.area.id }})"
-                                style="padding:5px 14px; background:var(--indigo); color:#fff; border:none; border-radius:7px; font-size:12px; font-weight:500; cursor:pointer; font-family:inherit;">
-                        + {% trans "Agregar" %}
-                        </button>
-                    </div>
-                    </td>
-                </tr>
-                </tfoot>
-        </table>
-        </div>
-    </div>
+                        <td class="num{% if not reg.planeado %} cero{% endif %}" id="plan-{{ reg.id }}">{{ reg.planeado }} <small>min</small></td>
+                        <td class="num {% if reg.muerto %}mal{% else %}cero{% endif %}" id="muerto-{{ reg.id }}">{{ reg.muerto }} <small>min</small></td>
+                        <td id="dt-{{ reg.id }}">
+                            {% if reg.planeado %}
+                            <div class="rpe-dt{% if reg.dt_fuera %} fuera{% elif not reg.downtime %} cero{% endif %}">
+                                <span class="rpe-dt-barra"><i style="width:{{ reg.downtime|stringformat:'g' }}%"></i></span>
+                                <b>{{ reg.downtime }}%</b>
+                            </div>
+                            {% else %}<span class="cero">—</span>{% endif %}
+                        </td>
+                        <td class="num rpe-sep ok-txt">{% if reg.disponibilidad is not None %}{{ reg.disponibilidad }}%{% else %}<span class="cero">—</span>{% endif %}</td>
+                        <td class="num{% if not reg.t_muerto_mant %} cero{% endif %}">{{ reg.t_muerto_mant|default:0 }} <small>min</small></td>
+                        <td class="num{% if not reg.mttr %} cero{% endif %}">{{ reg.mttr|default:0 }} <small>min</small></td>
+                        <td class="num">{% if reg.mtbf is not None %}{{ reg.mtbf }} <small>h</small>{% else %}<span class="cero">—</span>{% endif %}</td>
+                        <td class="num{% if not reg.n_paros_mant %} cero{% endif %}">{{ reg.n_paros_mant|default:0 }}</td>
+                        <td class="rpe-acc">
+                            <button type="button" class="btn-menu-fila" data-registro="{{ reg.id }}"
+                                    onclick="toggleMenuFila(this)"
+                                    aria-haspopup="menu" aria-expanded="false" aria-label="{% trans 'Acciones del registro' %}">⋯</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+
+            {% comment %} ── Nuevo registro: Enter en cualquier campo agrega ── {% endcomment %}
+            <div class="rpe-nuevo" data-area="{{ d.area.id }}">
+                <span class="rpe-nuevo-t">{% trans "Nuevo registro" %}</span>
+
+                {% if d.tiene_equipos %}
+                <label class="rpe-campo rpe-campo-eq">
+                    <span>{% trans "Equipo" %}</span>
+                    <input type="text" id="eq-{{ d.area.id }}" autocomplete="off"
+                        placeholder="{% trans 'Área completa' %}"
+                        oninput="filtrarEquipoDropdown(this, {{ d.area.id }})"
+                        onfocus="filtrarEquipoDropdown(this, {{ d.area.id }})"
+                        onblur="validarEquipoTexto(this, {{ d.area.id }})">
+                </label>
+                {% else %}
+                <span class="rpe-campo rpe-campo-eq rpe-fijo"><span>{% trans "Equipo" %}</span>{% trans "Área completa" %}</span>
+                <input type="hidden" id="eq-{{ d.area.id }}" value="">
+                {% endif %}
+
+                <div class="ae-seg rpe-seg-nuevo" role="radiogroup" aria-label="{% trans 'Turno' %}" data-para="turno-{{ d.area.id }}">
+                    <button type="button" role="radio" data-turno="1" aria-checked="{% if turno == '2' %}false{% else %}true{% endif %}">{% trans "Turno 1" %}</button>
+                    <button type="button" role="radio" data-turno="2" aria-checked="{% if turno == '2' %}true{% else %}false{% endif %}">{% trans "Turno 2" %}</button>
+                </div>
+                <input type="hidden" id="turno-{{ d.area.id }}" value="{% if turno == '2' %}2{% else %}1{% endif %}">
+
+                <label class="rpe-campo rpe-hora-campo"><span>{% trans "Inicio" %}</span><input type="time" id="ini-{{ d.area.id }}"></label>
+                <label class="rpe-campo rpe-hora-campo"><span>{% trans "Fin" %}</span><input type="time" id="fin-{{ d.area.id }}"></label>
+
+                {% if d.es_area_moldes %}
+                <label class="rpe-campo rpe-campo-num">
+                    <span>{% trans "Nº de molde" %}</span>
+                    <input type="text" id="molde-{{ d.area.id }}" readonly tabindex="-1" placeholder="—">
+                </label>
+                <label class="rpe-campo rpe-campo-molde">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="text" id="molde-nombre-{{ d.area.id }}" autocomplete="off"
+                        placeholder="{% trans 'Buscar nombre de molde…' %}" aria-label="{% trans 'Nombre de molde' %}"
+                        oninput="filtrarMoldes({{ d.area.id }}, this.value)"
+                        onfocus="filtrarMoldes({{ d.area.id }}, this.value)"
+                        onblur="setTimeout(() => validarMoldeSeleccionado({{ d.area.id }}), 150)">
+                </label>
+                {% endif %}
+
+                <button type="button" class="ae-btn ae-btn-chico ae-btn-pri" onclick="agregarRegistro({{ d.area.id }})">+ {% trans "Agregar" %}</button>
+                <span class="rpe-enter">{% trans "Enter para agregar" %}</span>
+            </div>
+        </section>
+    {% else %}
+        <div class="ae-card rpe-sin-areas">{% trans "No tienes áreas asignadas." %}</div>
+    {% endif %}
 </div>
-{% empty %}
-<div class="card" style="text-align:center; padding:40px; color:var(--text-3);">{% trans "No tienes áreas asignadas." %}</div>
-{% endfor %}
 
 <div id="orden-anuncio" class="sr-only" aria-live="polite"></div>
 
@@ -563,9 +564,9 @@
                         <label class="exp-label">{% trans "Área" %}</label>
                         <select name="area_id" id="exp-area" class="exp-select" onchange="solicitarConteoExport()">
                             <option value="">— {% trans "Todas las áreas" %} —</option>
-                            {% for d in datos_areas %}
-                            <option value="{{ d.area.id }}">{{ d.area.nombre }}</option>
-                            {% endfor %}
+                            {% for t in tabs %}{% if t.permitida %}
+                                <option value="{{ t.area.id }}">{{ t.area.nombre }}</option>
+                            {% endif %}{% endfor %}
                         </select>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:8px;">
@@ -605,6 +606,7 @@ const URL_AGR                   = "{% url 'paros:agregar_registro' %}";
 const URL_ELIM                  = "{% url 'paros:eliminar_registro' 0 %}".replace('/0/', '/');
 const URL_UPD                   = "{% url 'paros:actualizar_registro' 0 %}".replace('/0/', '/');
 const URL_ORD                   = "{% url 'paros:actualizar_orden' %}";
+const URL_CONTEO_MES            = "{% url 'paros:conteo_registros_mes' %}";
 const MOLDES_DATA               = JSON.parse(document.getElementById('moldes-data').textContent);
 const EQUIPOS_DATA              = JSON.parse(document.getElementById('equipos-data').textContent);
 const TXT_ELIMINAR              = "{% trans 'Eliminar' %}";
@@ -627,6 +629,22 @@ const TXT_ERROR_ELIMINAR        = "{% trans 'No se pudo eliminar el registro' %}
 const TXT_ERROR_ORDEN           = "{% trans 'No se pudo guardar el nuevo orden' %}";
 const TXT_REVISA_CONEXION       = "{% trans 'Revisa tu conexión e inténtalo de nuevo' %}";
 
+// Textos del rediseño de escritorio (registro_produccion.js, secciones 2-6)
+window.RP_TXT = {
+    lang:         "{{ request.LANGUAGE_CODE|default:'es' }}",
+    dias:         "{% trans 'L M M J V S D' %}",
+    mesAnt:       "{% trans 'Mes anterior' %}",
+    mesSig:       "{% trans 'Mes siguiente' %}",
+    irHoy:        "{% trans 'Ir a hoy' %}",
+    leyRegistros: "{% trans 'Registros del día' %}",
+    leyHoy:       "{% trans 'Hoy' %}",
+    registrosDia: "{% trans '{n} registros este día' %}",
+    sinPermiso:   "{% trans 'No tienes permiso para entrar a <b>{area}</b>. Tiene {n} registros este día. Pide acceso a un administrador.' %}",
+    errorMes:     "{% trans 'No se pudieron cargar los registros del mes' %}",
+    filaMovida:   "{% trans 'Fila movida a la posición {pos} de {total}' %}",
+    buscarMolde:  "{% trans 'Buscar nombre de molde…' %}",
+};
+
 function getMoldeDropdown() {
     let dropdown = document.getElementById('molde-dropdown-global');
     if (!dropdown) {
@@ -648,6 +666,7 @@ function posicionarDropdown(dropdown, rect) {
     dropdown.style.width = rect.width + 'px';
     dropdown.style.top   = rect.bottom + 'px';
     dropdown.style.display = 'block';
+    
     const alto = dropdown.offsetHeight;
     if (window.innerHeight - rect.bottom < alto + 8 && rect.top > alto + 8) {
         dropdown.style.top = (rect.top - alto) + 'px';
@@ -658,6 +677,7 @@ function filtrarMoldes(areaId, q) {
     const input    = document.getElementById('molde-nombre-' + areaId);
     const dropdown = getMoldeDropdown();
     q = (q || '').toLowerCase().trim();
+    
     const matches = MOLDES_DATA.filter(m => !q || m.nombre_molde.toLowerCase().includes(q));
     if (matches.length === 0) {
         dropdown.style.display = 'none';
@@ -723,9 +743,9 @@ function equiposValidos(areaId) {
 
 function filtrarEquipoDropdown(input, areaId) {
     const dropdown = getEquipoDropdown();
-    const q = (input.value || '').toLowerCase().trim();
-    const equipos = EQUIPOS_DATA[areaId] || [];
-    const matches = equipos.filter(e => !q || e.equipo.toLowerCase().includes(q) || (e.codigo || '').toLowerCase().includes(q));
+    const q        = (input.value || '').toLowerCase().trim();
+    const equipos  = EQUIPOS_DATA[areaId] || [];
+    const matches  = equipos.filter(e => !q || e.equipo.toLowerCase().includes(q) || (e.codigo || '').toLowerCase().includes(q));
     if (matches.length === 0) {
         dropdown.style.display = 'none';
         dropdown.innerHTML = '';
@@ -805,14 +825,15 @@ async function expEjecutarConteo() {
     const params = new URLSearchParams({
         fecha_desde: document.querySelector('#dpr-export .dpr-desde-value').value,
         fecha_hasta: document.querySelector('#dpr-export .dpr-hasta-value').value,
-        area_id: document.getElementById('exp-area').value,
-        turno: document.getElementById('exp-turno').value,
+        area_id:     document.getElementById('exp-area').value,
+        turno:       document.getElementById('exp-turno').value,
     });
     try {
         const res = await fetch(URL_CONTAR + '?' + params.toString());
         if (!res.ok) throw new Error('http');
-        const data = await res.json();
-        const n = data.count;
+        
+        const data    = await res.json();
+        const n       = data.count;
         txt.innerHTML = `<strong>${n} ${TXT_REGISTROS}</strong> ${TXT_COINCIDEN}`;
         bloque.classList.toggle('warn', n === 0);
         btn.disabled = n === 0;
@@ -828,7 +849,7 @@ document.getElementById('form-exportar').addEventListener('submit', () => {
     const btn = document.getElementById('exp-btn-exportar');
     const txt = document.getElementById('exp-btn-exportar-txt');
     const cancelBtn = document.querySelector('#modal-exportar .exp-btn-cancel');
-    btn.disabled = true;
+    btn.disabled    = true;
     txt.textContent = TXT_EXPORTANDO;
     if (cancelBtn) cancelBtn.disabled = true;
     setTimeout(() => {
@@ -839,7 +860,6 @@ document.getElementById('form-exportar').addEventListener('submit', () => {
 });
 
 </script>
-<script src="{% static 'menu_app/js/date_picker.js' %}"></script>
 <script src="{% static 'menu_app/js/date_range_picker.js' %}"></script>
 <script src="{% static 'paros_app/js/registro_produccion.js' %}"></script>
 {% endblock %}

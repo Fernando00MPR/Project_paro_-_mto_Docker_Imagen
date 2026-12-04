@@ -1,0 +1,148 @@
+/* ==================== INDICADORES — panel «Cómo se calcula» (spec 38D-b) ====================
+   Solo escritorio: vive dentro de .ipe-escritorio, que el celular ya oculta.
+   Acento (botón abierto, ícono, tarjeta activa) sale de --indigo / --indigo-lt / --indigo-dk para seguir
+   el color elegido; los colores de cada variable son fijos (sección 3 de la spec) con su versión oscura. */
+
+.ipe-ind { position: relative; }                 /* ancla del panel */
+
+.ipf-panel, .ipf-btn { --ipf-fondo: #FAFBFE; --ipf-linea: #ECEDF4; }
+[data-theme="dark"] .ipf-panel { --ipf-fondo: rgba(255, 255, 255, .03); --ipf-linea: var(--border); }
+
+/* ── Botón ƒx Cómo se calcula ── */
+.ipf-btn {
+    margin-left: auto; height: 34px; padding: 0 12px; box-sizing: border-box;
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1.5px solid var(--border); border-radius: 9px; background: transparent; color: var(--text);
+    font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+.ipf-btn:hover { border-color: var(--indigo); color: var(--indigo); }
+.ipf-btn.abierto { border-color: var(--indigo); background: var(--indigo-lt); color: var(--indigo-dk); }
+.ipf-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ipf-btn:disabled { opacity: .5; cursor: not-allowed; border-color: var(--border); color: var(--text); }
+.ipf-fx { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; font-weight: 400; }
+
+/* ── Panel ── */
+.ipf-panel {
+    position: absolute; top: calc(100% + 8px); right: 14px; z-index: 60;
+    width: 640px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto;
+    box-sizing: border-box; background: var(--white); color: var(--text);
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 14px 36px rgba(30, 32, 51, .10);
+    outline: none;
+}
+.ipf-panel.ipf-ancho { width: 1000px; }
+.ipf-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 0 20px; }
+.ipf-vistas button { height: 28px; padding: 0 10px; font-size: 12.5px; }
+
+/* ✕ estándar del proyecto (28 px, rojo al pasar) */
+.ipf-cerrar {
+    width: 28px; height: 28px; border-radius: 6px; border: none; background: transparent;
+    color: #8a8a96; cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+}
+.ipf-cerrar:hover { background: #EF4444; color: #fff; }
+.ipf-cerrar:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+
+/* ── Ficha ── */
+.ipf-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--ipf-linea); }
+.ipf-ico {
+    width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--indigo-lt); color: var(--indigo-dk);
+    display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 20px;
+}
+.ipf-nombre { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); }
+.ipf-desc { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.ipf-cuerpo { padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+.ipf-lbl { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+
+/* Fórmula: fracción (numerador / raya / denominador) o Σ, con píldoras de color */
+.ipf-formula {
+    margin-top: 12px; padding: 22px 18px; border-radius: 14px; background: var(--ipf-fondo); border: 1px solid var(--ipf-linea);
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
+}
+.ipf-corto { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ipf-op { font-size: 22px; font-weight: 300; color: var(--text-3); padding: 0 4px; }
+.ipf-k { font-size: 16px; font-weight: 600; }
+.ipf-frac { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; }
+.ipf-fila { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.ipf-raya { height: 2px; align-self: stretch; border-radius: 1px; background: var(--text); }
+.ipf-raya-fina { height: 1.5px; background: var(--text-3); }
+.ipf-sigma { font-family: Georgia, 'Times New Roman', serif; font-size: 34px; line-height: 1; }
+.ipf-sigma-in { font-size: 22px; margin-right: 2px; }
+.ipf-v {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 9px;
+    font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap;
+    background: var(--ipf-bg); color: var(--ipf-fg);
+}
+.ipf-v i { width: 7px; height: 7px; flex: none; border-radius: 4px; background: currentColor; }
+
+/* Colores fijos por variable (siempre los mismos en todas las fórmulas) */
+.ipf-c-muerto, .ipf-c-mant { --ipf-bg: #FBE4E2; --ipf-fg: #A8322A; }
+.ipf-c-plan                { --ipf-bg: #EBEFFD; --ipf-fg: #2C44A8; }
+.ipf-c-n_mant              { --ipf-bg: #FCEFD6; --ipf-fg: #8A5A08; }
+.ipf-c-equipos             { --ipf-bg: #F1E8FB; --ipf-fg: #6B3FA0; }
+[data-theme="dark"] .ipf-c-muerto, [data-theme="dark"] .ipf-c-mant { --ipf-bg: rgba(239, 68, 68, .16); --ipf-fg: #FCA5A5; }
+[data-theme="dark"] .ipf-c-plan    { --ipf-bg: rgba(99, 102, 241, .20); --ipf-fg: #A5B4FC; }
+[data-theme="dark"] .ipf-c-n_mant  { --ipf-bg: rgba(245, 158, 11, .16); --ipf-fg: #FCD34D; }
+[data-theme="dark"] .ipf-c-equipos { --ipf-bg: rgba(168, 85, 247, .18); --ipf-fg: #D8B4FE; }
+
+/* Con los datos del periodo */
+.ipf-cuenta { margin-top: 12px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.ipf-num, .ipf-var-n {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ipf-num { font-size: 15px; color: var(--text); }
+.ipf-res { padding: 8px 14px; border-radius: 12px; font-size: 26px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ipf-res-ok  { background: #E3F3E9; color: #22663F; }
+.ipf-res-mal { background: #FBE4E2; color: #A8322A; }
+.ipf-res-sin { background: var(--indigo-lt); color: var(--indigo-dk); }
+.ipf-meta { margin: 10px 0 0; text-align: center; font-size: 13px; }
+.ipf-txt-ok  { color: #22663F; }
+.ipf-txt-mal { color: #A8322A; }
+.ipf-txt-sin { color: var(--indigo-dk); }
+[data-theme="dark"] .ipf-res-ok  { background: rgba(16, 185, 129, .16); color: #6EE7B7; }
+[data-theme="dark"] .ipf-res-mal { background: rgba(239, 68, 68, .16); color: #FCA5A5; }
+[data-theme="dark"] .ipf-txt-ok  { color: #6EE7B7; }
+[data-theme="dark"] .ipf-txt-mal { color: #FCA5A5; }
+
+/* De dónde sale cada dato */
+.ipf-vars { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ipf-vars li { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.45; }
+.ipf-cuadro { width: 10px; height: 10px; flex: none; margin-top: 4px; border-radius: 3px; background: var(--ipf-fg); }
+.ipf-var-t { flex: 1; color: var(--text-2); }
+.ipf-var-t b { font-weight: 600; color: var(--text); }
+.ipf-var-n { font-size: 13px; color: var(--text-2); }
+
+.ipf-nota { margin: 0; padding: 10px 12px; border-radius: 10px; background: #FCEFD6; color: #8A5A08; font-size: 12px; line-height: 1.45; }
+[data-theme="dark"] .ipf-nota { background: rgba(245, 158, 11, .14); color: #FCD34D; }
+
+/* ── Todas las fórmulas (compacto) ── */
+.ipf-todas { padding: 16px 20px 20px; }
+.ipf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ipf-mini {
+    display: flex; flex-direction: column; gap: 10px; padding: 14px; text-align: left;
+    font: inherit; color: inherit; background: var(--white); border: 1px solid var(--border); border-radius: 14px; cursor: pointer;
+    transition: border-color .15s;
+}
+.ipf-mini:hover { border-color: var(--indigo); }
+.ipf-mini:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ipf-mini.activo { border: 1.5px solid var(--indigo); box-shadow: 0 0 0 3px var(--indigo-lt); }
+.ipf-mini-top { display: flex; align-items: baseline; gap: 6px; }
+.ipf-mini-top b { font-size: 14px; font-weight: 600; }
+.ipf-mini-top small { font-size: 12px; color: var(--text-3); }
+.ipf-mini-res { margin-left: auto; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.ipf-mini-f {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+    min-height: 62px; padding: 8px; border-radius: 10px; background: var(--ipf-fondo);
+}
+.ipf-mini .ipf-v { font-size: 11px; padding: 3px 7px; border-radius: 7px; }
+.ipf-mini .ipf-v i { display: none; }
+.ipf-mini .ipf-op { font-size: 15px; padding: 0 2px; }
+.ipf-mini .ipf-k { font-size: 12px; }
+.ipf-mini .ipf-frac { gap: 4px; }
+.ipf-mini .ipf-fila { flex-wrap: nowrap; }        
+.ipf-mini .ipf-raya { height: 1.5px; }
+.ipf-mini .ipf-sigma { font-size: 22px; }
+.ipf-mini .ipf-sigma-in { font-size: 15px; margin-right: 0; }
+.ipf-reglas { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }

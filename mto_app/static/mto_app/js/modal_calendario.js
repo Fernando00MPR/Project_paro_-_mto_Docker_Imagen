@@ -1,28 +1,54 @@
-/* modal_calendario.js — detalle del plan (escritorio). Documento que se carga en el <iframe> de plan/lista.html.
-   Calendario + "Registrar ejecución" (otro <iframe>, registro_form.html) + secciones Seguimientos / Historial del año.
-   Habla con la lista (window.parent) por postMessage: cerrar_modal, cambiar_anio, hubo_cambio, abrir_mseg. */
+/* modal_calendario.js — Detalle de un plan (escritorio): plan/modal_calendario.html, el documento que se carga en
+   el <iframe> del modal de plan/lista.html. Calendario de semanas del año + "Registrar ejecución" (otro <iframe>,
+   registro_form.html) + secciones plegables Seguimientos e Historial del año.
+   Es el intermediario entre los dos iframes y la lista. Mensajes (postMessage):
+   - A la lista (window.parent):  'cerrar_modal' · 'cambiar_anio:<anio>:<pk>' · 'hubo_cambio' · {tipo:'abrir_mseg', …}
+   - Del formulario (iframe):     'cerrar_form_registro' · 'registro_guardado:<pk>:<anio>' · 'resize_iframe:<alto>'
+   - De la lista (seguimiento):   {tipo:'mseg_guardado', data} · {tipo:'mseg_eliminado'}
+   Al guardar algo se recarga a sí mismo (urlModal) en la misma semana; la lista se recarga al cerrar si hubo cambio.
+   Configuración: #mc-cfg (planPk, anio, codigo, nombre, selSemana, resaltar, permisos…) y window.MC_I18N.
+   Endpoints: GET /mto/equipos/<pk>/registro/<semana>/<anio>/ (formulario) · /mto/equipos/<pk>/modal/?anio=&semana=
+   · GET /mto/seguimiento/ot/<id>/imagenes/ (fotos del Historial).
+   Documentación: docs/flujos/01-plan-mantenimiento.md · procesos/registrar-validar-ot.md.
+
+   modal_calendario.js
+   ├── 1. Arranque y configuración ─────── CFG · t() (MC_I18N) · celdas del calendario · urlForm · urlModal · aLista
+   ├── 2. Cambios sin guardar y cerrar ─── hayCambios (pregunta al iframe) · "¿Descartar?" · mcCerrarConConfirmacion
+   ├── 3. Año ──────────────────────────── ‹ año › → 'cambiar_anio' (con confirmación si hay cambios)
+   ├── 4. Selección de semana ──────────── pintarSeleccion · seleccionar (carga el formulario en el iframe)
+   ├── 5. Mensajes ─────────────────────── del formulario y de la lista (ver arriba)
+   ├── 6. Secciones plegables ──────────── recuerdan qué abrió el usuario (localStorage)
+   ├── 7. Seguimientos ─────────────────── Abiertos / Todos · "Dar seguimiento" y Editar → abrir_mseg · fila resaltada 2 s
+   ├── 8. Historial del año ────────────── chips con conteos · botón por fila que carga esa semana arriba
+   ├── 9. Visor de fotos ───────────────── del Historial y de los seguimientos (fetch al abrir)
+   └── 10. Inicio ──────────────────────── carga la semana elegida (o la próxima) en "Registrar ejecución" */
 (function () {
     'use strict';
-    const $ = id => document.getElementById(id);
-    const CFG = JSON.parse($('mc-cfg').textContent);
-    const I = window.MC_I18N || {};
-    const t = (k, v) => Object.keys(v || {}).reduce((s, x) => s.split('{' + x + '}').join(v[x]), I[k] || k);
 
-    const grid = $('mc-grid');
-    const iframe = $('iframe-registro');
-    const celdas = Array.from(grid.querySelectorAll('.mc-cell'));
-    const darBtn = $('mc-dar-seg');
+    // ── 1. Arranque y configuración ──
+    const $   = id => document.getElementById(id);
+    const CFG = JSON.parse($('mc-cfg').textContent);
+    const I   = window.MC_I18N || {};
+    const t   = (k, v) => Object.keys(v || {}).reduce((s, x) => s.split('{' + x + '}').join(v[x]), I[k] || k);
+
+    const grid    = $('mc-grid');
+    const iframe  = $('iframe-registro');
+    const celdas  = Array.from(grid.querySelectorAll('.mc-cell'));
+    const darBtn  = $('mc-dar-seg');
     const celdaDe = s => celdas.find(c => +c.dataset.semana === s) || null;
     let sel = null;                       // semana cargada en "Registrar ejecución"
 
-    const urlForm = s => '/mto/equipos/' + CFG.planPk + '/registro/' + s + '/' + CFG.anio + '/';
+    const urlForm  = s => '/mto/equipos/' + CFG.planPk + '/registro/' + s + '/' + CFG.anio + '/';
     const urlModal = (s, resaltar) => '/mto/equipos/' + CFG.planPk + '/modal/?anio=' + CFG.anio + (s ? '&semana=' + s : '') + (resaltar ? '&resaltar=' + resaltar : '');
-    const aLista = msg => window.parent.postMessage(msg, '*');
+    const aLista   = msg => window.parent.postMessage(msg, '*');
 
-    // ── ¿El formulario tiene cambios sin guardar? (mismo origen: se le pregunta directo) ──
+    // ── 2. ¿El formulario tiene cambios sin guardar? (mismo origen: se le pregunta directo) ──
     function hayCambios() {
-        try { return !!(iframe.contentWindow && iframe.contentWindow.rfHayCambios && iframe.contentWindow.rfHayCambios()); }
-        catch (e) { return false; }
+        try { 
+            return !!(iframe.contentWindow && iframe.contentWindow.rfHayCambios && iframe.contentWindow.rfHayCambios()); 
+        } catch (e) { 
+            return false; 
+        }
     }
     const dlg = $('mc-descartar');
     let alDescartar = null;
@@ -32,25 +58,41 @@
         dlg.style.display = 'flex';
         $('mc-d-seguir').focus();
     }
-    function cerrarDialogo() { dlg.style.display = 'none'; alDescartar = null; }
+    function cerrarDialogo() { 
+        dlg.style.display = 'none'; 
+        alDescartar = null; 
+    }
     $('mc-d-seguir').addEventListener('click', cerrarDialogo);
-    $('mc-d-descartar').addEventListener('click', () => { const f = alDescartar; cerrarDialogo(); if (f) f(); });
+    $('mc-d-descartar').addEventListener('click', () => { 
+        const f = alDescartar; 
+        cerrarDialogo(); 
+        if (f) f(); 
+    });
 
-    function cerrar() { aLista('cerrar_modal'); }
+    function cerrar() { 
+        aLista('cerrar_modal'); 
+    }
     function cerrarConConfirmacion() {
-        if (hayCambios()) confirmarDescarte(t('descartarCerrar'), cerrar);
-        else cerrar();
+        if (hayCambios()) {
+            confirmarDescarte(t('descartarCerrar'), cerrar);
+        } else {
+            cerrar();
+        }
     }
     $('mc-cerrar').addEventListener('click', cerrarConConfirmacion);
     window.mcCerrarConConfirmacion = cerrarConConfirmacion;      // lo usa la lista al pulsar Escape fuera del modal
 
-    // ── Año ──
+    // ── 3. Año ──
     document.querySelectorAll('.mc-year [data-anio]').forEach(b => b.addEventListener('click', () => {
         const ir = () => aLista('cambiar_anio:' + b.dataset.anio + ':' + CFG.planPk);
-        if (hayCambios()) confirmarDescarte(t('descartarSemana', { n: sel }), ir); else ir();
+        if (hayCambios()) {
+            confirmarDescarte(t('descartarSemana', { n: sel }), ir);
+        } else {
+            ir();
+        }
     }));
 
-    // ── Selección de semana ──
+    // ── 4. Selección de semana ──
     function pintarSeleccion() {
         celdas.forEach((c, i) => {
             const on = +c.dataset.semana === sel;
@@ -63,12 +105,15 @@
             tr.querySelector('.mc-actual').hidden = !on;
         });
         $('seg-sem-sel').textContent = sel ? t('semanaSel', { n: sel }) : t('sinSeleccion');
+        
         const c = celdaDe(sel);
         const puede = !!c && c.dataset.estado === 'completada';
         darBtn.setAttribute('aria-disabled', puede ? 'false' : 'true');
         darBtn.title = puede ? '' : t('noDisponible');
     }
-    function verFormulario() { $('panel-registro').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    function verFormulario() { 
+        $('panel-registro').scrollIntoView({ behavior: 'smooth', block: 'start' }); 
+    }
     function seleccionar(semana, opciones) {
         const o = opciones || {};
         const ir = () => {
@@ -77,33 +122,55 @@
             iframe.src = urlForm(semana);
             if (o.scroll) verFormulario();
         };
-        if (sel === semana && !o.forzar) { if (o.scroll) verFormulario(); return; }
-        if (sel !== null && !o.forzar && hayCambios()) confirmarDescarte(t('descartarSemana', { n: sel }), ir);
-        else ir();
+        if (sel === semana && !o.forzar) { 
+            if (o.scroll) verFormulario(); return; 
+        }
+        if (sel !== null && !o.forzar && hayCambios()) {
+            confirmarDescarte(t('descartarSemana', { n: sel }), ir);
+        }
+        else {
+            ir();
+        }
     }
     celdas.forEach(c => c.addEventListener('click', () => seleccionar(+c.dataset.semana)));
     grid.addEventListener('keydown', e => {
         const i = celdas.indexOf(document.activeElement);
         if (i < 0) return;
+        
         let n = null;
-        if (e.key === 'ArrowRight') n = i + 1;
-        else if (e.key === 'ArrowLeft') n = i - 1;
-        else if (e.key === 'Home') n = 0;
-        else if (e.key === 'End') n = celdas.length - 1;
+        if (e.key === 'ArrowRight') {
+            n = i + 1;
+        } else if (e.key === 'ArrowLeft') {
+            n = i - 1;
+        } else if (e.key === 'Home') {
+            n = 0;
+        } else if (e.key === 'End') {
+            n = celdas.length - 1;
+        }
+
         if (n === null || !celdas[n]) return;
         e.preventDefault();
-        celdas.forEach(c => { c.tabIndex = -1; });
+        celdas.forEach(c => { 
+            c.tabIndex = -1; 
+        });
         celdas[n].tabIndex = 0;
         celdas[n].focus();
     });
     iframe.addEventListener('load', () => {
-        try { iframe.style.height = iframe.contentDocument.body.scrollHeight + 'px'; } catch (e) { iframe.style.height = '620px'; }
+        try { 
+            iframe.style.height = iframe.contentDocument.body.scrollHeight + 'px'; 
+        } catch (e) { 
+            iframe.style.height = '620px'; 
+        }
     });
 
-    // ── Mensajes: del formulario (iframe) y de la lista (modal de seguimiento) ──
+    // ── 5. Mensajes: del formulario (iframe) y de la lista (modal de seguimiento) ──
     window.addEventListener('message', e => {
         const d = e.data;
-        if (d === 'cerrar_form_registro') { cerrar(); return; }
+        if (d === 'cerrar_form_registro') { 
+            cerrar(); 
+            return; 
+        }
         if (typeof d !== 'string') return;
         if (d.startsWith('registro_guardado:')) {
             // Se avisa a la lista aquí (no al cerrar): el modal se recarga y perdería cualquier marca puesta en su URL.
@@ -114,17 +181,32 @@
         } else if (d.charAt(0) === '{') {
             try {
                 const m = JSON.parse(d);
-                if (m.tipo === 'mseg_guardado') { aLista('hubo_cambio'); window.location.href = urlModal(sel, m.data && m.data.id); }
-                else if (m.tipo === 'mseg_eliminado') { aLista('hubo_cambio'); window.location.href = urlModal(sel); }
+                if (m.tipo === 'mseg_guardado') { 
+                    aLista('hubo_cambio'); 
+                    window.location.href = urlModal(sel, m.data && m.data.id); 
+                } else if (m.tipo === 'mseg_eliminado') { 
+                    aLista('hubo_cambio'); 
+                    window.location.href = urlModal(sel); 
+                }
             } catch (err) { /* mensaje ajeno */ }
         }
     });
 
-    // ── Secciones plegables (recuerdan qué abrió el usuario) ──
+    // ── 6. Secciones plegables (recuerdan qué abrió el usuario) ──
     const CLAVE = 'mto_plan_secs';
     const secs = Array.from(document.querySelectorAll('.mc-sec'));
-    const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch (e) { return {}; } };
-    const guardar = o => { try { localStorage.setItem(CLAVE, JSON.stringify(o)); } catch (e) { /* sin storage */ } };
+    const leer = () => { 
+        try { 
+            return JSON.parse(localStorage.getItem(CLAVE) || '{}'); 
+        } catch (e) { 
+            return {}; 
+        } 
+    };
+    const guardar = o => { 
+        try { 
+            localStorage.setItem(CLAVE, JSON.stringify(o)); 
+        } catch (e) { /* sin storage */ } 
+    };
     function pintarSecciones() {
         const estado = leer();
         secs.forEach(s => {
@@ -133,7 +215,9 @@
             s.querySelector('.mc-sec-toggle').setAttribute('aria-expanded', abierta ? 'true' : 'false');
             s.style.order = 0;
         });
-        const seg = $('sec-seg'), his = $('sec-his');
+        
+        const seg = $('sec-seg');
+        const his = $('sec-his');
         if (his.classList.contains('open') && !seg.classList.contains('open')) his.style.order = -1;   // la abierta queda arriba
     }
     secs.forEach(s => {
@@ -149,7 +233,7 @@
     });
     pintarSecciones();
 
-    // ── Seguimientos: Abiertos / Todos, "Dar seguimiento" y Editar (abre el modal de la lista) ──
+    // ── 7. Seguimientos: Abiertos / Todos, "Dar seguimiento" y Editar (abre el modal de la lista) ──
     const filas = Array.from(document.querySelectorAll('#seg-tbody tr'));
     function filtrarSeguimientos(f) {
         let n = 0;
@@ -167,15 +251,23 @@
     // El formulario "Nuevo / Editar seguimiento" vive en la lista (plan_seguimiento_form.js); aquí solo se le manda
     // qué abrir y la franja "Ligado a" (plan, semana, estado de esa semana).
     const abrirMseg = datos => aLista(JSON.stringify(Object.assign({ tipo: 'abrir_mseg', puedeEliminar: !!(CFG.permSeg && CFG.permSeg.eliminar) }, datos)));
+    
     // Permisos de Seguimientos: Llenar crea, Editar modifica (el servidor también lo verifica).
     const permSeg = CFG.permSeg || { llenar: true, editar: true };
     darBtn.hidden = !permSeg.llenar;
     document.querySelectorAll('[data-editar-seg]').forEach(b => { b.hidden = !permSeg.editar; });
     function contexto(semana) {
         const c = celdaDe(semana);
-        return { codigo: CFG.codigo, nombre: CFG.nombre, semana: semana, anio: CFG.anio,
-                 rango: c ? c.dataset.rango : '', estado: c ? c.dataset.estado : '', estadoTxt: c ? c.dataset.estadoTxt : '',
-                 responsableSemana: c ? c.dataset.resp : '' };
+        return { 
+            codigo:            CFG.codigo, 
+            nombre:            CFG.nombre, 
+            semana:            semana, 
+            anio:              CFG.anio,
+            rango:             c ? c.dataset.rango : '', 
+            estado:            c ? c.dataset.estado : '', 
+            estadoTxt:         c ? c.dataset.estadoTxt : '',
+            responsableSemana: c ? c.dataset.resp : '' 
+        };
     }
     darBtn.addEventListener('click', () => {
         if (darBtn.getAttribute('aria-disabled') === 'true') return;
@@ -185,12 +277,25 @@
     });
     document.querySelectorAll('[data-editar-seg]').forEach(b => b.addEventListener('click', () => {
         const d = b.closest('tr').dataset;
-        abrirMseg({ registro_pk: +d.reg, contexto: contexto(+d.semana), id: +d.id, orden: d.orden,
-                    creado: d.creado, creadoIso: d.creadoIso, creadoPor: d.creadoPor, modificado: d.modificado,
-                    problema: d.problema, accion: d.accion, responsable: d.responsable, fecha: d.fecha, estatus: d.estatus, notas: d.notas });
+        abrirMseg({ 
+            registro_pk: +d.reg, 
+            contexto:    contexto(+d.semana), 
+            id:          +d.id, 
+            orden:       d.orden,
+            creado:      d.creado, 
+            creadoIso:   d.creadoIso, 
+            creadoPor:   d.creadoPor, 
+            modificado:  d.modificado,
+            problema:    d.problema,  
+            accion:      d.accion, 
+            responsable: d.responsable, 
+            fecha:       d.fecha, 
+            estatus:     d.estatus,
+            notas:       d.notas 
+        });
     }));
 
-    // ── Historial del año: chips con conteos y botón por fila que carga esa semana arriba ──
+    // ── 8. Historial del año: chips con conteos y botón por fila que carga esa semana arriba ──
     const filasHis = Array.from(document.querySelectorAll('#his-tbody tr'));
     document.querySelectorAll('#his-chips button').forEach(b => b.addEventListener('click', () => {
         document.querySelectorAll('#his-chips button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
@@ -200,9 +305,11 @@
         seleccionar(+b.closest('tr').dataset.semana, { scroll: true });
     }));
 
-    // ── Visor de fotos del Historial (botón con globito de cantidad) ──
-    const visor = $('mc-visor');
-    let fotosVisor = [], iVisor = 0, semVisor = 0;
+    // ── 9. Visor de fotos del Historial (botón con globito de cantidad) ──
+    const visor    = $('mc-visor');
+    let fotosVisor = [];
+    let iVisor     = 0;
+    let semVisor   = 0;
     function pintarVisor() {
         const f = fotosVisor[iVisor];
         $('mc-visor-img').src = f.url;
@@ -213,17 +320,30 @@
     }
     function abrirVisor(fotos, sem) {
         if (!fotos.length) return;
-        fotosVisor = fotos; iVisor = 0; semVisor = sem;
+        fotosVisor = fotos; 
+        iVisor = 0; 
+        semVisor = sem;
         pintarVisor();
         visor.hidden = false;
         $('mc-visor-cerrar').focus();
     }
-    function cerrarVisor() { visor.hidden = true; $('mc-visor-img').src = ''; }
-    const moverVisor = n => { const i = iVisor + n; if (i >= 0 && i < fotosVisor.length) { iVisor = i; pintarVisor(); } };
+    function cerrarVisor() { 
+        visor.hidden = true; 
+        $('mc-visor-img').src = ''; 
+    }
+    const moverVisor = n => { 
+        const i = iVisor + n; 
+        if (i >= 0 && i < fotosVisor.length) { 
+            iVisor = i; 
+            pintarVisor(); 
+        } 
+    };
     $('mc-visor-cerrar').addEventListener('click', cerrarVisor);
     $('mc-visor-ant').addEventListener('click', () => moverVisor(-1));
     $('mc-visor-sig').addEventListener('click', () => moverVisor(1));
-    visor.addEventListener('click', e => { if (e.target === visor || e.target.classList.contains('mc-visor-cuerpo')) cerrarVisor(); });
+    visor.addEventListener('click', e => { 
+        if (e.target === visor || e.target.classList.contains('mc-visor-cuerpo')) cerrarVisor(); 
+    });
     
     // Fotos de un seguimiento (se piden al abrir el visor)
     document.querySelectorAll('#seg-tbody [data-fotos-seg]').forEach(b => b.addEventListener('click', () => {
@@ -235,24 +355,41 @@
     
     document.querySelectorAll('#his-tbody [data-fotos]').forEach(b => b.addEventListener('click', () => {
         let lista = [];
-        try { lista = JSON.parse(b.dataset.fotos); } catch (err) { /* sin fotos */ }
+        try { 
+            lista = JSON.parse(b.dataset.fotos); 
+        } catch (err) { /* sin fotos */ }
         abrirVisor(lista, +b.dataset.sem);
     }));
 
     document.addEventListener('keydown', e => {
         if (!visor.hidden) {
-            if (e.key === 'Escape') { e.preventDefault(); cerrarVisor(); }
-            else if (e.key === 'ArrowLeft') moverVisor(-1);
-            else if (e.key === 'ArrowRight') moverVisor(1);
+            if (e.key === 'Escape') { 
+                e.preventDefault(); 
+                cerrarVisor(); 
+            } else if (e.key === 'ArrowLeft') {
+                moverVisor(-1);
+            } else if (e.key === 'ArrowRight') {
+                moverVisor(1);
+            }
             return;
         }
+
         if (e.key !== 'Escape') return;
-        if (dlg.style.display === 'flex') cerrarDialogo(); else cerrarConConfirmacion();
+        
+        if (dlg.style.display === 'flex') {
+            cerrarDialogo();
+        } else {
+            cerrarConConfirmacion();
+        }
     });
 
     // Tras crear/editar un seguimiento se abre la sección y se resalta su fila 2 s.
     if (CFG.resaltar) {
-        const estado = leer(); estado.seg = true; guardar(estado); pintarSecciones();
+        const estado = leer(); 
+        estado.seg   = true; 
+        guardar(estado); 
+        pintarSecciones();
+        
         const tr = document.querySelector('#seg-tbody tr[data-id="' + CFG.resaltar + '"]');
         if (tr) {
             if (tr.hidden) filtrarSeguimientos('todos');
@@ -262,7 +399,10 @@
         }
     }
 
-    // ── Arranque: carga la semana elegida (o la próxima) en "Registrar ejecución" ──
-    if (CFG.selSemana && celdaDe(CFG.selSemana)) seleccionar(CFG.selSemana, { forzar: true });
-    else pintarSeleccion();
+    // ── 10. Inicio: carga la semana elegida (o la próxima) en "Registrar ejecución" ──
+    if (CFG.selSemana && celdaDe(CFG.selSemana)) {
+        seleccionar(CFG.selSemana, { forzar: true });
+    } else {
+        pintarSeleccion();
+    }
 })();

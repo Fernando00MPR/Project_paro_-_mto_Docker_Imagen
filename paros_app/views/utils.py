@@ -1,6 +1,7 @@
 from datetime import datetime, date as _date
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils.translation import get_language, gettext as _
+from ..models import CatalogoEquipo, CatalogoFalla, ImagenParo
 
 ESTATUS_LABELS = {'rojo': 'Rechazado', 
                   'amarillo': 'Pendiente', 
@@ -11,6 +12,85 @@ def _nombre_bilingue(es, en):
     if get_language() == 'en':
         return en or es
     return es or en
+
+
+def _lista(get_params, clave):
+    """Valores no vacíos de un parámetro que se puede repetir (?eq=A&eq=B)."""
+    return [v.strip() for v in get_params.getlist(clave) if v.strip()]
+
+
+def _rango_duracion(get_params):
+    """(mín, máx) de minutos del filtro Duración. Cada uno es None si falta o no es un entero ≥ 0;
+    si mín > máx se ignoran los dos (el modal no deja aplicarlo así)."""
+    def leer(clave):
+        v = get_params.get(clave, '').strip()
+        return int(v) if v.isdigit() else None
+    dmin, dmax = leer('dmin'), leer('dmax')
+    if dmin is not None and dmax is not None and dmin > dmax:
+        return None, None
+    return dmin, dmax
+
+
+def _conteo_mas_filtros(get_params):
+    """Cuántos grupos del modal "Más filtros" no están en su valor por defecto (badge del botón).
+    Área no cuenta: es el contexto del usuario."""
+    dmin, dmax = _rango_duracion(get_params)
+    return sum((
+        bool(get_params.get('subarea', '').strip()),
+        bool(_lista(get_params, 'eq')),
+        bool(_lista(get_params, 'fa')),
+        bool(get_params.get('tipo', '').strip()),
+        bool(_lista(get_params, 'rs')),
+        bool(get_params.get('atendio', '').strip()),
+        dmin is not None or dmax is not None,
+        get_params.get('foto') == '1',
+        get_params.get('com') == '1',
+    ))
+
+
+def _aplicar_mas_filtros(qs, get_params):
+    """Filtros del modal "Más filtros" de escritorio.
+    Paro guarda equipo, falla y responsable como texto en los dos idiomas: se compara contra _es y _en.
+    Sub área y tipo de falla viven en los catálogos: se cruzan por área + nombre con Exists.
+    rewrite(False): sin eso, modeltranslation de producción reescribe los OuterRef y truena."""
+    eq, fa, rs = _lista(get_params, 'eq'), _lista(get_params, 'fa'), _lista(get_params, 'rs')
+    if eq:
+        qs = qs.filter(Q(equipo_es__in=eq) | Q(equipo_en__in=eq))
+    if fa:
+        qs = qs.filter(Q(falla_es__in=fa) | Q(falla_en__in=fa))
+    if rs:
+        qs = qs.filter(Q(responsable_es__in=rs) | Q(responsable_en__in=rs))
+
+    subarea = get_params.get('subarea', '').strip()
+    if subarea:
+        qs = qs.filter(Exists(
+            CatalogoEquipo.objects.rewrite(False)
+            .filter(area_id=OuterRef('area_id'))
+            .filter(Q(sub_area_es=subarea) | Q(sub_area_en=subarea))
+            .filter(Q(equipo_es=OuterRef('equipo_es')) | (Q(equipo_en=OuterRef('equipo_en')) & ~Q(equipo_en='')))
+        ))
+    tipo = get_params.get('tipo', '').strip()
+    if tipo:
+        qs = qs.filter(Exists(
+            CatalogoFalla.objects.rewrite(False)
+            .filter(area_id=OuterRef('area_id'))
+            .filter(Q(tipo_falla_es=tipo) | Q(tipo_falla_en=tipo))
+            .filter(Q(nombre_es=OuterRef('falla_es')) | (Q(nombre_en=OuterRef('falla_en')) & ~Q(nombre_en='')))
+        ))
+
+    atendio = get_params.get('atendio', '').strip()
+    if atendio:
+        qs = qs.filter(atendio=atendio)
+    dmin, dmax = _rango_duracion(get_params)
+    if dmin is not None:
+        qs = qs.filter(tiempo_minutos__gte=dmin)
+    if dmax is not None:
+        qs = qs.filter(tiempo_minutos__lte=dmax)
+    if get_params.get('foto') == '1':
+        qs = qs.filter(Exists(ImagenParo.objects.filter(paro_id=OuterRef('pk'))))
+    if get_params.get('com') == '1':
+        qs = qs.exclude(comentarios='')
+    return qs
 
 
 def _aplicar_filtros(qs, get_params):
@@ -51,8 +131,9 @@ def _aplicar_filtros(qs, get_params):
     if estatus_vals:
         qs = qs.filter(estatus__in=estatus_vals)
     if buscar:
-        qs = qs.filter(Q(falla__icontains=buscar) | Q(equipo__icontains=buscar) | Q(responsable__icontains=buscar))
-
+        qs = qs.filter(Q(falla__icontains=buscar) | Q(equipo__icontains=buscar) | Q(responsable__icontains=buscar)
+                        | Q(area__nombre__icontains=buscar))
+        
     semana = get_params.get('semana', '').strip()
     if semana:
         try:
@@ -67,7 +148,7 @@ def _aplicar_filtros(qs, get_params):
             qs = qs.filter(fecha__gte=lunes, fecha__lte=domingo)
         except (ValueError, TypeError):
             pass
-    return qs
+    return _aplicar_mas_filtros(qs, get_params)
 
 
 def _resumen_filtros_activos(request_get):
@@ -120,9 +201,9 @@ def _resumen_filtros_activos(request_get):
     return activos
 
 ORDEN_PERMITIDO = {
-    'fecha': 'fecha', '-fecha': '-fecha',
-    'hora': 'hora', '-hora': '-hora',
-    'tiempo_minutos': 'tiempo_minutos', '-tiempo_minutos': '-tiempo_minutos',
+    'fecha':          ('fecha', 'hora'),            '-fecha': ('-fecha', '-hora'),     # mismo día: por hora
+    'hora':           ('hora',),                     '-hora': ('-hora',),
+    'tiempo_minutos': ('tiempo_minutos',), '-tiempo_minutos': ('-tiempo_minutos',),
 }
 
 
@@ -130,7 +211,7 @@ def _aplicar_orden(qs, get_params, default=None):
     """Ordena por el campo pedido en ?orden=; si no es válido, usa `default`."""
     campo = ORDEN_PERMITIDO.get(get_params.get('orden', ''))
     if campo:
-        return qs.order_by(campo)
+        return qs.order_by(*campo)
     if default:
         return qs.order_by(*default)
     return qs

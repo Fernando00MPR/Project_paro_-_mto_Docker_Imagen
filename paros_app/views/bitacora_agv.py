@@ -66,7 +66,7 @@ def bitacora_agv(request):
         'anio':           anio,
         'mes':            mes,
         'meses':          meses,
-        'datos_json':     json.dumps(datos),
+        'datos_json':     json.dumps(datos).replace('<', '\\u003c'),
         'areas_internas': RegistroAgv.AREA_INTERNA_CHOICES,
         'puede_editar':   _puede_editar(request),
     })

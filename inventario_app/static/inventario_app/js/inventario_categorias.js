@@ -7,6 +7,7 @@
 (function () {
     const fondo = document.getElementById('ive-cats');
     if (!fondo) return;
+
     const $ = id => document.getElementById(id);
     const caja = fondo.querySelector('.ive-cats');
     const T = (window.IVE_CFG || {}).i18n || {};
@@ -44,8 +45,11 @@
     }
     function boton(clase, svg, etiqueta) {
         const b = document.createElement('button');
-        b.type = 'button'; b.className = clase; b.innerHTML = svg;
-        b.setAttribute('aria-label', etiqueta); b.title = etiqueta;
+        b.type = 'button'; 
+        b.className = clase; 
+        b.innerHTML = svg;
+        b.setAttribute('aria-label', etiqueta); 
+        b.title = etiqueta;
         return b;
     }
     function fila(c) {
@@ -53,18 +57,29 @@
         tr.dataset.id = c.id;
         if (c.id === nueva) tr.className = 'ive-cats-recien';
         tr.appendChild(celda('es', c.es));
+        
         const en = celda('en', c.en || T.catsSinIngles);
         if (!c.en) en.classList.add('vacio');
         tr.appendChild(en);
         tr.appendChild(celda('num', String(c.n)));
+        
         const acc = document.createElement('td');
         acc.className = 'acc';
+        
         const ed = boton('ive-ico-btn', SVG_LAPIZ, t('catsEditar', { nombre: c.es }));
-        ed.addEventListener('click', () => { editando = c.id; nueva = null; pintar(); });
+        ed.addEventListener('click', () => { 
+            editando = c.id; 
+            nueva = null; 
+            pintar(); 
+        });
+        
         // Con refacciones no se elimina: aria-disabled (no disabled) para que el tooltip se vea
         const el = boton('ive-ico-btn ive-cats-elim', SVG_BASURA, c.n ? T.catsTieneRef : t('catsEliminar', { nombre: c.es }));
-        if (c.n) el.setAttribute('aria-disabled', 'true');
-        else el.addEventListener('click', () => confirmarEliminar(c, el));
+        if (c.n) {
+            el.setAttribute('aria-disabled', 'true');
+        } else {
+            el.addEventListener('click', () => confirmarEliminar(c, el));
+        }
         acc.append(ed, el);
         tr.appendChild(acc);
         return tr;
@@ -75,26 +90,59 @@
         tr.dataset.id = c.id;
         const entrada = (valor, etiqueta, clase) => {
             const i = document.createElement('input');
-            i.className = 'ive-cats-in ' + clase; i.maxLength = 100; i.autocomplete = 'off';
-            i.value = valor; i.setAttribute('aria-label', etiqueta);
+            i.className = 'ive-cats-in ' + clase; 
+            i.maxLength = 100; 
+            i.autocomplete = 'off';
+            i.value = valor; 
+            i.setAttribute('aria-label', etiqueta);
             return i;
         };
-        const inEs = entrada(c.es, T.catsNombreEs, 'es-in'), inEn = entrada(c.en, T.catsNombreEn, '');
-        const err = document.createElement('div');
-        err.className = 'ive-ed-err'; err.hidden = true; err.setAttribute('role', 'alert');
-        const tdEs = document.createElement('td'); tdEs.append(inEs, err);
-        const tdEn = document.createElement('td'); tdEn.append(inEn);
-        const tdB = document.createElement('td'); tdB.colSpan = 2;
-        const botones = document.createElement('div'); botones.className = 'botones';
-        const no = document.createElement('button'); no.type = 'button'; no.className = 'ive-btn'; no.textContent = T.cancelar;
-        const si = document.createElement('button'); si.type = 'button'; si.className = 'ive-btn ive-btn-pri'; si.textContent = T.catsGuardar;
-        botones.append(no, si); tdB.appendChild(botones);
+        const inEs = entrada(c.es, T.catsNombreEs, 'es-in');
+        const inEn = entrada(c.en, T.catsNombreEn, '');
+        const err  = document.createElement('div');
+        err.className = 'ive-ed-err'; 
+        err.hidden = true; 
+        err.setAttribute('role', 'alert');
+        
+        const tdEs = document.createElement('td'); 
+        tdEs.append(inEs, err);
+
+        const tdEn = document.createElement('td'); 
+        tdEn.append(inEn);
+
+        const tdB = document.createElement('td'); 
+        tdB.colSpan = 2;
+
+        const botones = document.createElement('div'); 
+        botones.className = 'botones';
+
+        const no = document.createElement('button'); 
+        no.type = 'button'; 
+        no.className = 'ive-btn'; 
+        no.textContent = T.cancelar;
+
+        const si = document.createElement('button'); 
+        si.type = 'button'; 
+        si.className = 'ive-btn ive-btn-pri'; 
+        si.textContent = T.catsGuardar;
+        botones.append(no, si); 
+        tdB.appendChild(botones);
         tr.append(tdEs, tdEn, tdB);
 
-        const fallo = msg => { err.textContent = msg; err.hidden = false; inEs.classList.add('mal'); inEs.focus(); };
-        const cancelar = () => { editando = null; pintar(); enfocarFila(c.id, 0); };
+        const fallo = msg => { 
+            err.textContent = msg; 
+            err.hidden = false; 
+            inEs.classList.add('mal'); 
+            inEs.focus(); 
+        };
+        const cancelar = () => { 
+            editando = null; 
+            pintar(); 
+            enfocarFila(c.id, 0); 
+        };
         const guardar = () => {
-            const vEs = inEs.value.trim(), vEn = inEn.value.trim();
+            const vEs = inEs.value.trim();
+            const vEn = inEn.value.trim();
             if (!vEs) return fallo(T.catsObligatorio);
             if (existe(vEs, vEn, c.id)) return fallo(T.catsExiste);
             if (vEs === c.es && vEn === c.en) return cancelar();
@@ -111,8 +159,15 @@
         no.addEventListener('click', cancelar);
         si.addEventListener('click', guardar);
         tr.addEventListener('keydown', e => {
-            if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); guardar(); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelar(); }
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT') { 
+                e.preventDefault(); 
+                guardar(); 
+            }
+            else if (e.key === 'Escape') { 
+                e.preventDefault(); 
+                e.stopPropagation(); 
+                cancelar(); 
+            }
         });
         [inEs, inEn].forEach(i => i.addEventListener('input', () => { err.hidden = true; inEs.classList.remove('mal'); }));
         setTimeout(() => { inEs.focus(); inEs.select(); });
@@ -129,6 +184,7 @@
             .sort((a, b) => a.es.localeCompare(b.es, undefined, { sensitivity: 'base' }));
         $('ive-cats-n').textContent = t('catsExistentes', { n: cats.length });
         $('ive-cats-filas').replaceChildren(...visibles.map(c => (c.id === editando ? filaEdicion(c) : fila(c))));
+        
         const vacio = $('ive-cats-vacio');
         vacio.hidden = visibles.length > 0;
         vacio.textContent = cats.length ? t('catsSinRes', { q: qTxt }) : T.catsVacio;
@@ -136,23 +192,40 @@
     $('ive-cats-q').addEventListener('input', () => { editando = null; pintar(); });
 
     // ── Agregar ──
-    const inEs = $('ive-cats-es'), inEn = $('ive-cats-en'), errNueva = $('ive-cats-err');
-    const falloNueva = msg => { errNueva.textContent = msg; errNueva.hidden = false; inEs.classList.add('mal'); inEs.focus(); };
-    [inEs, inEn].forEach(i => i.addEventListener('input', () => { errNueva.hidden = true; inEs.classList.remove('mal'); }));
+    const inEs = $('ive-cats-es');
+    const inEn = $('ive-cats-en');
+    const errNueva = $('ive-cats-err');
+    const falloNueva = msg => { 
+        errNueva.textContent = msg; 
+        errNueva.hidden = false; 
+        inEs.classList.add('mal'); 
+        inEs.focus(); 
+    };
+    [inEs, inEn].forEach(i => i.addEventListener('input', () => { 
+        errNueva.hidden = true; 
+        inEs.classList.remove('mal'); 
+    }));
     $('ive-cats-nueva').addEventListener('submit', e => {
         e.preventDefault();
+        
         const es = inEs.value.trim(), en = inEn.value.trim();
         if (!es) return falloNueva(T.catsObligatorio);
         if (existe(es, en)) return falloNueva(T.catsExiste);
+        
         const btn = e.target.querySelector('[type=submit]');
         btn.disabled = true;
         enviar(fondo.dataset.urlCrear, { nombre_es: es, nombre_en: en }).then(d => {
             btn.disabled = false;
             if (!d.ok) return falloNueva(d.error || T.errorRed);
             cats.push({ id: d.id, es: d.es, en: d.en, n: 0 });
-            cambios = true; nueva = d.id; editando = null;
-            inEs.value = ''; inEn.value = ''; $('ive-cats-q').value = '';
+            cambios = true; 
+            nueva = d.id; 
+            editando = null;
+            inEs.value = ''; 
+            inEn.value = ''; 
+            $('ive-cats-q').value = '';
             pintar();
+            
             const tr = $('ive-cats-filas').querySelector('tr[data-id="' + d.id + '"]');
             if (tr) tr.scrollIntoView({ block: 'nearest' });
             inEs.focus();
@@ -161,9 +234,11 @@
 
     // ── Eliminar (pide confirmación) ──
     const conf = $('ive-cats-conf');
-    let porEliminar = null, botonEliminar = null;
+    let porEliminar   = null;
+    let botonEliminar = null;
     function confirmarEliminar(c, b) {
-        porEliminar = c; botonEliminar = b;
+        porEliminar = c; 
+        botonEliminar = b;
         $('ive-cats-conf-t').textContent = t('catsEliminarT', { nombre: c.es });
         conf.hidden = false;
         $('ive-cats-conf-no').focus();
@@ -180,8 +255,12 @@
         $('ive-cats-conf-si').disabled = true;
         enviar(url('urlEliminar', c.id), {}).then(d => {
             $('ive-cats-conf-si').disabled = false;
-            conf.hidden = true; porEliminar = botonEliminar = null;
-            if (!d.ok) { if (window.showToast) showToast({ title: T.errorGuardarTit, description: d.error || window.TXT_REVISA_CONEXION }, 'error'); return; }
+            conf.hidden = true; 
+            porEliminar = botonEliminar = null;
+            if (!d.ok) { 
+                if (window.showToast) showToast({ title: T.errorGuardarTit, description: d.error || window.TXT_REVISA_CONEXION }, 'error'); 
+                return; 
+            }
             cats = cats.filter(x => x.id !== c.id);
             cambios = true;
             pintar();
@@ -193,11 +272,16 @@
     function abrir(ev) {
         disparador = ev && ev.currentTarget || document.activeElement;
         if (!cats) {
-            try { cats = JSON.parse($('iv-cats-datos').textContent) || []; } catch (e) { cats = []; }
+            try { 
+                cats = JSON.parse($('iv-cats-datos').textContent) || []; 
+            } catch (e) { 
+                cats = []; 
+            }
         }
         editando = nueva = null;
         inEs.value = inEn.value = $('ive-cats-q').value = '';
-        errNueva.hidden = true; inEs.classList.remove('mal');
+        errNueva.hidden = true; 
+        inEs.classList.remove('mal');
         conf.hidden = true;
         pintar();
         fondo.hidden = false;
@@ -206,13 +290,19 @@
     }
     function cerrar() {
         if (fondo.hidden) return;
-        if (cambios) { location.reload(); return; }   // filtros, chips y conteos se arman en el servidor
+        // filtros, chips y conteos se arman en el servidor
+        if (cambios) { 
+            location.reload(); 
+            return; 
+        }   
         fondo.hidden = true;
         document.body.style.overflow = '';
         if (disparador && disparador.focus) disparador.focus();
     }
     caja.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', cerrar));
-    fondo.addEventListener('mousedown', e => { if (e.target === fondo) cerrar(); });
+    fondo.addEventListener('mousedown', e => { 
+        if (e.target === fondo) cerrar(); 
+    });
 
     // ── Teclado: Escape y foco atrapado ──
     document.addEventListener('keydown', e => {
@@ -220,8 +310,14 @@
         if (e.key === 'Escape') {
             e.preventDefault();
             if (!conf.hidden) cerrarConf();
-            else if (editando !== null) { const id = editando; editando = null; pintar(); enfocarFila(id, 0); }
-            else cerrar();
+            else if (editando !== null) { 
+                const id = editando; 
+                editando = null; 
+                pintar(); 
+                enfocarFila(id, 0); 
+            } else {
+                cerrar();
+            }
             return;
         }
         if (e.key !== 'Tab') return;
@@ -230,8 +326,13 @@
             .filter(el => !el.disabled && el.offsetParent !== null && (conf.hidden ? !conf.contains(el) : true));
         if (!f.length) return;
         const i = f.indexOf(document.activeElement);
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        if (e.shiftKey && i <= 0) { 
+            e.preventDefault(); 
+            f[f.length - 1].focus(); 
+        } else if (!e.shiftKey && i === f.length - 1) { 
+            e.preventDefault(); 
+            f[0].focus(); 
+        }
     });
 
     window.iveCats = { abrir };

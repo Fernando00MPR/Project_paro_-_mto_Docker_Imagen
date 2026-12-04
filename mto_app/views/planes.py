@@ -18,12 +18,34 @@ from openpyxl.utils import get_column_letter
 from django.utils.translation import gettext as _
 
 from collections import Counter, defaultdict
-from django.db.models import Count
+from django.db.models import Count, Max
 from django.http import HttpResponse
-from ..models import Area, PlanMantenimiento, RegistroEjecucion, Responsable, SeguimientoOT, ImagenRegistro, ImagenSeguimiento
+from ..models import (
+    Area, 
+    PlanMantenimiento, 
+    RegistroEjecucion, 
+    Responsable, 
+    PasoRutina,
+    SeguimientoOT, 
+    ImagenRegistro, 
+    ImagenSeguimiento
+)
 from django.urls import reverse
-from .utils import areas_visibles_mto, area_del_plan, puede_ver_plan, puede_asignar_responsable
-from .utils import _planes_que_tocan, lunes_de_semana, INTERVALO, _aplicar_orden_plan, _orden_por_plan_trabajo, numeros_ot_semana, numero_ot
+from .utils import (
+    areas_visibles_mto, 
+    area_del_plan, 
+    puede_ver_plan, 
+    puede_asignar_responsable
+)
+from .utils import (
+    _planes_que_tocan, 
+    lunes_de_semana, 
+    INTERVALO, 
+    _aplicar_orden_plan, 
+    _orden_por_plan_trabajo, 
+    numeros_ot_semana, 
+    numero_ot
+)
 from menu_app.avisos import aviso
 
 logger = logging.getLogger(__name__)
@@ -91,6 +113,16 @@ def lista_plan(request):
     filtro_semana  = '' if ver_todo else request.GET.get('semana', '').strip()
     filtro_anio    = '' if ver_todo else request.GET.get('anio', '').strip()
     orden          = request.GET.get('orden', '').strip()
+
+    # Sub-vista de escritorio: Lista (de siempre) o Cronograma. Se recuerda en la cookie plan_vista (la pone el JS).
+    vista          = request.GET.get('vista') or request.COOKIES.get('plan_vista', '')
+    vista          = 'cronograma' if vista in ('cronograma', 'gantt') else 'lista'   # 'gantt' = nombre anterior
+
+    # Enlaces viejos con ?vista=gantt: la misma página con el nombre nuevo en la dirección
+    if request.GET.get('vista') == 'gantt':
+        params = request.GET.copy()
+        params['vista'] = 'cronograma'
+        return redirect(f"{request.path}?{params.urlencode()}")
 
     
     # Sin semana en la URL (p. ej. al entrar desde el menú lateral): se redirige de una
@@ -324,6 +356,15 @@ def lista_plan(request):
     q_pag = request.GET.copy()
     q_pag.pop('page', None)
 
+    # Tabs Lista | Cronograma: misma URL con ?vista= (sin la página)
+    q_vista = request.GET.copy()
+    q_vista.pop('page', None)
+    q_vista.pop('fsem', None)          # el filtro por semana del Cronograma no pasa a la otra vista
+    q_vista['vista'] = 'lista'
+    url_vista_lista = q_vista.urlencode()
+    q_vista['vista'] = 'cronograma'
+    url_vista_cronograma = q_vista.urlencode()
+
     ctx = {
         'planes':                    planes_page,
         'paginas':                   paginas,
@@ -387,8 +428,15 @@ def lista_plan(request):
         'carga_total_tareas':     carga_total_tareas,
         'semana_lunes':           lunes_busq_pre,
         'semana_domingo':         lunes_busq_pre + timedelta(days=6) if lunes_busq_pre else None,
+        # Vista Cronograma (escritorio)
+        'vista':                  vista,
+        'url_vista_lista':        url_vista_lista,
+        'url_vista_cronograma':   url_vista_cronograma,
     }
-    return render(request, 'mto_app/plan/lista.html', ctx)
+    respuesta = render(request, 'mto_app/plan/lista.html', ctx)
+    if request.GET.get('vista') in ('lista', 'cronograma'):          # recuerda la vista elegida (1 año)
+        respuesta.set_cookie('plan_vista', vista, max_age=365 * 24 * 3600, samesite='Lax')
+    return respuesta
 
 
 _LIMITES_TAREA = {'codigo': 50, 'rutina': 200, 'plan_trabajo': 100, 'actividad': 255, 'nombre_equipo': 200, 'locacion': 200}
@@ -442,13 +490,15 @@ def _guardar_tarea_ajax(request, plan):
         duracion = None
         errores['duracion_minutos'] = _("Escribe los minutos (ej. 60)")
 
-    # El código se puede repetir en otras áreas, pero no dentro de la misma (igual que Importar Excel)
-    if area and datos['codigo'] and 'codigo' not in errores:
-        repetido = PlanMantenimiento.objects.filter(area=area, codigo=datos['codigo'])
+    # El código se puede repetir en otras áreas y, dentro de la misma, con otra rutina (igual que Importar Excel)
+    if area and datos['codigo'] and 'codigo' not in errores and 'rutina' not in errores:
+        repetido = PlanMantenimiento.objects.filter(area=area, codigo=datos['codigo'], rutina=datos['rutina'])
+
         if plan:
             repetido = repetido.exclude(pk=plan.pk)
         if repetido.exists():
-            errores['codigo'] = _("Ya existe una tarea con el código {x}").format(x=datos['codigo'])
+            errores['codigo'] = _("Ya existe una tarea con el código {x} y la rutina {r}").format(
+                x=datos['codigo'], r=datos['rutina'])
 
     if errores:
         return JsonResponse({'ok': False, 'errores': errores}, status=400)
@@ -473,20 +523,25 @@ def form_plan(request, pk=None):
     """Nueva / Editar tarea. El formulario es un modal de la lista del Plan (plan/form.html): por AJAX, GET da los
     datos y POST guarda. La dirección normal lleva a la lista y el JS abre el modal con el fragmento (#nueva)."""
     es_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
+    
     if not puede_mto(request.user, 'editar_plan_mantenimiento'):
         msg = _("No tienes permiso para editar planes de mantenimiento.")
+        
         if es_ajax:
             return JsonResponse({'ok': False, 'errores': {'general': msg}}, status=403)
         messages.error(request, aviso(_("Sin permiso"), msg.rstrip('.')))
         return redirect('mto:lista_plan')
 
     plan = get_object_or_404(PlanMantenimiento, pk=pk) if pk else None
+    
     if plan and not puede_ver_plan(request, plan):
         msg = _("No tienes acceso a las tareas de esta área.")
+        
         if es_ajax:
             return JsonResponse({'ok': False, 'errores': {'general': msg}}, status=403)
         messages.error(request, aviso(_("Sin acceso a esta área"), msg.rstrip('.')))
         return redirect('mto:lista_plan')
+    
     if es_ajax and request.method == 'POST':
         return _guardar_tarea_ajax(request, plan)
     if es_ajax and plan:
@@ -499,11 +554,13 @@ def eliminar_plan(request, pk):
     """Elimina una tarea del Plan (POST; permiso Eliminar plan y área del usuario). Borra en cascada todo su
     historial: registros de ejecución, sus fotos y sus seguimientos de OT. Por AJAX (GET) responde cuánto historial
     tiene, para que la confirmación lo advierta antes de borrar."""
+    
     if not puede_mto(request.user, 'eliminar_plan_mantenimiento'):
         messages.error(request, aviso(_("Sin permiso"), _("No tienes permiso para eliminar planes de mantenimiento")))
         return redirect('mto:lista_plan')
 
     plan = get_object_or_404(PlanMantenimiento, pk=pk)
+    
     if not puede_ver_plan(request, plan):
         messages.error(request, aviso(_("Sin acceso a esta área"), _("No tienes acceso a sus tareas")))
         return redirect('mto:lista_plan')
@@ -552,6 +609,7 @@ def eliminar_todos_planes_area(request):
 @login_required
 def exportar_plan(request):
     """Excel con las tareas activas del área, con las mismas columnas que la plantilla para poder reimportarlo."""
+    
     if not puede_ver_plan(request):
         messages.error(request, aviso(_("Sin permiso"), _("No tienes permiso para exportar planes de mantenimiento")))
         return redirect('mto:lista_plan')
@@ -568,7 +626,7 @@ def exportar_plan(request):
     ws.append([])  # Fila 2
     ws.append(ENCABEZADOS_EXCEL_PLAN)  # Fila 3
 
-    # orden del modelo: área, actividad y código
+    # orden del modelo: área, locación, N° de plan, actividad y código
     for plan in planes: 
         codigo_frecuencia = f"{INTERVALO.get(plan.frecuencia, 4)}S"
         ws.append([
@@ -737,6 +795,7 @@ def _cumplimiento(fechas):
     exigibles = [f for f in fechas if f['exigible'] and not (f['registro'] and f['registro'].estado == 'cancelada')]
     hechas = sum(1 for f in exigibles if f['registro'] and f['registro'].estado == 'completada')
     pct = round(100 * hechas / len(exigibles)) if exigibles else 0
+    
     if not exigibles:
         nivel = 'neutro'
     elif pct >= META_CUMPLIMIENTO:
@@ -753,18 +812,20 @@ def modal_plan(request, pk):
     seguimientos; abre "Registrar ejecución" en la semana de la lista (?semana=) o en la actual."""
     
     plan = get_object_or_404(PlanMantenimiento, pk=pk)
+    
     if not puede_ver_plan(request, plan):
         return HttpResponseForbidden(_("No tienes acceso a las tareas de esta área."))
     hoy  = date.today()
+    
     try:
         anio = int(request.GET.get('anio', hoy.year))
     except ValueError:
         anio = hoy.year
 
-    fechas  = _enriquecer_fechas(_fechas_del_plan(plan, anio, hoy), hoy)
-    proxima = next((f for f in fechas if not f['pasada']), None)
+    fechas       = _enriquecer_fechas(_fechas_del_plan(plan, anio, hoy), hoy)
+    proxima      = next((f for f in fechas if not f['pasada']), None)
     cumplimiento = _cumplimiento(fechas)
-    conteos = {c: sum(1 for f in fechas if f['categoria'] == c) for c in ('completada', 'pendiente', 'cancelada', 'sinreg', 'proxima')}
+    conteos      = {c: sum(1 for f in fechas if f['categoria'] == c) for c in ('completada', 'pendiente', 'cancelada', 'sinreg', 'proxima')}
 
     # Todos los seguimientos ligados a este plan (cualquier semana); la fila muestra de qué semana es.
     seguimientos = list(SeguimientoOT.objects.filter(registro__plan=plan).select_related('registro')
@@ -823,10 +884,14 @@ def modal_plan(request, pk):
 @login_required
 def historial_plan_exportar(request, pk):
     """Excel con el historial del año del plan (la tabla "Historial del año" del modal)."""
+    
     plan = get_object_or_404(PlanMantenimiento, pk=pk)
+    
     if not puede_ver_plan(request, plan):
         return HttpResponseForbidden(_("No tienes acceso a las tareas de esta área."))
+    
     hoy  = date.today()
+    
     try:
         anio = int(request.GET.get('anio', hoy.year))
     except ValueError:
@@ -880,7 +945,9 @@ def plan_detalle_json(request, pk):
     """Detalle de una tarea para la vista de celular: mismas semanas que el
     modal de escritorio (_fechas_del_plan) + responsables del área. El guardado
     sigue usando registro_ejecucion / asignar_responsable."""
+    
     plan = get_object_or_404(PlanMantenimiento.objects.select_related('area'), pk=pk)
+    
     if not puede_ver_plan(request, plan):
         return JsonResponse({'error': _("No tienes acceso a las tareas de esta área.")}, status=403)
     hoy  = date.today()
@@ -1032,6 +1099,7 @@ def descargar_plantilla(request):
 def conteo_ots_semanas(request):
     """{semana: nº de OTs} de un año, para los globos del calendario de semanas del Plan. Mismo criterio que
     Exportar Excel: planes activos del área cuya frecuencia toca esa semana."""
+    
     if not puede_ver_plan(request):
         return JsonResponse({}, status=403)
     try:
@@ -1039,10 +1107,12 @@ def conteo_ots_semanas(request):
         ini, fin = lunes_de_semana(anio, 1), lunes_de_semana(anio + 1, 1)
     except (TypeError, ValueError):
         return JsonResponse({'error': 'anio'}, status=400)
+    
     area_id = area_del_plan(request)
     planes = PlanMantenimiento.objects.filter(activo=True)
     planes = planes.filter(area_id=area_id) if area_id else planes.none()
     conteo = Counter()
+    
     for p in planes.only('frecuencia', 'semana_inicio', 'anio_inicio'):
         if not p.semana_inicio or not p.anio_inicio:
             continue
@@ -1065,6 +1135,7 @@ def distribucion_ots(request):
     programa el plan, con el mismo criterio y el mismo No. de orden que Exportar Excel. Completada = estado
     completada (validada si además la validó el supervisor); pendiente, reagendada y cancelada cuentan como
     pendientes."""
+    
     if not puede_ver_plan(request):
         return JsonResponse({}, status=403)
     try:
@@ -1072,6 +1143,7 @@ def distribucion_ots(request):
         ini, fin = lunes_de_semana(anio, 1), lunes_de_semana(anio + 1, 1)
     except (TypeError, ValueError):
         return JsonResponse({'error': 'anio'}, status=400)
+    
     area_id = area_del_plan(request)
     planes = PlanMantenimiento.objects.select_related('area').filter(activo=True)
     planes = planes.filter(area_id=area_id) if area_id else planes.none()
@@ -1119,19 +1191,23 @@ def distribucion_ots(request):
 @login_required
 def exportar_tiempo_personas(request):
     """Excel del modal "Tiempo por persona": una hoja resumen (persona, tareas, horas) y una de detalle."""
+    
     if not puede_ver_plan(request):
         return JsonResponse({'error': _("No tienes permiso para exportar planes de mantenimiento.")}, status=403)
+    
     try:
         semana = int(request.GET.get('semana'))
         anio   = int(request.GET.get('anio'))
         lunes  = lunes_de_semana(anio, semana)
     except (TypeError, ValueError):
         return JsonResponse({'error': 'semana'}, status=400)
+    
     area_id = area_del_plan(request)
     planes = PlanMantenimiento.objects.select_related('area').filter(activo=True)
     planes = planes.filter(area_id=area_id) if area_id else planes.none()
     frecuencia = request.GET.get('frecuencia')
     toca = _planes_que_tocan(list(planes), lunes)
+    
     if frecuencia:
         toca = [p for p in toca if p.frecuencia == frecuencia]
     regs = {r.plan_id: r for r in RegistroEjecucion.objects.select_related('responsable')
@@ -1170,3 +1246,120 @@ def exportar_tiempo_personas(request):
     response = HttpResponse(buffer, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = f'attachment; filename="tiempo_personas_{slug}_S{semana}-{anio}.xlsx"'
     return response
+
+
+
+
+# ── Vista Cronograma del Plan (escritorio, solo lectura) ───────────────────────────
+
+def _estatus_cronograma(registro, lunes, lunes_hoy):
+    """Estatus de una OT en el Cronograma. Cerrada = completada (cualquier semana); Cancelada; la semana en curso
+    es Abierta y las futuras Programada; en semanas pasadas, Pendiente si hay registro sin cerrar (pendiente
+    o reagendada) y No realizada si no hay registro (lo mismo que "vencida" en el historial del plan)."""
+    if registro and registro.estado == 'completada':
+        return 'done'
+    if registro and registro.estado == 'cancelada':
+        return 'canc'
+    if lunes == lunes_hoy:
+        return 'open'
+    if lunes > lunes_hoy:
+        return 'plan'
+    return 'pend' if registro else 'miss'
+
+
+@login_required
+def cronograma_plan(request):
+    """GET ?anio=: datos de la vista Cronograma para el área del usuario (area_del_plan): tareas activas con sus OT del
+    año ISO (semana, estatus, No. de OT, fecha de cierre y próxima), nombres de los planes y capacidad semanal.
+    Todo en 5 consultas; el JS filtra, pagina, suma la carga y pinta."""
+    
+    if not puede_ver_plan(request):
+        return JsonResponse({'error': 'permiso'}, status=403)
+    
+    try:
+        anio = int(request.GET.get('anio'))
+        ini, fin = lunes_de_semana(anio, 1), lunes_de_semana(anio + 1, 1)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'anio'}, status=400)
+
+    hoy       = timezone.localdate()
+    lunes_hoy = hoy - timedelta(days=hoy.weekday())
+    datos = {
+        'anio':        anio,
+        'semanas':     (fin - ini).days // 7,
+        'hoy':         {'semana': lunes_hoy.isocalendar()[1], 'anio': lunes_hoy.isocalendar()[0]},
+        'capacidad_h': 0,
+        'personas':    0,
+        'planes':      {},
+        'tareas':      [],
+    }
+    area_id = area_del_plan(request)
+    
+    if not area_id:
+        return JsonResponse(datos)
+
+    planes = list(PlanMantenimiento.objects.select_related('area').filter(activo=True, area_id=area_id))
+    regs = {(r.plan_id, r.semana_inicio): r for r in RegistroEjecucion.objects
+            .filter(plan__in=planes, semana_inicio__gte=ini, semana_inicio__lt=fin)
+            .select_related('responsable')
+            .only('plan_id', 'semana_inicio', 'estado', 'fecha_ejecucion', 'responsable_nombre',
+                   'responsable', 'responsable__nombre', 'responsable__apellidos')}
+    datos['personas']    = Responsable.objects.filter(area_id=area_id, activo=True, eliminado=False).count()
+    datos['capacidad_h'] = datos['personas'] * CAPACIDAD_HORAS_PERSONA
+    # Nombre de cada plan desde sus pasos (como la pantalla de Rutinas); order_by() vacío para que agrupe solo por N° de plan
+    datos['planes']      = {r['plan_trabajo']: r['nombre'] for r in PasoRutina.objects.filter(area_id=area_id).order_by()
+                            .values('plan_trabajo').annotate(nombre=Max('nombre_plan')) if r['nombre']}
+
+    numeros = {}                                         # {lunes: {plan_id: No. de OT}}, se calcula una vez por semana
+    
+    def no_ot(plan, lunes):
+        
+        if lunes not in numeros:
+            numeros[lunes] = numeros_ot_semana(planes, lunes)
+        return numeros[lunes].get(plan.id, '')
+
+    for p in planes:
+        paso = timedelta(weeks=INTERVALO.get(p.frecuencia, 1))
+        lunes_ot = set()
+        if p.semana_inicio and p.anio_inicio:
+            try:
+                cursor = lunes_de_semana(p.anio_inicio, p.semana_inicio)
+            except ValueError:
+                cursor = None
+            if cursor:
+                if cursor < ini:                         # salta directo al primer lunes del año que calza (igual que conteo_ots_semanas)
+                    cursor += paso * -(-(ini - cursor).days // paso.days)
+                while cursor < fin:
+                    lunes_ot.add(cursor)
+                    cursor += paso
+        en_frecuencia = set(lunes_ot)
+        lunes_ot |= {l for (pid, l) in regs if pid == p.id}   # OT registradas fuera de la frecuencia actual también se ven
+
+        ots = []
+        for lunes in sorted(lunes_ot):
+            reg  = regs.get((p.id, lunes))
+            prox = lunes + paso
+            ots.append({
+                's':       lunes.isocalendar()[1],
+                'st':      _estatus_cronograma(reg, lunes, lunes_hoy),
+                'no':      no_ot(p, lunes) if lunes in en_frecuencia else '',
+                'cerrada': reg.fecha_ejecucion.isoformat() if reg and reg.estado == 'completada' and reg.fecha_ejecucion else '',
+                'por':     reg.nombre_responsable() if reg and reg.estado == 'completada' else '',
+                'fuera':   lunes not in en_frecuencia,
+                'prox':    {'s': prox.isocalendar()[1], 'a': prox.isocalendar()[0]},
+            })
+        datos['tareas'].append({
+            'id':         p.id,
+            'codigo':     p.codigo,
+            'actividad':  p.actividad or '',
+            'rutina':     p.rutina,
+            'plan':       p.plan_trabajo,
+            'equipo':     p.nombre_equipo,
+            'locacion':   p.locacion,
+            'frecuencia': p.frecuencia,
+            'frec_label': p.get_frecuencia_display(),
+            'semanas_f':  INTERVALO.get(p.frecuencia, 1),
+            'minutos':    p.duracion_minutos or 0,
+            'ots':        ots,
+        })
+    return JsonResponse(datos)

@@ -23,12 +23,15 @@ from openpyxl.worksheet.properties import WorksheetProperties, PageSetupProperti
 from openpyxl.drawing.image import Image
 from openpyxl.drawing.spreadsheet_drawing import AbsoluteAnchor
 from openpyxl.drawing.xdr import XDRPoint2D, XDRPositiveSize2D
+from openpyxl.worksheet.pagebreak import Break, RowBreak
 
 from ..models import PlanMantenimiento, RegistroEjecucion, PasoRutina, Responsable
-from .utils import lunes_de_semana, _planes_que_tocan, numero_ot, puede_ver_plan, area_del_plan
+from .utils import lunes_de_semana, _planes_que_tocan, numero_ot, puede_ver_plan, area_del_plan, INTERVALO
 from menu_app.avisos import aviso
 
 logger = logging.getLogger(__name__)
+
+HOJAS_FIJAS = ('Portada 1', 'Portada 2', 'Maintenance Plan')
 
 # Estado de cada exportación de la semana en un archivo JSON de la carpeta temporal, junto a su Excel:
 # con gunicorn --workers 3 el proceso que inicia el Excel no siempre es el que atiende "¿ya está?" ni la
@@ -139,6 +142,26 @@ def _poner_iconos(path, ext_xml, hojas):
             z.writestr(info, datos)
 
 
+def _lineas_texto(texto, ancho):
+    """Líneas que ocupa `texto` en una celda con ajuste de texto de ~`ancho` caracteres en minúscula.
+    Corta por palabras y respeta los saltos; mayúsculas y números pesan más (Calibri es proporcional)."""
+    # un Enter al final no debe sumar una línea vacía
+    texto = (texto or '').strip()               
+    if not texto:
+        return 1
+    total = 0
+    for parrafo in texto.split('\n'):
+        lineas, usado = 1, 0
+        for palabra in parrafo.split():
+            w = sum(1.3 if c.isupper() or c.isdigit() else 1 for c in palabra)
+            if usado and usado + 1 + w > ancho:
+                lineas, usado = lineas + 1, w
+            else:
+                usado += (1 if usado else 0) + w
+        total += lineas
+    return total
+
+
 def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir):
     """Genera el Excel en background y deja el resultado en su archivo de estado (_guardar_trabajo)."""
 
@@ -203,14 +226,37 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
         wb = load_workbook(plantilla_path, keep_vba=True)
         ext_iconos = _iconos_plantilla(plantilla_path)
 
+        # Hoja Maintenance Plan
+        if 'Maintenance Plan' in wb.sheetnames:
+            ws_mp = wb['Maintenance Plan']
+            ws_mp['C3'] = f'{semana:02d}'
+            ws_mp['C4'] = f'{lunes.month:02d}'
+            ws_mp['H3'] = len(filas)
+            # renglones 7-105 de la plantilla
+            for fila_mp, entrada in enumerate(filas[:99], start=7):
+                plan, reg = entrada['plan'], entrada['registro']
+                ws_mp[f'C{fila_mp}'] = plan.codigo
+                ws_mp[f'D{fila_mp}'] = plan.rutina
+                ws_mp[f'E{fila_mp}'] = plan.actividad
+                ws_mp[f'F{fila_mp}'] = round(plan.duracion_minutos / 60, 1)
+                ws_mp[f'G{fila_mp}'] = f'{INTERVALO.get(plan.frecuencia, 1)}S'
+                ws_mp[f'H{fila_mp}'] = plan.plan_trabajo
+
+                if reg and reg.responsable:
+                    ws_mp[f'J{fila_mp}'] = reg.responsable.nomina_visible()
+                    ws_mp[f'K{fila_mp}'] = reg.nombre_responsable()
 
         px = lambda n: n * 9525
 
         def _load_img(nombre):
             p = os.path.join(static_dir, nombre)
-            return open(p, 'rb').read() if os.path.exists(p) else None
+            if not os.path.exists(p):
+                logger.warning('Exportación: no se encontró la imagen %s', p)
+                return None
+            with open(p, 'rb') as f:
+                return f.read()
 
-        logo_bytes    = _load_img('logo.png')
+        logo_bytes    = _load_img('Logo.png')
         version_bytes = _load_img('Portada_Version.png')
         titulo_bytes  = _load_img('Portada_Titulo_Plan_Mantenimiento.png')
 
@@ -293,11 +339,14 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
                     ws.row_dimensions[fila_p].hidden = True
                     ws.row_dimensions[fila_s].hidden = True
 
-            ws.print_area = 'A1:I93' if portada_idx == 0 else 'A1:I177'
+            # 1 página + su reverso en blanco
+            ultima = _paginar_hoja_propia(ws, [], 93 if portada_idx == 0 else 177)
+            ws.print_area = f'A1:I{ultima}'
             ws.page_setup.paperSize   = ws.PAPERSIZE_LETTER
             ws.page_setup.orientation = 'portrait'
             ws.page_setup.fitToWidth  = 1
-            ws.page_setup.fitToHeight = 1
+            # con "1 de alto" Excel ignora los saltos manuales y metería el reverso en la misma página
+            ws.page_setup.fitToHeight = 0
             ws.page_setup.scale       = 100
             if ws.sheet_properties is None:
                 ws.sheet_properties = WorksheetProperties()
@@ -306,7 +355,7 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
             ws.sheet_properties.pageSetUpPr.fitToPage = True
 
         hoja_base_nombre = next(
-            (ws.title for ws in wb.worksheets if ws.title not in ('Portada 1', 'Portada 2')),
+            (ws.title for ws in wb.worksheets if ws.title not in HOJAS_FIJAS),
             None
         )
         if not hoja_base_nombre:
@@ -316,7 +365,7 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
 
         hoja_base = wb[hoja_base_nombre]
 
-        hojas_existentes = [ws for ws in wb.worksheets if ws.title not in ('Portada 1', 'Portada 2')]
+        hojas_existentes = [ws for ws in wb.worksheets if ws.title not in HOJAS_FIJAS]
         for ws in hojas_existentes:
             ws.sheet_state = 'hidden'
 
@@ -357,11 +406,12 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
             ws['D13'] = plan.actividad
             ws['H13'] = plan.codigo
             ws['I13'] = plan.nombre_equipo or plan.actividad
+            ws['M9']  = plan.plan_trabajo
 
             if logo_bytes:
                 img        = Image(io.BytesIO(logo_bytes))
                 img.anchor = AbsoluteAnchor(
-                    pos=XDRPoint2D(x=px(1096), y=px(0)),
+                    pos=XDRPoint2D(x=px(1068), y=px(0)),
                     ext=XDRPositiveSize2D(cx=px(120), cy=px(76))
                 )
                 ws.add_image(img)
@@ -405,34 +455,61 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
                 fila = fila_inicio_o + i
                 pc   = sorted(set(paso.puntos_criticos or []))   # 0, 1 o 2: la plantilla los pinta con ▼ ● ▲
                 ws[f'C{fila}'] = paso.secuencia
-                ws[f'D{fila}'] = paso.descripcion
+                ws[f'D{fila}'] = (paso.descripcion or '').strip()
                 ws[f'F{fila}'] = '▭'
                 ws[f'G{fila}'] = pc[0] if len(pc) > 0 else None
                 ws[f'H{fila}'] = pc[1] if len(pc) > 1 else None
-                ws[f'I{fila}'] = paso.detalles
+                ws[f'I{fila}'] = (paso.detalles or '').strip()
                 ws[f'C{fila}'].alignment = Alignment(wrap_text=True, vertical='center', horizontal='center')
                 ws[f'D{fila}'].alignment = Alignment(wrap_text=True, vertical='center')
                 ws[f'F{fila}'].alignment = Alignment(horizontal='center', vertical='center')
                 ws[f'F{fila}'].font      = Font(size=36)
                 ws[f'I{fila}'].alignment = Alignment(wrap_text=True, vertical='center')
-                desc    = paso.descripcion or ''
-                detalle = paso.detalles or ''
-                lineas  = max(
-                    max(1, -(-len(desc) // 35)),
-                    max(1, -(-len(detalle) // 85) + detalle.count('\n'))
-                )
-                ws.row_dimensions[fila].height = max(25, lineas * 14)
+
+                # Columna D ~34 caracteres por línea, I ~78 (Calibri 10, minúsculas); 13 pt por línea + 10 pt de aire
+                lineas = max(_lineas_texto(paso.descripcion, 34), _lineas_texto(paso.detalles, 78))
+                ws.row_dimensions[fila].height = max(25, lineas * 13 + 10)
+                
 
             pasos_count = min(len(pasos), max_pasos)
             for i in range(pasos_count, max_pasos):
                 ws.row_dimensions[fila_inicio_o + i].hidden = True
 
-            ws.print_area = 'A1:I56'
+            # Encabezado (1-19) y pie (39-56) no se parten; los pasos llenan cada página hasta donde quepan
+            bloques = [(1, fila_inicio_o - 1)] + [(f, f) for f in range(fila_inicio_o, fila_inicio_o + max_pasos)] \
+                      + [(fila_inicio_o + max_pasos, 56)]
+            ultima  = _paginar_hoja_propia(ws, _saltos_por_alto(ws, bloques), 56)
+            ws.print_area = f'A1:I{ultima}'
             ws.page_setup.paperSize   = ws.PAPERSIZE_LETTER
             ws.page_setup.orientation = 'portrait'
             ws.page_setup.fitToWidth  = 1
             ws.page_setup.fitToHeight = 0
             ws.page_setup.scale       = 100
+
+        # La hoja base de las OT (01) ya se copió: no va en el archivo final.
+        for hoja in hojas_existentes:
+            wb.remove(hoja)
+        # La Portada 2 solo se queda si se llenó (más de 42 OT); si no, quedó oculta y se quita.
+        if 'Portada 2' in wb.sheetnames and wb['Portada 2'].sheet_state == 'hidden':
+            wb.remove(wb['Portada 2'])
+
+        # Portadas y Maintenance Plan al final: después de la última OT
+        for nombre in HOJAS_FIJAS:
+            if nombre in wb.sheetnames:
+                wb.move_sheet(nombre, offset=len(wb.sheetnames) - 1 - wb.sheetnames.index(nombre))
+
+        # Una sola pestaña seleccionada y visible al abrir; si hay varias marcadas, Excel las agrupa
+        for hoja in wb.worksheets:
+            hoja.sheet_view.tabSelected = False
+        primera = next(h for h in wb.worksheets if h.sheet_state == 'visible')
+        wb.active = wb.worksheets.index(primera)
+        primera.sheet_view.tabSelected = True
+
+        for hoja in wb.worksheets:
+            # Vista de salto de página y sin cuadrícula (copy_worksheet no copia la vista de la plantilla)
+            hoja.sheet_view.showGridLines = False
+            hoja.sheet_view.view = 'pageBreakPreview'
+            hoja.sheet_view.zoomScaleSheetLayoutView = 100
 
         archivo = os.path.join(_DIR_TRABAJOS, token + '.xlsm')   # en la carpeta compartida por los procesos
         wb.save(archivo)
@@ -452,6 +529,51 @@ def _run_exportar(token, planes_semana, semana, anio, lunes, creador, static_dir
         connection.close()   # el hilo abrió su propia conexión a la BD: se cierra al terminar
 
 
+def _alto_fila(ws, fila):
+    """Alto en puntos con que se imprime la fila (0 si está oculta)."""
+    dim = ws.row_dimensions[fila]
+    if dim.hidden:
+        return 0
+    return dim.height if dim.height is not None else (ws.sheet_format.defaultRowHeight or 15)
+
+
+def _alto_pagina(ws, columnas="ABCDEFGHI"):
+    """Alto útil de una hoja carta vertical, medido en puntos de la hoja. Con "Ajustar a 1 página de ancho"
+    Excel reduce todo en la misma proporción que el ancho, así que el alto disponible crece en esa proporción."""
+    m = ws.page_margins
+    ancho_pt = sum(((ws.column_dimensions[c].width or 8.43) * 7 + 5) * 0.75 for c in columnas)
+    escala = min(1.0, (8.5 - m.left - m.right) * 72 / ancho_pt)
+    # 3 % de margen por el redondeo de Excel
+    return (11 - m.top - m.bottom) * 72 / escala * 0.97
+
+
+def _saltos_por_alto(ws, bloques):
+    """Filas tras las que va un salto. `bloques` = rangos (ini, fin) que no se parten; llena cada página con los que quepan."""
+    capacidad, saltos, usado = _alto_pagina(ws), [], 0
+    for ini, fin in bloques:
+        alto = sum(_alto_fila(ws, r) for r in range(ini, fin + 1))
+        if not alto:
+            continue
+        if usado and usado + alto > capacidad:
+            saltos.append(ini - 1)
+            usado = 0
+        usado += alto
+    return saltos
+
+
+def _paginar_hoja_propia(ws, saltos, ultima_fila):
+    """Pone los saltos y, si quedan páginas impares, agrega una en blanco: impresa a doble cara,
+    cada OT y cada portada ocupa sus propias hojas. Devuelve la última fila del área de impresión."""
+    # 1, 3... páginas
+    if len(saltos) % 2 == 0:
+        saltos = saltos + [ultima_fila]
+        ultima_fila += 1
+        # Excel no imprime una página vacía: el espacio la hace "con contenido"
+        ws.cell(row=ultima_fila, column=1, value=' ')
+    ws.row_breaks = RowBreak()
+    for fila in saltos:
+        ws.row_breaks.append(Break(id=fila))
+    return ultima_fila
 
 
 @login_required
@@ -497,7 +619,7 @@ def exportar_semana_excel(request):
     ).start()
 
     return JsonResponse({'token': token})
-
+    
 
 def _trabajo_del_usuario(request, token):
     """Estado del trabajo solo si lo inició quien pregunta (None si no existe o es de otro usuario)."""

@@ -1,11 +1,24 @@
 {% extends 'menu_app/base_menu.html' %}
-{% load i18n %}
-{% block title %}Gestión de usuarios{% endblock %}
+{% load i18n static %}
+{% block title %}{% trans "Gestión de usuarios" %}{% endblock %}
 {% block content %}
-{% include 'menu_app/_no_disponible_movil.html' %}
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+{% comment %} Celular: el script "topbar" de base_menu pasa este bloque a la barra sticky {% endcomment %}
+<div data-topbar-movil hidden>
+    <div class="usr-tb-titulos">
+        <div>{% trans "Gestión de usuarios" %}</div>
+        <div>{% blocktrans trimmed count count=page_obj.paginator.count %}{{ count }} usuario registrado{% plural %}{{ count }} usuarios registrados{% endblocktrans %}</div>
+    </div>
+    <a href="{% url 'crear_usuario' %}" class="usr-btn-44 usr-btn-44--primario" aria-label="{% trans 'Nuevo usuario' %}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </a>
+    <button type="button" class="usr-btn-44" aria-label="{% trans 'Más acciones' %}" onclick="usrAbrirHoja('usr-sheet-mas', event)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    </button>
+</div>
 
-<div class="card-header" style="margin-bottom:16px;">
-    <div>
+<div class="card-header usr-head" style="margin-bottom:16px;">
+    <div style="min-width:0;">
         <div class="card-title">{% trans "Gestión de usuarios" %}</div>
         <div class="card-subtitle">
             {% blocktrans count count=page_obj.paginator.count %}
@@ -15,7 +28,7 @@
             {% endblocktrans %}
         </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
+    <div class="usr-head-acciones" style="display:flex; gap:8px; align-items:center;">
         <a href="{% url 'crear_usuario' %}" class="btn btn-primary" 
             style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
             + {% trans "Nuevo usuario" %}
@@ -49,26 +62,103 @@
             <input type="text" name="q" value="{{ busqueda }}"
                    placeholder="{% trans 'Buscar por usuario o nombre…' %}" onchange="this.form.submit()">
         </div>
-        <select name="filtro_area" class="usr-select" onchange="this.form.submit()">
-            <option value="">{% trans "Todas las áreas" %}</option>
-            <option value="admin" {% if area_sel == 'admin' %}selected{% endif %}>{% trans "Administradores" %}</option>
-            {% for area in areas %}
-            <option value="{{ area.id }}" {% if area_sel == area.id|stringformat:'s' %}selected{% endif %}>{{ area.nombre }}</option>
-            {% endfor %}
-        </select>
-        <select name="filtro_rol" class="usr-select" onchange="this.form.submit()">
-            <option value="">{% trans "Todos los roles" %}</option>
-            <option value="admin"      {% if rol_sel == 'admin' %}selected{% endif %}>{% trans "Administrador" %}</option>
-            <option value="especifico" {% if rol_sel == 'especifico' %}selected{% endif %}>{% trans "Rol específico" %}</option>
-            <option value="super"      {% if rol_sel == 'super' %}selected{% endif %}>{% trans "Super usuario" %}</option>
-        </select>
+        {% comment %} Área y Rol: FilterSelect de mto_app (filter_select.js) con el aspecto del de catálogos.
+        Sin data-param: al elegir, fs:cambio envía este formulario (conserva la búsqueda y quita la página). {% endcomment %}
+        {% trans "Todas" as txt_todas %}{% trans "Todos" as txt_todos %}
+        <div class="fs usr-fs{% if area_sel %} usr-fs-activo{% endif %}" id="usr-fs-area" data-fs>
+            <input type="hidden" name="filtro_area" value="{{ area_sel }}">
+            <div class="fs-ctl">
+                <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="usr-fs-area-lista"
+                        aria-label="{% trans 'Área' %}: {% firstof area_label txt_todas %}">
+                    <span class="usr-fs-l">{% trans "Área" %}</span>
+                    <span class="usr-fs-v">{% firstof area_label txt_todas %}</span>
+                    <span class="usr-fs-n">{{ area_n.sel }}</span>
+                    <svg class="fs-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+            </div>
+            <div class="fs-capa" hidden>
+                <div class="fs-menu" aria-labelledby="usr-fs-area-titulo">
+                    <div class="fs-asa" aria-hidden="true"><span></span></div>
+                    <h2 class="fs-titulo" id="usr-fs-area-titulo">{% trans "Área" %}</h2>
+                    {% if areas|length > 8 %}
+                    <input type="search" class="fs-buscar" autocomplete="off" aria-controls="usr-fs-area-lista"
+                           placeholder="{% trans 'Buscar área…' %}" aria-label="{% trans 'Buscar área…' %}">
+                    {% endif %}
+                    <ul class="fs-lista" id="usr-fs-area-lista" role="listbox" tabindex="-1" aria-label="{% trans 'Área' %}">
+                        <li class="fs-op" role="option" id="usr-fs-area-op-todas" data-value="" aria-selected="{% if area_sel %}false{% else %}true{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Todas las áreas" %}</span>
+                            <span class="fs-meta">{{ area_n.todas }}</span>
+                        </li>
+                        <li class="fs-op" role="option" id="usr-fs-area-op-admin" data-value="admin" aria-selected="{% if area_sel == 'admin' %}true{% else %}false{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Administradores" %}</span>
+                            <span class="fs-meta">{{ area_n.admin }}</span>
+                        </li>
+                        <li class="fs-sep" role="presentation"></li>
+                        {% for area in areas %}
+                        <li class="fs-op" role="option" id="usr-fs-area-op-{{ area.id }}" data-value="{{ area.id }}"
+                            aria-selected="{% if area_sel == area.id|stringformat:'s' %}true{% else %}false{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{{ area.nombre }}</span>
+                            <span class="fs-meta">{{ area.n_usuarios }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+                </div>
+            </div>
+        </div>
+        <div class="fs usr-fs{% if rol_sel %} usr-fs-activo{% endif %}" id="usr-fs-rol" data-fs>
+            <input type="hidden" name="filtro_rol" value="{{ rol_sel }}">
+            <div class="fs-ctl">
+                <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="usr-fs-rol-lista"
+                        aria-label="{% trans 'Rol' %}: {% firstof rol_label txt_todos %}">
+                    <span class="usr-fs-l">{% trans "Rol" %}</span>
+                    <span class="usr-fs-v">{% firstof rol_label txt_todos %}</span>
+                    <span class="usr-fs-n">{{ rol_n.sel }}</span>
+                    <svg class="fs-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+            </div>
+            <div class="fs-capa" hidden>
+                <div class="fs-menu" aria-labelledby="usr-fs-rol-titulo">
+                    <div class="fs-asa" aria-hidden="true"><span></span></div>
+                    <h2 class="fs-titulo" id="usr-fs-rol-titulo">
+                        {% trans "Rol" %}
+                    </h2>
+                    <ul class="fs-lista" id="usr-fs-rol-lista" role="listbox" tabindex="-1" aria-label="{% trans 'Rol' %}">
+                        <li class="fs-op" role="option" id="usr-fs-rol-op-todos" data-value="" aria-selected="{% if rol_sel %}false{% else %}true{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Todos los roles" %}</span>
+                            <span class="fs-meta">{{ rol_n.todos }}</span>
+                        </li>
+                        <li class="fs-sep" role="presentation"></li>
+                        <li class="fs-op" role="option" id="usr-fs-rol-op-admin" data-value="admin" aria-selected="{% if rol_sel == 'admin' %}true{% else %}false{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Administrador" %}</span>
+                            <span class="fs-meta">{{ rol_n.admin }}</span>
+                        </li>
+                        <li class="fs-op" role="option" id="usr-fs-rol-op-especifico" data-value="especifico" aria-selected="{% if rol_sel == 'especifico' %}true{% else %}false{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Rol específico" %}</span>
+                            <span class="fs-meta">{{ rol_n.especifico }}</span>
+                        </li>
+                        <li class="fs-op" role="option" id="usr-fs-rol-op-super" data-value="super" aria-selected="{% if rol_sel == 'super' %}true{% else %}false{% endif %}">
+                            <span class="usr-fs-ok" aria-hidden="true">✓</span>
+                            <span class="fs-nombre">{% trans "Super usuario" %}</span>
+                            <span class="fs-meta">{{ rol_n.super }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
     </form>
 
     <!-- Encabezados -->
     {% if usuarios %}
     <div class="usr-thead">
         <span>{% trans "Usuario" %}</span>
-        <span>{% trans "Alta" %}</span>
+        <span>{% trans "Alta" context "fecha de alta" %}</span>
         <span>{% trans "Rol" %}</span>
         <span>{% trans "Área asignada" %}</span>
         <span>{% trans "Cobertura" %}</span>
@@ -92,7 +182,7 @@
                     <span class="usr-nomina">{{ u.username }}</span>
                 </div>
             </div>
-            <span class="usr-fecha" title="{% trans 'Fecha de alta' %}">{{ u.date_joined|date:"d/m/Y" }}</span>
+            <span class="usr-fecha" title="{% trans 'Fecha de alta' %}"><span class="usr-solo-movil">{% trans "Alta" context "fecha de alta" %} </span>{{ u.date_joined|date:"d/m/Y" }}</span>
             <span class="usr-rol-pill usr-rol-pill--{% if u.is_superuser %}super{% elif u.perfil.es_admin %}admin{% else %}especifico{% endif %}">
                 {% if u.is_superuser %}{% trans "Super usuario" %}
                 {% elif u.perfil.es_admin %}{% trans "Administrador" %}
@@ -102,12 +192,15 @@
             <div class="usr-cobertura">
                 <span class="usr-cobertura-txt">{{ u.cobertura.texto }}</span>
                 <span class="usr-cobertura-barra">
-                    {% for m in u.modulos %}<span class="cov-seg cov-seg--{{ m.estado }}"></span>{% endfor %}
+                    {% for s in u.cobertura.segmentos %}<span class="cov-seg cov-seg--{{ s }}"></span>{% endfor %}
                 </span>
             </div>
             <div class="usr-menu-wrap" onclick="event.stopPropagation();">
                 <button type="button" class="usr-menu-btn" aria-haspopup="menu" aria-expanded="false"
-                        aria-label="{% trans 'Acciones' %}" onclick="usrToggleMenu(this)">
+                        aria-label="{% trans 'Acciones' %}" onclick="usrToggleMenu(this, event)"
+                        data-nombre="{{ u.get_full_name|default:u.username }}" data-username="{{ u.username }}"
+                        data-editar="{% url 'editar_usuario' u.id %}"
+                        {% if u != request.user and not u.is_superuser %}data-eliminar="{% url 'eliminar_usuario' u.id %}"{% endif %}>
                     <span></span><span></span><span></span>
                 </button>
                 <div class="usr-menu" role="menu" hidden>
@@ -122,23 +215,48 @@
             </div>
         </div>
         <div class="usr-detalle" hidden>
-            <div class="usr-detalle-grid">
-                {% for m in u.modulos %}
-                <div class="usr-mod">
-                    <span class="usr-mod-nombre">{{ m.nombre }}</span>
-                    <span class="usr-mod-estado mod-state--{{ m.estado }}">
-                        <span class="usr-mod-dot"></span>{{ m.etiqueta }}
-                    </span>
+            <div class="usr-detalle-titulo usr-solo-movil">{% trans "Módulos con acceso" %}</div>
+            <div class="prm">
+                {% for a in u.permisos.areas %}
+                <div class="prm-areas">
+                    <span class="prm-areas-label">{{ a.nombre }}:</span>
+                    {% for chip in a.chips %}<span class="prm-chip">{{ chip }}</span>{% empty %}<span class="prm-sin">{% trans "Sin áreas" %}</span>{% endfor %}
+                </div>
+                {% endfor %}
+                {% for g in u.permisos.grupos %}
+                <div class="prm-grupo">
+                    <button type="button" class="prm-cab" onclick="prmToggle(this)"
+                            aria-expanded="{% if g.abierto %}true{% else %}false{% endif %}" aria-controls="prm-{{ u.id }}-{{ forloop.counter }}">
+                        <span class="prm-textos">
+                            <span class="prm-nombre">{{ g.nombre }}</span>
+                            <span class="prm-sub prm-sub--{{ g.estado }}">
+                                {% if g.estado == 'full' %}{% trans "Todos los módulos" %}
+                                {% elif g.estado == 'none' %}{% trans "Sin acceso" %}
+                                {% else %}{% blocktrans count n=g.faltan %}Le falta {{ n }}{% plural %}Le faltan {{ n }}{% endblocktrans %}{% endif %}
+                            </span>
+                        </span>
+                        <span class="prm-barra" aria-hidden="true"><span class="prm-relleno prm-relleno--{{ g.estado }}" style="width:{{ g.pct }}%;"></span></span>
+                        <span class="prm-frac">{{ g.con }}/{{ g.total }}</span>
+                        <svg class="prm-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <ul class="prm-lista" id="prm-{{ u.id }}-{{ forloop.counter }}" {% if not g.abierto %}hidden{% endif %}>
+                        {% for m in g.modulos %}
+                        <li class="prm-mod{% if not m.acceso %} prm-mod--no{% endif %}">
+                            <span class="prm-ico" aria-hidden="true">{% if m.acceso %}✓{% else %}–{% endif %}</span>
+                            <span>{{ m.nombre }}<span class="prm-sr"> · {% if m.acceso %}{% trans "con acceso" %}{% else %}{% trans "sin acceso" %}{% endif %}</span></span>
+                        </li>
+                        {% endfor %}
+                    </ul>
                 </div>
                 {% endfor %}
             </div>
         </div>
     </div>
     {% empty %}
-    <div style="text-align:center; padding:48px 20px; color:var(--text-3); font-size:13px;">
+    <div class="usr-vacio" style="text-align:center; padding:48px 20px; color:var(--text-3); font-size:13px;">
         {% if busqueda or area_sel or rol_sel %}
             {% trans "Ningún usuario coincide con los filtros." %}
-            <a href="{% url 'lista_usuarios' %}" style="color:var(--indigo); margin-left:6px;"
+            <a href="{% url 'lista_usuarios' %}" class="usr-limpiar" style="color:var(--indigo); margin-left:6px;"
                onmouseover="this.style.color='var(--indigo-dk)'" onmouseout="this.style.color='var(--indigo)'">{% trans "Limpiar filtros" %}</a>
         {% else %}
             {% trans "Aún no hay usuarios." %}
@@ -148,7 +266,7 @@
 </div>
 
 {% if page_obj.has_other_pages %}
-<div style="display:flex; justify-content:center; align-items:center; gap:4px; margin-top:16px;">
+<div class="usr-paginador" style="display:flex; justify-content:center; align-items:center; gap:4px; margin-top:16px;">
     {% if page_obj.has_previous %}
     <a href="?{% if busqueda %}q={{ busqueda }}&{% endif %}{% if area_sel %}filtro_area={{ area_sel }}&{% endif %}{% if rol_sel %}filtro_rol={{ rol_sel }}&{% endif %}page={{ page_obj.previous_page_number }}"
        class="usr-pag">‹</a>
@@ -204,11 +322,51 @@
     </div>
 </div>
 
+<!-- Celular: hoja "⋯" del encabezado (idioma) -->
+<div id="usr-sheet-mas" class="modal-backdrop usr-hoja"
+     style="display:none; position:fixed; inset:0; background:rgba(30,27,75,.45); z-index:2000;">
+    <div class="modal-box usr-sheet" role="dialog" aria-modal="true" aria-labelledby="usr-mas-titulo">
+        <h2 class="usr-sheet-titulo" id="usr-mas-titulo">{% trans "Más acciones" %}</h2>
+        <div class="usr-idioma">
+            <span class="usr-idioma-label">{% trans "Idioma" %}</span>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+        <button type="button" class="usr-cancelar" onclick="usrCerrarHoja('usr-sheet-mas')">{% trans "Cancelar" %}</button>
+    </div>
+</div>
+
+<!-- Celular: hoja "⋮" de cada usuario (las mismas acciones que el menú de escritorio) -->
+<div id="usr-sheet-acciones" class="modal-backdrop usr-hoja"
+     style="display:none; position:fixed; inset:0; background:rgba(30,27,75,.45); z-index:2000;">
+    <div class="modal-box usr-sheet" role="dialog" aria-modal="true" aria-labelledby="usr-acc-titulo">
+        <h2 class="usr-sheet-titulo" id="usr-acc-titulo"></h2>
+        <p class="usr-sheet-sub" id="usr-acc-sub"></p>
+        <a href="#" class="usr-accion" id="usr-acc-editar">
+            <span class="usr-accion-icono"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+            {% trans "Editar permisos" %}
+        </a>
+        <button type="button" class="usr-accion usr-accion--peligro" id="usr-acc-eliminar">
+            <span class="usr-accion-icono"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></span>
+            {% trans "Eliminar usuario" %}
+        </button>
+        <button type="button" class="usr-cancelar" onclick="usrCerrarHoja('usr-sheet-acciones')">{% trans "Cancelar" %}</button>
+    </div>
+</div>
+
+{% trans "El usuario «{u}» será eliminado permanentemente. Esta acción no se puede deshacer." as txt_eliminar %}
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
 <script>
+var USR_TXT_ELIMINAR = "{{ txt_eliminar|escapejs }}";
+var USR_MOVIL = window.matchMedia('(max-width: 1023px)');
+
+// Filtros Área / Rol: al elegir, enviar el formulario (con la búsqueda y el otro filtro; sin la página)
+document.querySelectorAll('.usr-filtros [data-fs]').forEach(function (fs) {
+    fs.addEventListener('fs:cambio', function () { fs.closest('form').submit(); });
+});
+
 function abrirModalEliminar(event, url, username) {
     document.getElementById('modal-eliminar-form').action = url;
-    document.getElementById('modal-eliminar-msg').textContent =
-        `El usuario "${username}" será eliminado permanentemente. Esta acción no se puede deshacer.`;
+    document.getElementById('modal-eliminar-msg').textContent = USR_TXT_ELIMINAR.replace('{u}', username);
     abrirModalConAnimacion('modal-eliminar', event);
 }
 function cerrarModalEliminar() {
@@ -218,7 +376,12 @@ document.getElementById('modal-eliminar').addEventListener('click', function(e) 
     if (e.target === this) cerrarModalEliminar();
 });
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') { cerrarModalEliminar(); usrCerrarMenus(); }
+    if (e.key === 'Escape') {
+        cerrarModalEliminar(); 
+        usrCerrarMenus();
+        usrCerrarHoja('usr-sheet-mas'); 
+        usrCerrarHoja('usr-sheet-acciones');
+    }
 });
 
 // ── Lista de usuarios: expandir fila y menú de acciones ──────────────────────
@@ -241,7 +404,18 @@ function usrToggleFila(row) {
     usrCerrarMenus();
 }
 
-function usrToggleMenu(btn) {
+// Detalle de permisos: un solo grupo abierto a la vez
+function prmToggle(btn) {
+    var abrir = btn.getAttribute('aria-expanded') !== 'true';
+    btn.closest('.prm').querySelectorAll('.prm-cab').forEach(function (b) {
+        var abierto = abrir && b === btn;
+        b.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+        document.getElementById(b.getAttribute('aria-controls')).hidden = !abierto;
+    });
+}
+
+function usrToggleMenu(btn, event) {
+    if (USR_MOVIL.matches) { usrAbrirAcciones(btn, event); return; }   // celular: hoja inferior
     var wrap = btn.closest('.usr-menu-wrap');
     var menu = wrap.querySelector('.usr-menu');
     var abrir = menu.hidden;
@@ -249,6 +423,42 @@ function usrToggleMenu(btn) {
     menu.hidden = !abrir;
     btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
 }
+
+// ── Celular: hojas inferiores ("⋯" del encabezado y "⋮" de cada usuario) ──────
+var usrDisparador = null;
+function usrAbrirHoja(id, event) {
+    usrDisparador = (event && event.currentTarget) || document.activeElement;
+    abrirModalConAnimacion(id, event);
+    var primero = document.querySelector('#' + id + ' .usr-accion:not([hidden]), #' + id + ' button');
+    if (primero) primero.focus();
+}
+function usrCerrarHoja(id, devolverFoco) {
+    var hoja = document.getElementById(id);
+    if (!hoja || hoja.style.display === 'none') return;
+    cerrarModalConAnimacion(id);
+    if (devolverFoco !== false && usrDisparador && document.body.contains(usrDisparador)) usrDisparador.focus();
+    usrDisparador = null;
+}
+function usrAbrirAcciones(btn, event) {
+    var d = btn.dataset;
+    document.getElementById('usr-acc-titulo').textContent = d.nombre;
+    document.getElementById('usr-acc-sub').textContent = d.username;
+    document.getElementById('usr-acc-editar').href = d.editar;
+    var borrar = document.getElementById('usr-acc-eliminar');
+    borrar.hidden = !d.eliminar;
+    borrar.onclick = function (e) {
+        usrCerrarHoja('usr-sheet-acciones', false);
+        abrirModalEliminar(e, d.eliminar, d.username);
+    };
+    usrAbrirHoja('usr-sheet-acciones', event);
+}
+document.querySelectorAll('.usr-hoja').forEach(function (h) {
+    h.addEventListener('click', function (e) { if (e.target === h) usrCerrarHoja(h.id); });
+});
+// Igual que en catalogos_movil.js: no dejar pegado el transform final de la animación.
+document.addEventListener('animationend', function (e) {
+    if (e.animationName === 'usr-hoja-in' && e.target.classList.contains('usr-sheet')) e.target.style.animation = 'none';
+});
 
 document.addEventListener('click', function (e) {
     if (!e.target.closest('.usr-menu-wrap')) usrCerrarMenus();
@@ -276,7 +486,6 @@ document.addEventListener('click', function (e) {
 .usr-kpi-value { font-size: 24px; font-weight: 700; color: var(--text); }
 .usr-kpi-value--full  { color: var(--green); }
 .usr-kpi-value--scope { color: var(--indigo); }
-@media (max-width: 1023px) { .usr-kpis { grid-template-columns: 1fr; } }
 
 /* Restaurar el ocultamiento nativo (nuestras reglas de .usr-menu/.usr-detalle
    con display:flex/block le ganarían al atributo [hidden]). */
@@ -298,23 +507,33 @@ document.addEventListener('click', function (e) {
     flex: 1; border: none; outline: none; background: transparent;
     font-family: inherit; font-size: 13.5px; color: var(--text);
 }
-.usr-select {
-    height: 38px; min-width: 190px;
-    border: 1px solid var(--border); border-radius: 8px;
-    
-    /* espacio a la derecha para la flecha, que no quede pegada al borde */
-    padding: 0 34px 0 12px; font-family: inherit; font-size: 13.5px;
-    background: var(--white); color: var(--text); cursor: pointer;
-    appearance: none; -webkit-appearance: none;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231E1B4B' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 12px center;
-    background-size: 14px;
-}
-[data-theme="dark"] .usr-select {
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23E2E0FF' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
-}
 
+/* Filtros Área / Rol: FilterSelect (mto_app filter_select.css/.js) con el aspecto del de catálogos */
+.usr-fs.fs { flex: none; min-width: 0; }
+#usr-fs-area { min-width: 260px; }   /* nombres de área largos */
+#usr-fs-rol  { min-width: 220px; }
+
+.usr-fs .fs-ctl { height: 38px; border-radius: 10px; box-shadow: none; }
+.usr-fs.fs-abierto .fs-ctl { border-color: var(--indigo); box-shadow: inset 0 0 0 .5px var(--indigo); }
+.usr-fs .fs-ctl:has(.fs-btn:focus-visible) { box-shadow: none; outline: 2px solid var(--indigo); outline-offset: 2px; }
+.usr-fs .fs-btn { gap: 8px; padding: 0 10px 0 12px; border-radius: 9px; white-space: nowrap; }
+.usr-fs .fs-chev { margin-left: auto; }   /* con el ancho extra, la flecha va a la derecha */
+.usr-fs-l { font-size: 13px; color: var(--text-2); }
+.usr-fs-v { font-size: 13px; font-weight: 600; color: var(--text); }
+.usr-fs-activo:not(.fs-abierto) .fs-ctl { border-color: var(--indigo); background: var(--indigo-lt); }
+.usr-fs-activo .usr-fs-v { color: var(--indigo-dk); }
+.usr-fs-n {
+    padding: 1px 7px; border-radius: 7px; background: var(--indigo-lt);
+    color: var(--indigo-dk); font-size: 11px; font-weight: 700;
+}
+.usr-fs-activo .usr-fs-n { background: var(--indigo); color: #fff; }
+.usr-fs .fs-meta { color: var(--text-3); }
+.usr-fs .fs-capa { width: max(100%, 260px); }
+.usr-fs .fs-menu { padding: 4px; border-radius: 12px; box-shadow: 0 12px 28px rgba(30,32,51,.14); }
+.usr-fs .fs-op { min-height: 36px; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+.usr-fs .fs-nombre { white-space: normal; overflow-wrap: anywhere; }   /* nombres largos hacen salto de línea */
+.usr-fs-ok { width: 16px; flex: none; color: var(--indigo); font-weight: 700; visibility: hidden; }
+.usr-fs .fs-op[aria-selected="true"] .usr-fs-ok { visibility: visible; }
 .usr-thead {
     display: grid;
     grid-template-columns: minmax(0,1.3fr) 92px 140px minmax(0,1fr) 190px 44px;
@@ -394,7 +613,7 @@ document.addEventListener('click', function (e) {
     font-size: 12px; color: var(--text-2);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.usr-cobertura-barra { display: flex; gap: 3px; }
+.usr-cobertura-barra { display: flex; gap: 2px; }
 .cov-seg { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
 .cov-seg--full  { background: var(--green); }
 .cov-seg--scope { background: var(--indigo); }
@@ -427,27 +646,58 @@ document.addEventListener('click', function (e) {
     background: var(--surface); border-top: 1px solid var(--border);
     padding: 4px 20px 22px 62px;
 }
-.usr-detalle-grid {
-    display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
-    gap: 1px; background: var(--border); border: 1px solid var(--border);
-    border-radius: 9px; overflow: hidden; margin-top: 16px;
+/* ── Detalle: permisos por grupo con despliegue ── */
+.prm {
+    margin-top: 16px; background: var(--white); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
 }
-.usr-mod {
-    background: var(--white); padding: 13px 15px;
-    display: flex; flex-direction: column; gap: 5px;
+.prm-areas {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
 }
-.usr-mod-nombre {
-    font-size: 11px; font-weight: 600; letter-spacing: .04em;
-    text-transform: uppercase; color: var(--text-3);
+.prm-areas-label { font-size: 12px; color: var(--text-2); margin-right: 2px; }
+.prm-chip {
+    font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 8px;
+    background: var(--indigo-lt); color: var(--indigo-dk);
 }
-.usr-mod-estado { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
-.usr-mod-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--text-3); }
-.mod-state--full  { color: var(--green); }
-.mod-state--full  .usr-mod-dot { background: var(--green); }
-.mod-state--scope { color: var(--indigo); }
-.mod-state--scope .usr-mod-dot { background: var(--indigo); }
-.mod-state--none  { color: var(--text-3); }
-
+.prm-sin { font-size: 12px; color: var(--text-3); }
+.prm-grupo + .prm-grupo { border-top: 1px solid var(--border); }
+.prm-cab {
+    display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box;
+    padding: 12px 16px; border: 0; background: transparent; cursor: pointer;
+    font: inherit; text-align: left; color: var(--text);
+}
+.prm-cab:hover { background: var(--surface); }
+.prm-cab:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+.prm-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.prm-nombre { font-size: 14px; font-weight: 600; color: var(--text); }
+.prm-sub { font-size: 12px; color: var(--text-2); }
+.prm-sub--full { color: var(--green); }
+.prm-sub--none { color: var(--text-3); }
+.prm-barra { width: 64px; height: 6px; flex: none; border-radius: 3px; background: var(--border); overflow: hidden; }
+.prm-relleno { display: block; height: 100%; border-radius: 3px; background: var(--indigo); }
+.prm-relleno--full { background: var(--green); }
+.prm-frac { width: 44px; flex: none; text-align: right; font-size: 13px; font-weight: 600; color: var(--text); }
+.prm-chev { flex: none; color: var(--text-3); transition: transform .15s ease; }
+.prm-cab[aria-expanded="true"] .prm-chev { transform: rotate(180deg); }
+.prm-lista {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px 12px;
+    margin: 0; padding: 0 16px 12px; list-style: none;
+}
+.prm-lista[hidden] { display: none; }
+.prm-mod { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.prm-mod--no { color: var(--text-3); }
+.prm-ico {
+    width: 16px; height: 16px; flex: none; border-radius: 50%; background: var(--green); color: #fff;
+    font-size: 10px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center;
+}
+.prm-mod--no .prm-ico { background: #C5C7D4; }
+[data-theme="dark"] .prm-mod--no .prm-ico { background: #4B4E66; }
+.prm-sr {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+@media (max-width: 359px) { .prm-lista { grid-template-columns: 1fr; } }
 .usr-pag {
     width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
     border: 1px solid var(--border); border-radius: 6px; color: var(--text-2);
@@ -455,27 +705,144 @@ document.addEventListener('click', function (e) {
 }
 .usr-pag--current { background: var(--indigo); color: #fff; border-color: var(--indigo); font-weight: 600; }
 
+/* ── Celular (≤1023px, igual que topbar-movil): una tarjeta por usuario ── */
+.usr-solo-movil { display: none; }
+
 @media (max-width: 1023px) {
-    .usr-thead { display: none; }
-    .usr-row {
-        grid-template-columns: 1fr 44px;
-        grid-template-areas:
-            "id   menu"
-            "fecha menu"
-            "rol  menu"
-            "area menu"
-            "cob  cob";
-        row-gap: 10px;
+    .usr-solo-movil { display: inline; }
+
+    /* Encabezado: título + "+" y "⋯" de 44px */
+    .usr-head { display: none !important; }   /* título y botones van en la barra sticky (data-topbar-movil) */
+    .usr-btn-44 {
+        width: 44px; height: 44px; box-sizing: border-box; border-radius: 10px;
+        border: 1px solid var(--border); background: var(--white); color: var(--text);
+        display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none;
     }
+    .usr-btn-44--primario, .usr-btn-44--primario:hover { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+
+    /* Indicadores: los 3 en una fila */
+    .usr-kpis { gap: 8px; margin-bottom: 12px; }
+    .usr-kpi { padding: 10px 12px; gap: 4px; min-width: 0; }
+    .usr-kpi-label { font-size: 10px; line-height: 1.3; }
+    .usr-kpi-value { font-size: 20px; }
+
+    /* Filtros: buscador a todo lo ancho + área y rol en 2 columnas */
+    .usr-card { background: transparent; border: 0; box-shadow: none; }
+    .usr-filtros {
+        display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px;
+        padding: 0; margin-bottom: 12px; background: transparent; border: 0;
+    }
+    .usr-buscar { grid-column: 1 / -1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; }
+    .usr-buscar input { font-size: 16px; min-width: 0; }   /* 16px: iOS no hace zoom al escribir */
+    .usr-fs.fs { width: 100%; }
+    #usr-fs-area, #usr-fs-rol { min-width: 0; }   /* en celular van en 2 columnas */
+    .usr-fs .fs-ctl { height: 44px; }
+    .usr-fs .fs-btn { min-width: 0; }
+    .usr-fs-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* en 2 columnas el valor largo se corta */
+    /* Hoja inferior: regresar los valores de filter_select.css que las reglas de escritorio de arriba pisan */
+    .usr-fs .fs-capa { width: auto; }
+    .usr-fs .fs-menu { padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; box-shadow: none; }
+    .usr-fs .fs-op { min-height: 52px; font-size: 15px; }
+    /* Tarjeta por usuario */
+    .usr-thead { display: none; }
+    .usr-item, .usr-item:last-child {
+        background: var(--white); border: 1px solid var(--border);
+        border-radius: 12px; margin-bottom: 10px; overflow: hidden;
+    }
+    .usr-row {
+        grid-template-columns: auto minmax(0,1fr) auto;
+        grid-template-areas:
+            "id   id   menu"
+            "rol  area area"
+            "cobt cobt fecha"
+            "bar  bar  bar";
+        gap: 8px 10px; padding: 14px;
+    }
+    .usr-row:hover { background: transparent; }
     .usr-identidad { grid-area: id; }
-    .usr-fecha     { grid-area: fecha; }
     .usr-rol-pill  { grid-area: rol; }
-    .usr-area      { grid-area: area; }
-    .usr-cobertura { grid-area: cob; }
+    .usr-area      { grid-area: area; align-self: center; }
+    .usr-cobertura { display: contents; }
+    .usr-cobertura-txt   { grid-area: cobt; align-self: center; }
+    .usr-fecha           { grid-area: fecha; align-self: center; }
+    .usr-cobertura-barra { grid-area: bar; }
     .usr-menu-wrap { grid-area: menu; align-self: start; }
-    .usr-detalle { padding-left: 20px; }
-    .usr-detalle-grid { grid-template-columns: 1fr; }
+    .usr-menu-btn  { width: 44px; height: 44px; border-radius: 10px; flex-direction: column; }   /* ⋮ */
+
+    /* Detalle: "Módulos con acceso", un módulo por renglón */
+    .usr-detalle { padding: 12px 14px 14px; }
+    .usr-detalle-titulo {
+        display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em;
+        text-transform: uppercase; color: var(--text-3);
+    }
+    .prm { margin-top: 10px; }
+
+    /* Sin resultados */
+    .usr-vacio {
+        padding: 36px 16px !important; font-size: 14px !important;
+        background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .usr-limpiar {
+        display: flex; align-items: center; justify-content: center; height: 44px; margin: 14px 0 0 !important;
+        border: 1px solid var(--border); border-radius: 10px; text-decoration: none; font-weight: 500;
+    }
+
+    /* Paginador con botones de 44px */
+    .usr-paginador { flex-wrap: wrap; }
+    .usr-pag { width: 44px; height: 44px; }
+
+    /* Confirmar eliminar: que quepa en 360px (su min-width de 320px + padding se salía) */
+    #modal-eliminar .modal-box {
+        min-width: 0 !important; width: calc(100% - 32px); box-sizing: border-box; padding: 24px 20px !important;
+    }
+    #modal-eliminar .modal-box .btn { min-height: 44px; }
+
+    /* Hojas inferiores */
+    .modal-backdrop .modal-box.usr-sheet {
+        position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; min-width: 0; box-sizing: border-box;
+        margin: 0; border-radius: 16px 16px 0 0; max-height: 85vh; overflow-y: auto; background: var(--white);
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        animation: usr-hoja-in 240ms cubic-bezier(.2,.8,.2,1) both; transform-origin: initial;
+    }
+    .modal-backdrop[data-closing] .modal-box.usr-sheet {
+        animation: none; transform: translateY(100%); transition: transform 160ms ease-out;
+    }
+    .usr-sheet::before {
+        content: ''; display: block; width: 36px; height: 4px; border-radius: 2px;
+        background: var(--border); margin: 0 auto 12px;
+    }
+    .usr-sheet-titulo { margin: 0 4px; font-size: 18px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+    .usr-sheet-sub { margin: 2px 4px 8px; font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text-3); }
+    .usr-accion {
+        display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; box-sizing: border-box;
+        padding: 6px 4px; border: 0; border-radius: 12px; background: transparent; cursor: pointer;
+        font: inherit; font-size: 15px; font-weight: 500; color: var(--text); text-align: left; text-decoration: none;
+    }
+    .usr-accion[hidden] { display: none; }
+    .usr-accion:active { background: var(--surface); }
+    .usr-accion-icono {
+        width: 40px; height: 40px; flex: none; border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--indigo-lt); color: var(--indigo);
+    }
+    .usr-accion--peligro { color: var(--red); }
+    .usr-accion--peligro .usr-accion-icono { background: var(--red-lt); color: var(--red); }
+    .usr-idioma { padding: 8px 4px 4px; }
+    .usr-idioma-label {
+        display: block; font-size: 12px; font-weight: 600; letter-spacing: .06em;
+        text-transform: uppercase; color: var(--text-3); margin-bottom: 8px;
+    }
+    .usr-idioma form { width: 100%; }
+    .usr-idioma button { flex: 1; justify-content: center; height: 44px !important; }
+    .usr-cancelar {
+        width: 100%; height: 48px; margin-top: 8px; border-radius: 12px;
+        border: 1px solid var(--border); background: var(--white); color: var(--text);
+        font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+    }
 }
+@keyframes usr-hoja-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .modal-backdrop .modal-box.usr-sheet { animation: none; } }
+
 </style>
 
 {% endblock %}

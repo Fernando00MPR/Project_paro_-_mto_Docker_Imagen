@@ -43,8 +43,6 @@
 .ha-buscar input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 14px; background: transparent; color: var(--text); }
 .ha-sel { height: 44px; min-width: 170px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--white); display: flex; align-items: center; }
 .ha-sel:focus-within { border-color: var(--ha-pri); outline: 2px solid var(--ha-pri); outline-offset: -1px; }
-.ha-sel-t { display: block; width: 100%; }
-.ha-sel-t small { display: block; font-size: 11px; color: var(--text-2); line-height: 1.1; }
 .ha-sel select {
     width: 100%; border: 0; outline: none; background-color: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
     padding: 0 22px 0 0; appearance: none; -webkit-appearance: none;

@@ -140,7 +140,5 @@
         font-size: 15px; color: var(--text); text-decoration: none;
     }
     .bk-opcion[aria-current="true"] { background: #EBEFFD; color: #2C44A8; font-weight: 600; }
-    .bk-opciones-scroll { max-height: 60vh; overflow-y: auto; }
-    .bk-opcion-n { margin-left: auto; font-size: 13px; color: var(--text-3); font-weight: 500; }
     @media (prefers-reduced-motion: reduce) { .modal-box.sheet-movil { animation: none !important; } }
 }

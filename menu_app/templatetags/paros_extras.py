@@ -22,9 +22,6 @@ def get_areas(context):
     except Exception:
         return Area.objects.all()
 
-@register.filter
-def get_attr(obj, attr):
-    return getattr(obj, attr, False)
 
 @register.filter
 def semana_iso(fecha):

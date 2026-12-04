@@ -31,7 +31,7 @@
                         <option value="">— {% trans "Seleccionar" %} —</option>
                         {% for a in areas %}<option value="{{ a.pk }}">{{ a.nombre }}</option>{% endfor %}
                     </select>
-                    <p class="pi-ayuda">{% trans "Todas las tareas del archivo se importan a esta área. Si un código ya existe en ella, la tarea se actualiza." %}</p>
+                    <p class="pi-ayuda">{% trans "Todas las tareas del archivo se importan a esta área. Si ya existe una tarea con el mismo código y rutina, se actualiza." %}</p>
 
                     <span class="pi-lab">{% trans "Archivo" %} <i>*</i></span>
                     <button type="button" class="pi-drop" id="pi-drop">

@@ -1,85 +1,240 @@
 {% extends 'menu_app/base_menu.html' %}
-{% load i18n %}
+{% load i18n static %}
 {% block title %}{% trans "Respaldos" %}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="{% static 'login_app/css/respaldos.css' %}">
 {% endblock %}
 {% block content %}
 {% include 'menu_app/_no_disponible_movil.html' %}
 
-<div class="card-header" style="margin-bottom:16px;">
-    <div>
-        <div class="card-title">{% trans "Respaldos de la base de datos" %}</div>
-        <div class="card-subtitle">
-            {% blocktrans count count=respaldos|length %}{{ count }} respaldo guardado{% plural %}{{ count }} respaldos guardados{% endblocktrans %}
-            {% if respaldos %} · {{ total|filesizeformat }}{% endif %}
+{% comment %}
+    Respaldos de la base de datos (escritorio). Estilos: login_app/css/respaldos.css · lógica: login_app/js/respaldos.js
+    (avance en vivo con /respaldos/estado/, Cancelar, fechas relativas, menú ⋯ y Copiar).
+{% endcomment %}
+<div class="rsp" id="rsp" data-en-curso="{% if en_curso %}1{% endif %}">
+
+    <!-- ── Encabezado ── -->
+    <div class="rsp-head">
+        <div class="rsp-head-txt">
+            <h1>{% trans "Respaldos de la base de datos" %}</h1>
+            <p>
+                {% blocktrans count count=respaldos|length %}{{ count }} respaldo guardado{% plural %}{{ count }} respaldos guardados{% endblocktrans %}
+                {% if respaldos %}· {% blocktrans with t=total|filesizeformat %}{{ t }} en total{% endblocktrans %}{% endif %}
+            </p>
+        </div>
+        <div class="rsp-head-acc">
+            <form method="post" action="{% url 'crear_respaldo' %}" id="rsp-form-crear">
+                {% csrf_token %}
+                <button type="submit" class="rsp-btn-pri" id="rsp-btn-crear"{% if en_curso %} disabled{% endif %}>
+                    <span class="rsp-spin" aria-hidden="true"{% if not en_curso %} hidden{% endif %}></span>
+                    <svg class="rsp-ico-bd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"{% if en_curso %} hidden{% endif %}><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>
+                    <span class="rsp-btn-txt">{% if en_curso %}{% trans "Generando respaldo" %}{% else %}{% trans "Respaldar ahora" %}{% endif %}</span>
+                </button>
+            </form>
+            {% include 'menu_app/_language_selector.html' %}
         </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-        {% include 'menu_app/_language_selector.html' %}
+
+    <!-- ── Tarjetas de estado ── -->
+    <div class="rsp-estado">
+        <div class="rsp-tarj">
+            {% if fallo %}
+            <span class="rsp-tarj-ico rojo" aria-hidden="true">!</span>
+            <div>
+                <div class="rsp-lab">{% trans "Último respaldo" %}</div>
+                <div class="rsp-val">{{ fallo.titulo }}</div>
+                <div class="rsp-det">{% if ultimo %}{{ ultimo_ok }}{% else %}{% trans "Aún no hay respaldos" %}{% endif %}</div>
+            </div>
+            {% elif ultimo %}
+            <span class="rsp-tarj-ico verde" aria-hidden="true">✓</span>
+            <div>
+                <div class="rsp-lab">{% trans "Último respaldo" %}</div>
+                <div class="rsp-val">{% trans "Correcto" %} · <span class="rsp-rel" data-iso="{{ ultimo.fecha.isoformat }}"></span></div>
+                <div class="rsp-det rsp-num">{{ ultimo.fecha|date:"d/m/Y H:i" }} · {{ ultimo.tamano|filesizeformat }}</div>
+            </div>
+            {% else %}
+            <span class="rsp-tarj-ico gris" aria-hidden="true">–</span>
+            <div>
+                <div class="rsp-lab">{% trans "Último respaldo" %}</div>
+                <div class="rsp-val">{% trans "Aún no hay respaldos" %}</div>
+                <div class="rsp-det">{% trans "Usa «Respaldar ahora» o espera al automático" %}</div>
+            </div>
+            {% endif %}
+        </div>
+        <div class="rsp-tarj">
+            <span class="rsp-tarj-ico pri" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+            <div>
+                <div class="rsp-lab">{% trans "Próximo automático" %}</div>
+                <div class="rsp-val">{{ proximo.valor }}</div>
+                <div class="rsp-det">{{ proximo.detalle }}</div>
+            </div>
+        </div>
+        <div class="rsp-tarj">
+            <span class="rsp-tarj-ico gris" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg></span>
+            <div>
+                <div class="rsp-lab">{% trans "Se conservan" %}</div>
+                <div class="rsp-val">{% blocktrans with n=conservar %}Los {{ n }} más recientes{% endblocktrans %}</div>
+                <div class="rsp-det">{% trans "Al crear uno nuevo se borra el más antiguo" %}</div>
+            </div>
+        </div>
     </div>
-</div>
 
-{% if not reciente %}
-<div class="rsp-alerta" role="alert">
-    <strong>{% trans "Sin respaldo reciente" %}</strong>
-    <span>{% trans "No hay un respaldo de las últimas 26 horas. Revisa la tarea programada en Coolify." %}</span>
-</div>
-{% endif %}
+    <!-- ── Avance (solo mientras corre un respaldo) ── -->
+    {% if en_curso %}
+    <section class="rsp-prog" id="rsp-prog" aria-live="polite">
+        <div class="rsp-prog-tit">
+            <span class="rsp-spin grande" aria-hidden="true"></span>
+            <b>{% trans "Generando respaldo" %}</b>
+            <span class="rsp-prog-paso" id="rsp-paso-txt"></span>
+            <span class="rsp-prog-pct" id="rsp-pct">3 %</span>
+        </div>
+        <div class="rsp-barra" id="rsp-barra" role="progressbar" aria-label="{% trans 'Avance del respaldo' %}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="3"><i style="width:3%"></i></div>
+        <div class="rsp-prog-datos">
+            <span id="rsp-mb" hidden></span>
+            <span id="rsp-tiempo"></span>
+            <span id="rsp-faltan" hidden></span>
+            <button type="button" class="rsp-gb rsp-cancelar" id="rsp-cancelar">{% trans "Cancelar" %}</button>
+        </div>
+        <ol class="rsp-pasos" id="rsp-pasos">
+            <li data-paso="conectar"><span aria-hidden="true">●</span>{% trans "Conectando" %}</li>
+            <li data-paso="exportar"><span aria-hidden="true">○</span><span class="rsp-paso-txt">{% trans "Exportando tablas" %}</span></li>
+            <li data-paso="verificar"><span aria-hidden="true">○</span>{% trans "Verificando" %}</li>
+        </ol>
+        {% if a_borrar %}
+        <div class="rsp-retencion">
+            {% blocktrans with f=a_borrar|join:", " count n=conservar %}Al terminar se borrará <span class="rsp-mono">{{ f }}</span> para conservar solo el más reciente.{% plural %}Al terminar se borrará <span class="rsp-mono">{{ f }}</span> para conservar solo los {{ n }} más recientes.{% endblocktrans %}
+        </div>
+        {% endif %}
+    </section>
+    {% elif fallo %}
+    <!-- ── Alerta de error (el último falló y no hubo uno bueno después) ── -->
+    <section class="rsp-alerta" role="alert">
+        <span class="rsp-tarj-ico rojo" aria-hidden="true">!</span>
+        <div class="rsp-alerta-txt">
+            <b>{% trans "No se pudo generar el respaldo" %}</b>
+            <div>{{ fallo.texto }}</div>
+            {% if fallo.error %}<div class="rsp-mono rsp-alerta-tec">{{ fallo.error }}</div>{% endif %}
+        </div>
+        <button type="submit" form="rsp-form-crear" class="rsp-gb">{% trans "Reintentar" %}</button>
+    </section>
+    {% endif %}
 
-<div class="card" style="padding:0; overflow:hidden;">
-    {% if respaldos %}
-    <table class="rsp-tabla">
-        <thead>
-            <tr>
-                <th class="rsp-idx">#</th>
-                <th>{% trans "Archivo" %}</th>
-                <th>{% trans "Fecha" %}</th>
-                <th>{% trans "Tamaño" %}</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
+    <!-- ── Lista ── -->
+    <section class="rsp-lista">
+        {% if respaldos %}
+        <div class="rsp-fila rsp-cab" aria-hidden="true">
+            <span>{% trans "Archivo" %}</span><span>{% trans "Fecha" %}</span><span class="der">{% trans "Tamaño" %}</span><span>{% trans "Origen" %}</span><span></span>
+        </div>
+        <ul class="rsp-filas">
             {% for r in respaldos %}
-            <tr>
-                <td class="rsp-idx rsp-num">{{ forloop.counter }}</td>
-                <td class="rsp-nombre">
-                    {{ r.nombre }}
-                    {% if forloop.first %}<span class="rsp-ultimo">{% trans "Más reciente" %}</span>{% endif %}
-                </td>
-                <td class="rsp-num">{{ r.fecha|date:"d/m/Y H:i" }}</td>
-                <td class="rsp-num">{{ r.tamano|filesizeformat }}</td>
-                <td style="text-align:right;">
-                    <a href="{% url 'descargar_respaldo' r.nombre %}" class="btn btn-ghost btn-sm">{% trans "Descargar" %}</a>
-                </td>
-            </tr>
+            <li class="rsp-fila{% if r.borrar %} borrar{% endif %}">
+                <span class="rsp-arch">
+                    <span class="rsp-arch-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></svg></span>
+                    <span class="rsp-arch-txt">
+                        <span class="rsp-arch-nom">
+                            <span class="rsp-mono">{{ r.nombre }}</span>
+                            {% if forloop.first %}<span class="rsp-chip verde">{% trans "Más reciente" %}</span>{% endif %}
+                            {% if r.borrar %}<span class="rsp-chip ambar">{% trans "Se borrará al terminar" %}</span>{% endif %}
+                        </span>
+                        {% if r.verificado %}
+                        <span class="rsp-verif ok">✓ {% trans "Verificado · se puede restaurar" %}</span>
+                        {% else %}
+                        <span class="rsp-verif no">{% trans "Sin verificar" %}</span>
+                        {% endif %}
+                    </span>
+                </span>
+                <span>
+                    <span class="rsp-fecha rsp-num">{{ r.fecha|date:"d/m/Y H:i" }}</span>
+                    <span class="rsp-sub rsp-rel-dia" data-iso="{{ r.fecha.isoformat }}"></span>
+                </span>
+                <span class="der rsp-num">{{ r.tamano|filesizeformat }}</span>
+                <span>
+                    {% if r.origen == 'manual' %}
+                    <span class="rsp-chip pri">{% trans "Manual" %}</span>
+                    <span class="rsp-sub">{{ r.usuario }}</span>
+                    {% elif r.origen == 'automatico' %}
+                    <span class="rsp-chip gris">{% trans "Automático" %}</span>
+                    <span class="rsp-sub">{% trans "Tarea programada" %}</span>
+                    {% else %}
+                    <span class="rsp-sub">—</span>
+                    {% endif %}
+                </span>
+                <span class="rsp-acc">
+                    <a href="{% url 'descargar_respaldo' r.nombre %}" class="rsp-gb">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>{% trans "Descargar" %}
+                    </a>
+                    <span class="rsp-mas">
+                        <button type="button" class="rsp-gb rsp-mas-btn" aria-label="{% trans 'Más acciones' %}" aria-haspopup="menu" aria-expanded="false" data-nombre="{{ r.nombre }}">⋯</button>
+                        <span class="rsp-menu" role="menu" hidden>
+                            <button type="button" role="menuitem" data-accion="copiar">{% trans "Copiar nombre" %}</button>
+                            <button type="button" role="menuitem" data-accion="restaurar">{% trans "Cómo restaurar" %}</button>
+                        </span>
+                    </span>
+                </span>
+            </li>
             {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <div class="rsp-vacio">{% trans "Todavía no hay respaldos." %}</div>
+        </ul>
+        {% else %}
+        <div class="rsp-vacio">
+            <p>{% trans "Aún no hay respaldos" %}</p>
+            <button type="submit" form="rsp-form-crear" class="rsp-btn-pri"{% if en_curso %} disabled{% endif %}>{% trans "Respaldar ahora" %}</button>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- ── Cómo restaurar (abierto: esta pantalla solo la ve el superusuario) ── -->
+    {% if ultimo %}
+    <details class="rsp-restaurar" id="rsp-restaurar" open>
+        <summary><span class="rsp-chev" aria-hidden="true">▾</span>{% trans "Cómo restaurar un respaldo" %}</summary>
+        <p>{% trans "Descarga el archivo y ejecuta este comando en el servidor. Reemplaza el contenido actual de la base, así que hazlo fuera del horario de producción." %}</p>
+        <div class="rsp-cmd">
+            <code class="rsp-mono" id="rsp-cmd-txt" data-base="{{ base }}">pg_restore --clean --if-exists --no-owner -d {{ base }} {{ ultimo.nombre }}</code>
+            <button type="button" id="rsp-copiar-cmd">{% trans "Copiar" %}</button>
+        </div>
+    </details>
     {% endif %}
 </div>
 
-<p class="rsp-nota">
-    {% trans "Se generan con la tarea programada y se conservan 14 días. Para restaurar uno se usa pg_restore." %}
-</p>
+{% endblock %}
+ 
+{% block extra_js %}
 
-<style>
-    .rsp-alerta { display:flex; flex-direction:column; gap:2px; margin-bottom:16px; padding:12px 16px; border-radius:10px;
-                  background:var(--peligro-lt); border:1px solid var(--peligro-b); color:var(--peligro); font-size:13px; }
-    [data-theme="dark"] .rsp-alerta { background:rgba(217,83,79,.15); border-color:rgba(217,83,79,.35); }
-    .rsp-tabla { width:100%; border-collapse:collapse; font-size:13.5px; }
-    .rsp-tabla th { text-align:left; padding:10px 16px; font-size:11px; font-weight:600; letter-spacing:.06em;
-                    text-transform:uppercase; color:var(--text-3); background:var(--surface); border-bottom:1px solid var(--border); }
-    .rsp-tabla td { padding:10px 16px; border-bottom:1px solid var(--border); color:var(--text); }
-    .rsp-tabla tbody tr:last-child td { border-bottom:0; }
-    .rsp-nombre { font-family:'DM Mono', monospace; font-size:12.5px; }
-    .rsp-idx { width: 2%; text-align: center; color: var(--text-3); padding-right: 4px !important; }
-    .rsp-num { font-family: 'Inter', 'DM Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "zero" 0; white-space: nowrap; }
-    .rsp-ultimo { margin-left:8px; padding:2px 8px; border-radius:10px; font-family:inherit; font-size:11px; font-weight:600;
-                  background:var(--indigo-lt); color:var(--indigo); }
-    .rsp-vacio { text-align:center; padding:48px 20px; color:var(--text-3); font-size:13px; }
-    .rsp-nota { margin-top:12px; font-size:12px; color:var(--text-3); }
-</style>
+{% comment %} Textos del JS (respaldos.js). Los {n}, {p}… los reemplaza el JS. {% endcomment %}
+{% trans "Respaldando… {p} %" as t_respaldando %}
+<script>
+window.RSP_CFG = {
+    urlEstado:   "{% url 'estado_respaldo' %}",
+    urlCancelar: "{% url 'cancelar_respaldo' %}",
+    i18n: {
+        respaldando:   "{{ t_respaldando|escapejs }}",
+        conectando:    "{{ _('Conectando')|escapejs }}",
+        exportando:    "{{ _('Exportando tablas')|escapejs }}",
+        exportandoN:   "{{ _('Exportando tablas · {n} de {total}')|escapejs }}",
+        verificando:   "{{ _('Verificando')|escapejs }}",
+        deMb:          "{{ _('{a} de ~{b}')|escapejs }}",
+        escritos:      "{{ _('{a} escritos')|escapejs }}",
+        tiempo:        "{{ _('Tiempo: {t}')|escapejs }}",
+        faltan:        "{{ _('Faltan ~{t}')|escapejs }}",
+        cancelar:      "{{ _('Cancelar')|escapejs }}",
+        cancelarConf:"{{ _('¿Cancelar el respaldo en curso? Los respaldos guardados no se modifican.')|escapejs }}",
+        cancelando:    "{{ _('Cancelando')|escapejs }}",
+        cancelado:     "{{ _('Respaldo cancelado')|escapejs }}",
+        noCancelar:    "{{ _('No se pudo cancelar')|escapejs }}",
+        generado:      "{{ _('Respaldo generado · {t}')|escapejs }}",
+        fallo:         "{{ _('No se pudo generar el respaldo')|escapejs }}",
+        copiado:       "{{ _('Comando copiado')|escapejs }}",
+        nombreCopiado: "{{ _('Nombre copiado')|escapejs }}",
+        noCopiar:      "{{ _('No se pudo copiar')|escapejs }}",
+        haceMomento:   "{{ _('hace un momento')|escapejs }}",
+        haceMin:       "{{ _('hace {n} min')|escapejs }}",
+        haceH:         "{{ _('hace {n} h')|escapejs }}",
+        haceDia:       "{{ _('hace 1 día')|escapejs }}",
+        haceDias:      "{{ _('hace {n} días')|escapejs }}",
+        hoy:           "{{ _('hoy')|escapejs }}",
+        ayer:          "{{ _('ayer')|escapejs }}"
+    }
+};
+</script>
+<script src="{% static 'login_app/js/respaldos.js' %}"></script>
 {% endblock %}

@@ -7,6 +7,7 @@ from .paros        import (
     _campos_paro_dict,
     lista_paros,
     lista_paros_por_area,
+    conteo_paros,
     crear_paro,
     editar_paro,
     eliminar_paro,
@@ -47,18 +48,19 @@ from .catalogos import (
     catalogo_equipos_general,
     catalogo_responsables_general,
     catalogo_moldes_general,
-    
-    importar_fallas_v2,
-    importar_responsables,
-    importar_moldes,
-    importar_equipos,
 
     importar_fallas_por_area,
     importar_equipos_por_area,
     importar_responsables_por_area,
+    importar_moldes,
+
+    plantilla_fallas,
+    plantilla_equipos,
+    plantilla_responsables,
 
     exportar_fallas,
     exportar_equipos,
+    exportar_equipos_formato,
     exportar_responsables,
     exportar_moldes,
 
@@ -82,9 +84,6 @@ from .catalogos import (
     limpiar_responsables_area,
     limpiar_moldes_area,
 
-    descargar_plantilla_fallas_v2,
-    descargar_plantilla_equipos,
-    descargar_plantilla_responsables,
     descargar_plantilla_moldes,
 )
 
@@ -96,6 +95,7 @@ from .registro_produccion import (
     actualizar_orden,
     exportar_registros_produccion,
     contar_registros_produccion,
+    conteo_registros_mes,
 )
 
 from .indicadores_produccion import (

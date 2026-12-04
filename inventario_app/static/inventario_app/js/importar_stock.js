@@ -73,20 +73,27 @@ function mostrarPreview(input) {
 
 function formatearStockPreview(valor) {
     if (valor === '' || valor === null || valor === undefined) return '';
+    
     const num = parseFloat(valor);
     if (isNaN(num)) return valor; // si no es numérico, lo muestra igual para que el usuario vea el problema
     return Math.trunc(num);
 }
 
-function formatearUbicacionPreview(valor) {
-    if (valor === '' || valor === null || valor === undefined) {
-        return '<span style="color:var(--text-3); font-style:italic;">Sin ubicación</span>';
+// Celda de la vista previa: lo que viene del Excel va como texto, nunca como HTML
+function celdaPreview(valor, estilo, vacio) {
+    const td = document.createElement('td');
+    td.style.cssText = 'padding:5px 10px; border-bottom:0.5px solid var(--border);' + estilo;
+
+    const texto = (valor === null || valor === undefined) ? '' : String(valor).trim();
+    if (texto) {
+        td.textContent = texto;
+    } else if (vacio) {
+        const s = document.createElement('span');
+        s.style.cssText = 'color:var(--text-3); font-style:italic;';
+        s.textContent = vacio;
+        td.appendChild(s);
     }
-    const texto = String(valor).trim();
-    if (texto === '' || texto.toUpperCase() === '#N/A') {
-        return '<span style="color:var(--text-3); font-style:italic;">Sin ubicación</span>';
-    }
-    return texto;
+    return td;
 }
 
 // ── Tabla de preview ──────────────────────────────────────────────────────────
@@ -104,12 +111,16 @@ function llenarPreview(rows, total) {
 
     rows.forEach(row => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text); width:120px;">${row[0] || ''}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2);">${row[1] || ''}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text); text-align:center; width:120px;">${formatearStockPreview(row[2])}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center; width:140px;">${formatearUbicacionPreview(row[3])}</td>
-        `;
+        const ubic   = String(row[3] ?? '').trim();
+        const fuerte = ' color:var(--text);';
+        const gris   = ' color:var(--text-2);';
+        const centro = ' text-align:center;';
+        tr.append(
+            celdaPreview(row[0], fuerte + ' width:120px;'),
+            celdaPreview(row[1], gris),
+            celdaPreview(formatearStockPreview(row[2]), fuerte + centro + ' width:120px;'),
+            celdaPreview(ubic.toUpperCase() === '#N/A' ? '' : ubic, gris + centro + ' width:140px;', 'Sin ubicación'),
+        );
         tbody.appendChild(tr);
     });
 

@@ -7,7 +7,7 @@
     <div>
         <div class="card-title">{% trans "Catálogo de fallas" %} — {{ area.nombre }}</div>
         <div class="card-subtitle">
-            {% blocktrans count count=fallas.count %}
+            {% blocktrans count count=fallas.paginator.count %}
                 {{ count }} falla registrada
             {% plural %}
                 {{ count }} fallas registradas
@@ -15,7 +15,7 @@
         </div>
     </div>
     <div style="display:flex; gap:8px; align-items:center;">
-        <a href="{% url 'paros:importar_fallas' %}" class="btn btn-primary btn-sm">↑ {% trans "Importar más" %}</a>
+        <a href="{% url 'paros:importar_fallas_por_area' area.id %}" class="btn btn-primary btn-sm">↑ {% trans "Importar más" %}</a>
         <a href="{% url 'paros:lista_paros_por_area' area.id %}" class="btn btn-ghost btn-sm">← {% trans "Paros del área" %}</a>
         {% include 'menu_app/_language_selector.html' %}
     </div>
@@ -51,7 +51,7 @@
                 <tr>
                     <td colspan="4" style="text-align:center; padding:40px; color:var(--text-3);">
                         {% trans "No hay fallas en el catálogo de este área." %}
-                        <a href="{% url 'paros:importar_fallas' %}" style="color:var(--indigo);">{% trans "Importar ahora" %}</a>
+                         <a href="{% url 'paros:importar_fallas_por_area' area.id %}" style="color:var(--indigo);">{% trans "Importar ahora" %}</a>
                     </td>
                 </tr>
                 {% endfor %}

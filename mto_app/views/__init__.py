@@ -17,6 +17,7 @@ from .planes import (
     exportar_tiempo_personas,
     conteo_ots_semanas,
     distribucion_ots,
+    cronograma_plan,
 )
 
 from .planes_importar import importar_plan

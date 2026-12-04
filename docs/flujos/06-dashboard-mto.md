@@ -4,8 +4,8 @@
 OTs vencidas sin registro y la gráfica de cumplimiento del año.
 **Quién lo usa y con qué permiso (AccesoMto):** `ver_dashboard` (superusuario y administrador siempre). Ve solo sus
 áreas (`areas_visibles_mto`); un `?area=` de otra área se ignora.
-**Archivos:** `mto_app/views/dashboard.py`; plantilla `mto_app/dashboard.html`; JS `dashboard_escritorio.js` y
-`dashboard_movil.js`.
+**Archivos:** `mto_app/views/dashboard.py`; plantilla `mto_app/dashboard.html`; JS `js/dashboard/dashboard_escritorio.js`
+y `js/dashboard/dashboard_movil.js`.
 **Revisado:** 2026-11-08 — `dashboard.py` completo (5 hallazgos corregidos y probados).
 
 ## Diagrama

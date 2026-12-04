@@ -14,6 +14,8 @@ import json
 from ..models import Area, Paro, RegistroProduccion, TargetIndicador, CatalogoEquipo, RegistroHoraHora
 from login_app.permisos import get_perfil
 from .registro_produccion import RESPONSABLES_MANT, _area_hora_hora_id
+from .indicadores_formulas import formulas_indicadores
+
 
 INDICADORES = [
     ('downtime',       gettext_lazy('Downtime %')),
@@ -23,6 +25,44 @@ INDICADORES = [
     ('t_muerto_mant',  gettext_lazy('Tiempo perdido mantenimiento (min)')),
     ('planeado',       gettext_lazy('Tiempo de planificación (min)')),
 ]
+
+# Segmented "Indicador en gráfica" (escritorio): nombre y unidad por separado.
+INDICADORES_SEG = [
+    ('downtime',       gettext_lazy('Downtime'),                     '%'),
+    ('disponibilidad', gettext_lazy('Disponibilidad'),               '%'),
+    ('mttr',           'MTTR',                                       '(min)'),
+    ('mtbf',           'MTBF',                                       '(h)'),
+    ('t_muerto_mant',  gettext_lazy('Tiempo perdido mantenimiento'), '(min)'),
+    ('planeado',       gettext_lazy('Tiempo de planificación'),      '(min)'),
+]
+
+
+def _fuera_de_target(indicador, valor, target):
+    """Downtime, MTTR y T. perdido: fuera si ≥ target · Disponibilidad y MTBF: fuera si < target.
+    None si no hay valor o no hay target (mismo criterio que escritorio)."""
+    if valor is None or target is None:
+        return None
+    if indicador in ('downtime', 'mttr', 't_muerto_mant'):
+        return valor >= target
+    if indicador in ('disponibilidad', 'mtbf'):
+        return valor < target
+    return None
+
+
+def _ipm_fase(clave, nombre, texto, inicio, fin, estatus, hoy, estatus_txt):
+    """Una acción (Contención / Correctiva / Preventiva) para la tarjeta del celular, solo lectura.
+    Mismo criterio que renderCeldaRango de escritorio: sin inicio y sin estatus fijado a mano el punto va gris;
+    duración (contando los dos días) solo en En proceso y Cerrada."""
+    derivado = 'p' if not inicio else ('e' if not fin else 'c')
+    punto = 'n' if (not inicio and estatus == derivado) else estatus
+    fechas, dur = '', None
+    if inicio:
+        fechas = inicio.strftime('%d/%m') + '–' + (fin.strftime('%d/%m') if fin else '…')
+        if estatus in ('e', 'c'):
+            dur = ((fin or hoy) - inicio).days + 1
+    return {'clave': clave, 'nombre': nombre, 'texto': texto or '', 'fechas': fechas, 'dur': dur,
+            'punto': punto, 'estatus_txt': estatus_txt.get(estatus, '')}
+
 
 def _muerto_y_kpis_mant(paros, equipo_nombre, hora_inicio, hora_fin):
     """Combina en una sola pasada sobre `paros` lo que antes hacían por
@@ -121,6 +161,10 @@ def _kpis_hora_hora_para_rango(area_id, fecha_ini, fecha_fin):
         'mtbf':            mtbf,
         't_muerto_mant':   t_muerto_mant if total_planeado else None,
         'planeado':        total_planeado if total_planeado else None,
+        # Parciales para el panel «Cómo se calcula» (indicadores_formulas.py)
+        'muerto':          total_muerto if total_planeado else None,
+        'n_paros_mant':    n_paros_mant,
+        'equipos':         1,
     }
 
 
@@ -171,6 +215,10 @@ def _kpis_para_rango(equipo_sel, fecha_ini, fecha_fin, registros_qs, paros_qs, e
         'mtbf':           mtbf,
         't_muerto_mant':  t_muerto_mant if total_planeado else None,
         'planeado':       total_planeado if total_planeado else None,
+        # Parciales para el panel «Cómo se calcula» (indicadores_formulas.py)
+        'muerto':         total_muerto if total_planeado else None,
+        'n_paros_mant':   n_paros_mant,
+        'equipos':        max(equipos_unicos, 1),
     }
 
 
@@ -353,15 +401,20 @@ def indicadores_produccion(request):
                 'tiene_registros': total_planeado > 0,
                 'semana':          fecha.isocalendar()[1],
                 'equipos_unicos':  equipos_unicos,
+                'dia_num':         fecha.strftime('%d'),
+                'dia_abr':         date_format(fecha, 'D'),
+                'finde':           fecha.weekday() >= 5,
             })
 
-    PERIODO_LABELS = {
-        'semana':      'Esta semana',
-        'mes':         'Este mes',
-        'semana_num':  f'Semana {semana_num}',
-        'mes_elegido': f'{d_desde.strftime("%m/%Y")}',
-        'custom':      f'{fecha_desde} al {fecha_hasta}',
-    }
+    # Subtítulo de la gráfica por día: "Noviembre 2026 · por día"; si el Período cruza meses, las fechas
+    if (d_desde.year, d_desde.month) == (d_hasta.year, d_hasta.month):
+        sub_grafica = _('{mes} {anio} · por día').format(
+            mes=date_format(d_desde, 'F').capitalize(), anio=d_desde.year)
+    else:
+        sub_grafica = _('{desde} a {hasta} · por día').format(
+            desde=d_desde.strftime('%d/%m/%y'), hasta=d_hasta.strftime('%d/%m/%y'))
+    # Eje X de la gráfica por día: número, día de la semana, fin de semana y si tiene registro
+    ejes_mes = [{'d': d['dia_num'], 's': d['dia_abr'], 'f': d['finde'], 'r': d['tiene_registros']} for d in datos_dias]
 
     ind_lbl   = dict(INDICADORES).get(indicador, gettext_lazy('Downtime %'))
     labels    = [d['fecha_lbl'] for d in datos_dias]
@@ -383,6 +436,7 @@ def indicadores_produccion(request):
 
     from ..models import AccionDia
     acciones_map = {}
+    acc_obj = {} 
     if area_sel:
         fechas_date = []
         for d in datos_dias:
@@ -392,6 +446,7 @@ def indicadores_produccion(request):
                 pass
         for acc in AccionDia.objects.filter(area=area_sel, fecha__in=fechas_date, equipo=equipo_sel or '', indicador=indicador):
             key = acc.fecha.strftime('%d/%m/%y')
+            acc_obj[key] = acc
             acciones_map[key] = {
                 'indicador':         acc.indicador,
                 'problema':          acc.problema,
@@ -412,6 +467,25 @@ def indicadores_produccion(request):
     for d in datos_dias:
         d['accion'] = acciones_map.get(d['fecha'])
 
+    # Celular (solo lectura): valor del día, dentro / fuera del target y las 3 acciones de cada tarjeta
+    estatus_txt = {'p': _('Pendiente'), 'e': _('En proceso'), 'c': _('Cerrada'), 'n': _('No aplica')}
+    fases = [('cont', _('Contención')), ('corr', _('Correctiva')), ('prev', _('Preventiva'))]
+    for d in datos_dias:
+        v = d.get(indicador) if d['tiene_registros'] else None
+        d['ipm_v'] = v
+        d['ipm_fuera'] = _fuera_de_target(indicador, v, target_valor)
+        acc = acc_obj.get(d['fecha'])
+        d['ipm_acc'] = [_ipm_fase(clave, nombre,
+                                  getattr(acc, clave + '_accion', '') if acc else '',
+                                  getattr(acc, clave + '_fecha_inicio', None) if acc else None,
+                                  getattr(acc, clave + '_fecha_fin', None) if acc else None,
+                                  getattr(acc, clave + '_estatus', 'p') if acc else 'p',
+                                  hoy, estatus_txt)
+                        for clave, nombre in fases]
+        d['ipm_hay_texto'] = bool(acc and (acc.problema or acc.cont_accion or acc.corr_accion or acc.prev_accion))
+        resp = (acc.responsable if acc else '') or ''
+        d['ipm_resp_ini'] = ''.join(p[0] for p in resp.split()[:2]).upper()
+
     usuarios = User.objects.filter(
         is_active=True
     ).exclude(
@@ -419,10 +493,117 @@ def indicadores_produccion(request):
     ).order_by('first_name', 'last_name')
 
     meses = [
-        (1, _('Enero')), (2, _('Febrero')), (3, _('Marzo')), (4, _('Abril')),
-        (5, _('Mayo')), (6, _('Junio')), (7, _('Julio')), (8, _('Agosto')),
-        (9, _('Septiembre')), (10, _('Octubre')), (11, _('Noviembre')), (12, _('Diciembre')),
+        (1,  _('Enero')), 
+        (2,  _('Febrero')), 
+        (3,  _('Marzo')), 
+        (4,  _('Abril')),
+        (5,  _('Mayo')), 
+        (6,  _('Junio')), 
+        (7,  _('Julio')), 
+        (8,  _('Agosto')),
+        (9,  _('Septiembre')), 
+        (10, _('Octubre')), 
+        (11, _('Noviembre')), 
+        (12, _('Diciembre')),
     ]
+
+    # FilterSelect de la barra de filtros: valor elegido, su texto y las opciones de cada uno
+    periodos_op = [
+        {'value': 'mes',         'label': _('Este mes')},
+        {'value': 'semana_num',  'label': _('Por número de semana')},
+        {'value': 'mes_elegido', 'label': _('Por mes')},
+        {'value': 'custom',      'label': _('Rango personalizado')},
+    ]
+    meses_op   = [{'value': str(n), 'label': nombre} for n, nombre in meses]
+    targets_op = [
+        {'value': 'fuera',  'label': _('Fuera de target')},
+        {'value': 'dentro', 'label': _('Dentro de target')},
+        {'value': 'todos',  'label': _('Todos')},
+    ]
+    mes_sel = str(mes_num or hoy.month)
+
+    def _texto_de(opciones, valor):
+        return next((o['label'] for o in opciones if o['value'] == valor), '')
+
+    ipe_fs = {
+        'area':     {'valor': str(area_sel.id) if area_sel else '', 'texto': area_sel.nombre if area_sel else '',
+                     'opciones': [{'value': str(a.id), 'label': a.nombre} for a in areas]},
+        'periodo':  {'valor': periodo, 'texto': _texto_de(periodos_op, periodo), 'opciones': periodos_op},
+        'sub_area': {'valor': sub_area_sel, 'texto': sub_area_sel,
+                     'opciones': [{'value': s, 'label': s} for s in subareas_disponibles]},
+        'equipo':   {'valor': equipo_sel, 'texto': equipo_sel,
+                     'opciones': [{'value': e, 'label': e} for e in equipos_periodo]},
+        'mes':      {'valor': mes_sel, 'texto': _texto_de(meses_op, mes_sel), 'opciones': meses_op},
+        # Target vive en el navegador (localStorage): el JS ajusta el valor mostrado al cargar
+        'target':   {'valor': 'fuera', 'texto': _texto_de(targets_op, 'fuera'), 'opciones': targets_op},
+    }
+
+        # ── Celular (≤1023px): resumen del período y textos del botón de filtros ──
+    # El valor del período se calcula igual que la tendencia (totales ponderados, no promedio de días).
+    UNIDAD_IND = {'downtime': '%', 'disponibilidad': '%', 'mttr': ' min', 'mtbf': ' h', 't_muerto_mant': ' min', 'planeado': ' min'}
+    if (d_desde.year, d_desde.month) == (d_hasta.year, d_hasta.month):
+        periodo_corto = date_format(d_desde, 'M Y').capitalize()      # "Nov 2026"
+        periodo_mes   = date_format(d_desde, 'F')                     # "noviembre"
+    else:
+        periodo_corto = periodo_mes = f"{d_desde:%d/%m/%y} – {d_hasta:%d/%m/%y}"
+    ipm_resumen = None
+
+    fx = None       # fichas del panel «Cómo se calcula» (escritorio)
+    
+    if area_sel and datos_dias:
+        if es_area_hh:
+            kpis_periodo = _kpis_hora_hora_para_rango(area_sel.id, d_desde, d_hasta)
+        else:
+            kpis_periodo = _kpis_para_rango(equipo_sel, d_desde, d_hasta, registros_list, paros_rango, equipos_en_subarea)
+        fx = formulas_indicadores(kpis_periodo, datos_dias, targets_all, es_area_hh, d_desde, d_hasta, _fuera_de_target)
+        valor_periodo = kpis_periodo.get(indicador)
+        fuera = _fuera_de_target(indicador, valor_periodo, target_valor)
+        tope  = max(valor_periodo or 0, target_valor or 0) * 1.15 or 1      # escala de la barra
+        ipm_resumen = {
+            'valor':      valor_periodo,
+            'unidad':     UNIDAD_IND.get(indicador, ''),
+            'dias':       sum(1 for d in datos_dias if d['tiene_registros']),
+            'target':     target_valor,
+            'fuera':      fuera,
+            'tope':       tope,
+            'pct_valor':  min(100, (valor_periodo or 0) * 100 / tope),
+            'pct_target': min(100, (target_valor or 0) * 100 / tope),
+        }
+    ipm = {
+        'periodo_corto': periodo_corto,
+        'periodo_mes':   periodo_mes,
+        'ind_nombre':    next((n for v, n, u in INDICADORES_SEG if v == indicador), ''),
+        'resumen':       ipm_resumen,
+    }
+
+    # Datos para las gráficas del celular (indicadores_movil.js): días del período, target y textos.
+    ipm['datos'] = {
+        'indicador':  indicador,
+        'indLabel':   str(ind_lbl),
+        'areaNombre': area_sel.nombre if area_sel else '',
+        'equipoTxt':  equipo_sel or _('Indicador General'),
+        'unidad':     UNIDAD_IND.get(indicador, ''),
+        'target':     target_valor,
+        'area':       area_sel.id if area_sel else '',
+        'equipo':     equipo_sel,
+        'subArea':    sub_area_sel,
+        'desde':      d_desde.isoformat(),
+        'hasta':      d_hasta.isoformat(),
+        'anioInicio': 2022,                       # Tendencia por año: igual que escritorio
+        'dias': [{'d': d['dia_num'], 's': d['dia_abr'], 'dn': d['dia_semana'], 'f': d['fecha'], 'r': d['tiene_registros'],
+                  'v': d['ipm_v'], 'a': d['accion']} for d in datos_dias],
+        'textos': {
+            'porSemana':      _('Por semana · {anio}'),
+            'porMes':         _('Por mes · {anio}'),
+            'porAnio':        _('Por año'),
+            'notaSemanas':    _('Últimas 12 semanas · desliza para ver más'),
+            'cargando':       _('Cargando…'),
+            'errorTendencia': _('No se pudo cargar la tendencia'),
+            'sinRegistro':    _('Sin registro'),
+            'dentro':         _('Dentro de target'),
+            'fuera':          _('Fuera de target'),
+        },
+    }
 
     return render(request, 'paros_app/indicadores_produccion.html', {
         'usuarios':             usuarios,
@@ -435,9 +616,14 @@ def indicadores_produccion(request):
         'fecha_hasta':          fecha_hasta,
         'indicador':            indicador,
         'indicadores':          INDICADORES,
+        'indicadores_seg':      INDICADORES_SEG,
         'indicador_label':      ind_lbl,
-        'periodo_label':        PERIODO_LABELS.get(periodo, ''),
+        'sub_grafica':          sub_grafica,
+        'ejes_mes':             ejes_mes,
+        'ipe_fs':               ipe_fs,
+        'ipm':                  ipm,
         'datos_dias':           datos_dias,
+        'dias_con_registro':    sum(1 for d in datos_dias if d['tiene_registros']),
         'labels':               json.dumps(labels),
         'valores':              json.dumps(valores),
         'min_width':            min_width,
@@ -450,11 +636,13 @@ def indicadores_produccion(request):
         'target_valor_input':   target_valor_input,
         'targets_json':         json.dumps(targets_all),
         'd_desde':              d_desde,
+        'd_hasta':              d_hasta,
         'mes_num':              mes_num,
         'mes_actual':           hoy.month,
         'anio_mes':             anio_mes,
         'anio_actual':          hoy.year,
         'meses':                meses,
+        'fx':                   fx,
     })
 
 
@@ -484,7 +672,7 @@ def guardar_target(request):
             return JsonResponse({'ok': True, 'eliminado': True})
 
         valor = float(valor)
-        obj, _ = TargetIndicador.objects.update_or_create(
+        obj, creado  = TargetIndicador.objects.update_or_create(
             area=area, indicador=indicador, anio=anio, mes=mes,
             defaults={'valor': valor}
         )
@@ -635,7 +823,7 @@ def tendencia_indicadores(request):
 
     if granularidad == 'semana':
         
-        iso_anio_actual, _, _ = hoy.isocalendar()
+        iso_anio_actual = hoy.isocalendar()[0]
         try:
             anio_semana = int(request.GET.get('anio_semana', iso_anio_actual))
         except (TypeError, ValueError):
@@ -657,7 +845,7 @@ def tendencia_indicadores(request):
             
             domingo = lunes + timedelta(days=6)
 
-            _, iso_semana, _ = lunes.isocalendar()
+            iso_semana = lunes.isocalendar()[1]
             buckets.append((f"S{iso_semana}", lunes, domingo))
 
             lunes += timedelta(weeks=1)
@@ -685,11 +873,13 @@ def tendencia_indicadores(request):
     rango_fin = buckets[-1][2]
 
     if granularidad == 'semana':
-        periodo_label = f"{anio_semana} — Semana {buckets[0][0][1:]} a Semana {buckets[-1][0][1:]}"
+        periodo_label = _('{anio} · semana {desde} a semana {hasta}').format(
+            anio=anio_semana, desde=rango_ini.isocalendar()[1], hasta=buckets[-1][1].isocalendar()[1])
     elif granularidad == 'mes':
-        periodo_label = f"{date_format(rango_ini, 'F').capitalize()} — {date_format(rango_fin, 'F Y').capitalize()}"
+        periodo_label = _('{anio} · {desde} a {hasta}').format(
+            anio=rango_ini.year, desde=date_format(rango_ini, 'F'), hasta=date_format(rango_fin, 'F'))
     else:
-        periodo_label = f"{buckets[0][0]} — {buckets[-1][0]}"
+        periodo_label = _('{desde} a {hasta}').format(desde=buckets[0][0], hasta=buckets[-1][0])
 
 
     area_hh_id = _area_hora_hora_id()
@@ -702,6 +892,7 @@ def tendencia_indicadores(request):
 
     labels  = []
     valores = []
+    rangos  = []
     for label, ini, fin in buckets:
         if es_area_hh:
             kpis = _kpis_hora_hora_para_rango(area.id, ini, fin)
@@ -709,10 +900,12 @@ def tendencia_indicadores(request):
             kpis = _kpis_para_rango(equipo_sel, ini, fin, registros_qs, paros_qs, equipos_en_subarea)
         labels.append(label)
         valores.append(kpis.get(indicador))
+        rangos.append([ini.isoformat(), fin.isoformat()])
 
     return JsonResponse({
         'labels':          labels,
         'valores':         valores,
+        'rangos':          rangos,
         'indicador_label': dict(INDICADORES).get(indicador, ''),
         'periodo_label':   periodo_label,
     })

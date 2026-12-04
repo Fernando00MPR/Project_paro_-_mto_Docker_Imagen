@@ -701,7 +701,7 @@ window.AGV_CFG = {
     },
 };
 </script>
-<script src="{% static 'paros_app/js/bitacora_agv.js' %}"></script>
+<script src="{% static 'paros_app/js/bitacora_agv/bitacora_agv.js' %}"></script>
 <script>
 window.AGV_MOVIL = {
     lang: "{{ LANGUAGE_CODE|default:'es' }}",
@@ -732,5 +732,5 @@ window.AGV_MOVIL = {
     },
 };
 </script>
-<script src="{% static 'paros_app/js/bitacora_agv_movil.js' %}"></script>
+<script src="{% static 'paros_app/js/bitacora_agv/bitacora_agv_movil.js' %}"></script>
 {% endblock %}

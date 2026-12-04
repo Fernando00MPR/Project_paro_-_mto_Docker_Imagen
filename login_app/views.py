@@ -1,4 +1,5 @@
 import json
+from collections import defaultdict
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.models import User
@@ -13,7 +14,7 @@ from .permisos import solo_admin, get_perfil
 from paros_app.models import Area, ConfiguracionHoraHora
 from mto_app.models import AccesoMto
 from mto_app.models import Area as AreaMto
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 from menu_app.avisos import aviso
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -51,7 +52,49 @@ _CAMPOS_CATALOGOS = [
     ('eliminar_catalogo_molde',  'Eliminar molde',                 'Puede eliminar moldes del catálogo'),
 ]
  
- 
+
+def _campos_mto(seccion):
+    """Campos de AccesoMto de una sección (ver_/editar_/eliminar_/validar_/llenar_ + seccion), leídos del modelo."""
+    acciones = ('ver', 'editar', 'eliminar', 'validar', 'llenar')
+    return [f.name for f in AccesoMto._meta.concrete_fields
+            if '_' in f.name and f.name.split('_', 1)[0] in acciones and f.name.split('_', 1)[1] == seccion]
+
+
+# Catálogo de permisos del detalle de la lista de usuarios: (origen, grupo, [(módulo, campos)]).
+# origen 'perfil' = PerfilUsuario, 'mto' = AccesoMto. Un módulo tiene acceso si tiene cualquiera de sus campos.
+_GRUPOS_PERMISOS = [
+    ('perfil', gettext_lazy('Gestión de paros'), [
+        (gettext_lazy('Dashboard'),                 ['ver_dashboard']),
+        (gettext_lazy('Análisis'),                  ['ver_analisis']),
+        (gettext_lazy('Paros'),                     [c[0] for c in _CAMPOS_PAROS]),
+        (gettext_lazy('Catálogos'),                 [c[0] for c in _CAMPOS_CATALOGOS]),
+        (gettext_lazy('Tiempo de producción'),      ['areas_produccion']),
+        (gettext_lazy('Indicadores de producción'), ['ver_indicadores']),
+        (gettext_lazy('Hora x hora'),               ['ver_hora_hora']),
+        (gettext_lazy('Bitácora de AGVs'),          ['ver_bitacora_agv', 'editar_bitacora_agv']),
+    ]),
+    ('mto', gettext_lazy('Gestión de mantenimiento'), [
+        (gettext_lazy('Dashboard'),     _campos_mto('dashboard')),
+        (gettext_lazy('Backlog'),       _campos_mto('backlog')),
+        (gettext_lazy('Plan'),          _campos_mto('plan_mantenimiento')),
+        (gettext_lazy('Rutinas'),       _campos_mto('rutinas')),
+        (gettext_lazy('Seguimiento'),   _campos_mto('seguimiento')),
+        (gettext_lazy('Responsables'),  _campos_mto('responsables')),
+        (gettext_lazy('Bitácora'),      _campos_mto('bitacora')),
+        (gettext_lazy('Inventario'),    _campos_mto('inventario')),
+        (gettext_lazy('Refacciones'),   _campos_mto('seguimiento_refaccion')),
+        (gettext_lazy('Servicios'),     _campos_mto('seguimiento_servicio')),
+        (gettext_lazy('Documentación'), _campos_mto('documentacion')),
+    ]),
+]
+
+
+def _tiene(obj, campo):
+    """BooleanField → su valor; ManyToMany (p. ej. areas_produccion) → tiene al menos una (usa el prefetch)."""
+    valor = getattr(obj, campo)
+    return bool(valor.all()) if hasattr(valor, 'all') else bool(valor)
+
+
 def _build_permisos(campos, perfil, post):
     result = []
     for campo, label, desc in campos:
@@ -64,108 +107,62 @@ def _build_permisos(campos, perfil, post):
         result.append((campo, label, desc, marcado))
     return result
 
-def _resumen_permisos(usuario):
-    """Para la lista de usuarios (vista 1b). Devuelve (modulos, cobertura):
-      - modulos: 6 dicts {nombre, estado, etiqueta} en orden fijo.
-        estado ∈ {'full', 'scope', 'none'}.
-      - cobertura: {texto, full, scope} calculado a partir de los estados.
-    Refleja la misma lógica de permisos que mostraba la tabla anterior.
+
+def _resumen_permisos(usuario, total_areas, total_areas_mto):
+    """Para el detalle de la lista de usuarios. Devuelve (permisos, cobertura):
+      - permisos: {'areas':  [{nombre, chips}]  → una fila por sistema (paros / mantenimiento),
+                   'grupos': [{nombre, modulos [{nombre, acceso}], con, total, faltan, pct, estado, abierto}]}
+        Grupos y módulos salen de _GRUPOS_PERMISOS. estado ∈ {'full', 'scope', 'none'}.
+        Se abre por defecto solo el primer grupo con acceso parcial.
+      - cobertura: {texto, segmentos} → un segmento por módulo: 'full' (su grupo está completo),
+        'scope' (tiene acceso, grupo parcial) o 'none'.
+    Las áreas salen del prefetch de lista_usuarios: no hace consultas por usuario.
     """
     perfil = get_perfil(usuario)
-    es_total = usuario.is_superuser or (perfil.es_admin if perfil else False)
+    es_total = usuario.is_superuser or bool(perfil and perfil.es_admin)
+    try:
+        mto = usuario.acceso_mto if usuario.acceso_mto.activo else None
+    except AccesoMto.DoesNotExist:
+        mto = None
+    origenes = {'perfil': perfil, 'mto': mto}
 
-    def m(nombre, estado, etiqueta):
-        return {'nombre': nombre, 'estado': estado, 'etiqueta': etiqueta}
+    def chips(areas, total):
+        if es_total or (areas and len(areas) >= total):
+            return [_('Todas las áreas')]
+        return [a.nombre for a in areas]
 
-    modulos = []
+    permisos = {
+        'areas': [
+            {'nombre': _('Áreas de paros'),         'chips': chips(list(perfil.areas_permitidas.all()) if perfil else [], total_areas)},
+            {'nombre': _('Áreas de mantenimiento'), 'chips': chips(list(mto.areas.all()) if mto else [], total_areas_mto)},
+        ],
+        'grupos': [],
+    }
+    segmentos = []
+    for origen, nombre, modulos in _GRUPOS_PERMISOS:
+        obj = origenes[origen]
+        lista = [{'nombre': modulo, 'acceso': es_total or bool(obj and any(_tiene(obj, c) for c in campos))}
+                 for modulo, campos in modulos]
+        con, total = sum(m['acceso'] for m in lista), len(lista)
+        estado = 'full' if con == total else ('none' if con == 0 else 'scope')
+        permisos['grupos'].append({
+            'nombre': nombre, 'modulos': lista, 'con': con, 'total': total, 'faltan': total - con,
+            'pct': round(100 * con / total), 'estado': estado, 'abierto': False,
+        })
+        segmentos += [estado if m['acceso'] else 'none' for m in lista]
 
-    # 1. Dashboard y análisis
-    if es_total:
-        modulos.append(m(_('Dashboard y análisis'), 'full', _('Acceso total')))
-    elif perfil and (perfil.ver_dashboard or perfil.ver_analisis):
-        partes = []
-        if perfil.ver_dashboard:
-            partes.append(_('Dashboard'))
-        if perfil.ver_analisis:
-            partes.append(_('Análisis'))
-        modulos.append(m(_('Dashboard y análisis'), 'scope', ' · '.join(partes)))
-    else:
-        modulos.append(m(_('Dashboard y análisis'), 'none', _('Sin acceso')))
+    parcial = next((g for g in permisos['grupos'] if g['estado'] == 'scope'), None)
+    if parcial:
+        parcial['abierto'] = True
 
-    # 2. Áreas de paros
-    if es_total:
-        modulos.append(m(_('Áreas de paros'), 'full', _('Acceso total')))
-    elif perfil and perfil.areas_permitidas.exists():
-        nombres = ', '.join(a.nombre for a in perfil.areas_permitidas.all())
-        modulos.append(m(_('Áreas de paros'), 'scope', nombres))
-    else:
-        modulos.append(m(_('Áreas de paros'), 'none', _('Sin acceso')))
-
-    # 3. Permisos de paros
-    if es_total:
-        modulos.append(m(_('Permisos de paros'), 'full', _('Acceso total')))
-    elif perfil and (perfil.ver_todos_paros or perfil.crear_paro or perfil.editar_paro or perfil.editar_eliminar_paro):
-        partes = []
-        if perfil.ver_todos_paros:
-            partes.append(_('Ver'))
-        if perfil.crear_paro:
-            partes.append(_('Crear'))
-        if perfil.editar_paro:
-            partes.append(_('Editar'))
-        if perfil.editar_eliminar_paro:
-            partes.append(_('Eliminar'))
-        modulos.append(m(_('Permisos de paros'), 'scope', ' · '.join(partes)))
-    else:
-        modulos.append(m(_('Permisos de paros'), 'none', _('Sin permisos')))
-
-    # 4. Catálogos
-    if es_total:
-        modulos.append(m(_('Catálogos'), 'full', _('Acceso total')))
-    elif perfil and (perfil.ver_catalogos or perfil.gestionar_catalogos):
-        partes = []
-        if perfil.ver_catalogos:
-            partes.append(_('Ver catálogos'))
-        if perfil.gestionar_catalogos:
-            partes.append(_('Importar y exportar'))
-        modulos.append(m(_('Catálogos'), 'scope', ' · '.join(partes)))
-    else:
-        modulos.append(m(_('Catálogos'), 'none', _('Sin acceso')))
-
-    # 5. Producción
-    if es_total:
-        modulos.append(m(_('Producción'), 'full', _('Acceso total')))
-    elif perfil and perfil.areas_produccion.exists():
-        modulos.append(m(_('Producción'), 'scope', _('Indicadores')))
-    else:
-        modulos.append(m(_('Producción'), 'none', _('Sin acceso')))
-
-    # 6. Gestión de MTO
-    if es_total:
-        modulos.append(m(_('Gestión de MTO'), 'full', _('Acceso total')))
-    else:
-        try:
-            am = usuario.acceso_mto
-            if am.pk and am.activo:
-                nombres = ', '.join(a.nombre for a in am.areas.all())
-                modulos.append(m(_('Gestión de MTO'), 'scope', nombres or _('Acceso a MTO')))
-            else:
-                modulos.append(m(_('Gestión de MTO'), 'none', _('Sin acceso')))
-        except AccesoMto.DoesNotExist:
-            modulos.append(m(_('Gestión de MTO'), 'none', _('Sin acceso')))
-
-    full  = sum(1 for x in modulos if x['estado'] == 'full')
-    scope = sum(1 for x in modulos if x['estado'] == 'scope')
-    total = len(modulos)
-    if full == total:
+    con = len([s for s in segmentos if s != 'none'])
+    if es_total or con == len(segmentos):
         texto = _('Acceso total')
-    elif full == 0 and scope == 0:
+    elif con == 0:
         texto = _('Sin accesos')
-    elif full == 0:
-        texto = _('{n} de {t} · alcance específico').format(n=scope, t=total)
     else:
-        texto = _('{f} total · {s} específico').format(f=full, s=scope)
-
-    return modulos, {'texto': texto, 'full': full, 'scope': scope}
+        texto = _('{n} de {t} módulos').format(n=con, t=len(segmentos))
+    return permisos, {'texto': texto, 'segmentos': segmentos}
 
 
 def _iniciales(usuario):
@@ -185,6 +182,37 @@ def _area_asignada(usuario):
     return _('Sin área asignada')
 
 
+def _contadores_filtros(q, area_id, rol_sel, areas):
+    """Contador de cada opción de los filtros Área y Rol de la lista (como en catálogos).
+    Cada filtro cuenta con la búsqueda y el OTRO filtro aplicados, con la misma regla que la lista:
+    administradores y superusuarios entran en todas las áreas. 2 consultas en total."""
+    base = User.objects.all()
+    if q:
+        base = base.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+    usuarios = list(base.values_list('id', 'is_superuser', 'perfil__es_admin'))
+    areas_de = defaultdict(set)
+    for uid, aid in (PerfilUsuario.areas_permitidas.through.objects
+                     .filter(perfilusuario__user__in=base)
+                     .values_list('perfilusuario__user_id', 'area_id')):
+        areas_de[uid].add(str(aid))
+
+    todas = [str(a.id) for a in areas]
+    por_area, por_rol = defaultdict(int), defaultdict(int)
+    for uid, es_super, es_admin in usuarios:
+        total = es_super or bool(es_admin)
+        rol = 'super' if es_super else ('admin' if es_admin else 'especifico')
+        if not rol_sel or rol == rol_sel:                       # Área: con el filtro de rol aplicado
+            por_area[''] += 1
+            if total:
+                por_area['admin'] += 1
+            for aid in (todas if total else areas_de[uid]):
+                por_area[aid] += 1
+        if not area_id or total or (area_id != 'admin' and area_id in areas_de[uid]):   # Rol: con el de área
+            por_rol[''] += 1
+            por_rol[rol] += 1
+    return por_area, por_rol
+
+
 @login_required
 @solo_admin
 def lista_usuarios(request):
@@ -195,9 +223,10 @@ def lista_usuarios(request):
 
     usuarios = (
         User.objects
-        .select_related('perfil')
+        .select_related('perfil', 'acceso_mto')
         .prefetch_related(
-            'perfil__areas_permitidas', 'perfil__areas_produccion', 'acceso_mto__areas',
+            'perfil__areas_permitidas', 'perfil__areas_produccion', 'perfil__areas_hora_hora',
+            'acceso_mto__areas',
         )
         .order_by('username')
     )
@@ -217,7 +246,7 @@ def lista_usuarios(request):
             Q(perfil__areas_permitidas__id=area_id) |
             Q(perfil__es_admin=True) |
             Q(is_superuser=True)
-        )
+        ).distinct()
 
     if rol_sel == 'super':
         usuarios = usuarios.filter(is_superuser=True)
@@ -226,12 +255,33 @@ def lista_usuarios(request):
     elif rol_sel == 'especifico':
         usuarios = usuarios.filter(is_superuser=False).exclude(perfil__es_admin=True)
 
-    areas     = Area.objects.order_by('nombre')
+    areas     = list(Area.objects.order_by('nombre'))
     paginator = Paginator(usuarios, 15)
     page_obj  = paginator.get_page(request.GET.get('page', 1))
+    total_areas_mto = AreaMto.objects.filter(activa=True).count()   # AccesoMto.areas es mto_app.Area, no paros_app.Area
+
+    # Texto del valor elegido en los filtros (FilterSelect); vacío = "Todas" / "Todos".
+    if area_id == 'admin':
+        area_label = _('Administradores')
+    else:
+        area_label = next((a.nombre for a in areas if str(a.id) == area_id), '')
+    rol_label = {'admin':      _('Administrador'),
+                 'especifico': _('Rol específico'),
+                 'super':      _('Super usuario')}.get(rol_sel, '')
+    n_area, n_rol = _contadores_filtros(q, area_id, rol_sel, areas)
+    for a in areas:
+        a.n_usuarios = n_area[str(a.id)]
+    area_n = {'todas': n_area[''], 
+              'admin': n_area['admin'], 
+              'sel':   n_area[area_id]}
+    rol_n  = {'todos':      n_rol[''], 
+              'admin':      n_rol['admin'], 
+              'especifico': n_rol['especifico'],
+              'super':      n_rol['super'], 
+              'sel':        n_rol[rol_sel]}
 
     for u in page_obj:
-        u.modulos, u.cobertura = _resumen_permisos(u)
+        u.permisos, u.cobertura = _resumen_permisos(u, len(areas), total_areas_mto)
         u.iniciales     = _iniciales(u)
         u.area_asignada = _area_asignada(u)
         u.avatar_color  = u.id % 6
@@ -241,12 +291,16 @@ def lista_usuarios(request):
     kpi_acceso  = User.objects.filter(Q(is_superuser=True) | Q(perfil__es_admin=True)).distinct().count()
 
     return render(request, 'login_app/lista_usuarios.html', {
-        'usuarios': page_obj,
-        'page_obj': page_obj,
-        'busqueda': q,
-        'areas':    areas,
-        'area_sel': area_id,
-        'rol_sel':  rol_sel,
+        'usuarios':       page_obj,
+        'page_obj':       page_obj,
+        'busqueda':       q,
+        'areas':          areas,
+        'area_sel':       area_id,
+        'rol_sel':        rol_sel,
+        'area_label':     area_label,
+        'rol_label':      rol_label,
+        'area_n':         area_n,
+        'rol_n':          rol_n,
         'kpi_total':      kpi_total,
         'kpi_acceso':     kpi_acceso,
         'kpi_especifico': kpi_total - kpi_acceso,
@@ -431,10 +485,13 @@ def _guardar_perfil(request, user, areas):
         'ver_inventario', 'editar_inventario', 'eliminar_inventario',
         'ver_seguimiento_refaccion', 'editar_seguimiento_refaccion', 'eliminar_seguimiento_refaccion',
         'ver_seguimiento_servicio', 'editar_seguimiento_servicio', 'eliminar_seguimiento_servicio',
+        'ver_responsables', 'editar_responsables', 'eliminar_responsables',
         'ver_documentacion', 'editar_documentacion', 'eliminar_documentacion',
     ]
     for campo in campos_mto:
-        setattr(acceso_mto, campo, campo in request.POST)
+        # ver_dashboard existe en los dos perfiles; la casilla de MTO usa otro nombre para no pisar la de Paros
+        clave = 'mto_ver_dashboard' if campo == 'ver_dashboard' else campo
+        setattr(acceso_mto, campo, clave in request.POST)
     acceso_mto.save()
     areas_mto_ids = request.POST.getlist('areas_mto')
     acceso_mto.areas.set(areas_mto_ids)

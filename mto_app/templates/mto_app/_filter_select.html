@@ -14,8 +14,10 @@
       todas_label  texto de la opción "todas" ("Todas las áreas")
       todas_meta   texto a la derecha de "todas" (p. ej. "10 vencidas")
       opciones     lista de {value, label, color, meta}
+      sin_todas    True = sin la fila "todas" ni la ✕ para quitar (filtros que siempre tienen un valor:
+                   Área, Período, Mes…). Por omisión False: igual que siempre.
 {% endcomment %}
-<div class="fs{% if valor %} fs-activo{% endif %}" id="{{ fs_id }}" data-fs data-param="{{ name }}">
+<div class="fs{% if valor and not sin_todas %} fs-activo{% endif %}" id="{{ fs_id }}" data-fs data-param="{{ name }}">
     <input type="hidden" name="{{ name }}" value="{{ valor }}">
     <div class="fs-ctl">
         <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="{{ fs_id }}-lista"
@@ -43,7 +45,7 @@
             </span>
             <svg class="fs-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        {% if valor %}
+        {% if valor and not sin_todas %}
         <button type="button" class="fs-x" aria-label="{% blocktrans with l=label|lower %}Quitar filtro de {{ l }}{% endblocktrans %}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -60,14 +62,16 @@
                    aria-label="{% blocktrans with l=label|lower %}Buscar {{ l }}…{% endblocktrans %}">
             {% endif %}
             <ul class="fs-lista" id="{{ fs_id }}-lista" role="listbox" tabindex="-1" aria-label="{{ label }}">
-                <li class="fs-op fs-todas" role="option" id="{{ fs_id }}-op-todas" data-value=""
-                    aria-selected="{% if valor %}false{% else %}true{% endif %}">
-                    <i class="fs-punto" aria-hidden="true"></i>
-                    <span class="fs-nombre">{{ todas_label }}</span>
-                    {% if todas_meta %}<span class="fs-meta">{{ todas_meta }}</span>{% endif %}
-                    <svg class="fs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
-                </li>
-                <li class="fs-sep" role="presentation"></li>
+                {% if not sin_todas %}
+                    <li class="fs-op fs-todas" role="option" id="{{ fs_id }}-op-todas" data-value=""
+                        aria-selected="{% if valor %}false{% else %}true{% endif %}">
+                        <i class="fs-punto" aria-hidden="true"></i>
+                        <span class="fs-nombre">{{ todas_label }}</span>
+                        {% if todas_meta %}<span class="fs-meta">{{ todas_meta }}</span>{% endif %}
+                        <svg class="fs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+                    </li>
+                    <li class="fs-sep" role="presentation"></li>
+                {% endif %}
                 {% for o in opciones %}
                 <li class="fs-op" role="option" id="{{ fs_id }}-op-{{ forloop.counter }}" data-value="{{ o.value }}"
                     aria-selected="{% if o.value == valor %}true{% else %}false{% endif %}">

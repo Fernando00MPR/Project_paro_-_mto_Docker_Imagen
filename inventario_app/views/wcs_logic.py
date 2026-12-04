@@ -3,7 +3,6 @@ Lógica de negocio del Panel de Tareas WCS (Almacén Automático).
 Funciones puras, sin dependencias de Django ni de pandas/openpyxl —
 operan sobre tipos nativos de Python (str, datetime, listas).
 """
-from datetime import datetime, timedelta
 
 GRUPOS_STACKER = {
     "1Z01": "Stacker 1", "1Z02": "Stacker 1",
@@ -57,66 +56,3 @@ def calcular_duracion_min(creado, finalizado):
         return None
     return round((finalizado - creado).total_seconds() / 60, 1)
 
-
-def construir_buckets(desde, hasta, fechas_creado):
-    """
-    desde/hasta: objetos date, o None (ya validados por quien llame).
-    fechas_creado: lista de datetime de las tareas cargadas (columna 'creado').
-    Devuelve (inicio, fin, horas) — 'horas' es una lista de datetime,
-    cada uno el INICIO de un bucket de 1 hora, entre 'inicio' y 'fin'.
-    """
-    if desde:
-        inicio = datetime.combine(desde, datetime.min.time()).replace(hour=6)
-    elif fechas_creado:
-        minimo = min(fechas_creado)
-        inicio = minimo.replace(hour=6, minute=0, second=0, microsecond=0)
-        if minimo < inicio:
-            inicio -= timedelta(days=1)
-    else:
-        return None, None, []
-
-    if hasta:
-        fin = datetime.combine(hasta, datetime.min.time()).replace(hour=6)
-    elif fechas_creado:
-        maximo = max(fechas_creado)
-        fin = maximo.replace(hour=6, minute=0, second=0, microsecond=0)
-        if maximo >= fin:
-            fin += timedelta(days=1)
-    else:
-        return None, None, []
-
-    if fin <= inicio:
-        fin = inicio + timedelta(days=1)
-
-    LIMITE_HORAS = 24 * 90
-    if (fin - inicio).total_seconds() / 3600 > LIMITE_HORAS:
-        fin = inicio + timedelta(hours=LIMITE_HORAS)
-
-    horas = []
-    t = inicio
-    while t < fin:
-        horas.append(t)
-        t += timedelta(hours=1)
-
-    return inicio, fin, horas
-
-
-def construir_histograma_duracion(duraciones):
-    """
-    duraciones: lista de floats (los None se ignoran) — duracion_min de las tareas.
-    """
-    BUCKET, TOPE = 5, 60
-    etiquetas = [f"{i}-{i + BUCKET}" for i in range(0, TOPE, BUCKET)] + [f"{TOPE}+"]
-    conteos = [0] * len(etiquetas)
-    for d in duraciones:
-        if d is None or d < 0:
-            continue
-        idx = len(etiquetas) - 1 if d >= TOPE else int(d // BUCKET)
-        conteos[idx] += 1
-    mejor_idx = max(range(len(conteos)), key=lambda i: conteos[i]) if conteos else None
-    return {
-        "etiquetas": etiquetas,
-        "conteos": conteos,
-        "rango_frecuente": etiquetas[mejor_idx] if mejor_idx is not None and conteos[mejor_idx] else None,
-        "rango_frecuente_count": conteos[mejor_idx] if mejor_idx is not None else 0,
-    }

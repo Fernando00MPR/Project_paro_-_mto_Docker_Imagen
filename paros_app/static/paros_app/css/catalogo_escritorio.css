@@ -1,0 +1,212 @@
+/* catalogo_escritorio.css — Catálogos (equipos, fallas, responsables, moldes), vista de escritorio (≥1024px).
+   Prefijo ce-. Usa las variables de base_menu.html, así que funciona en modo claro y oscuro.
+   Debajo de 1024px el bloque se oculta (.cat-desktop-only en catalogos_movil.css). */
+
+.ce { display: flex; flex-direction: column; gap: 16px; }
+
+/* ── Encabezado de página ── */
+.ce-head { display: flex; align-items: flex-end; gap: 12px; }
+.ce-head-textos { flex: 1; min-width: 0; }
+.ce-titulo { margin: 0; font-size: 22px; font-weight: 600; color: var(--text); }
+.ce-subtitulo { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
+.ce-head-acciones { display: flex; align-items: center; gap: 8px; --ls-h: 40px; }   /* selector de idioma a 40px */
+
+/* ── Buscadores ── */
+.ce-buscar {
+    display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--text-3);
+    transition: border-color .15s, box-shadow .15s;
+}
+.ce-buscar:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in oklab, var(--indigo) 22%, transparent); }
+.ce-buscar input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--text); }
+.ce-buscar input::placeholder { color: var(--text-3); }
+.ce-buscar-global { width: 340px; height: 40px; }
+.ce-buscar-area { flex: 0 1 320px; height: 38px; }
+
+/* ── Resultados del buscador global ── */
+.ce-global { position: relative; }
+.ce-global-lista {
+    position: absolute; z-index: 30; top: 46px; right: 0; width: 100%; max-height: 380px; overflow-y: auto;
+    background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-md);
+    padding: 4px; box-sizing: border-box;
+}
+.ce-global-grupo { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.ce-global-op {
+    width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px;
+    background: transparent; font: inherit; text-align: left; color: var(--text); cursor: pointer;
+}
+.ce-global-op:hover, .ce-global-op:focus-visible { background: var(--indigo-lt); outline: none; }
+.ce-global-cod { flex: none; font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 600; color: var(--indigo-dk); }
+.ce-global-nom { font-size: 13px; overflow-wrap: anywhere; }
+.ce-global-vacio { margin: 0; padding: 12px 10px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* ── Cuerpo: áreas + panel ── */
+.ce-cuerpo { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ce-cuerpo-unico { grid-template-columns: minmax(0, 1fr); }   /* panel a todo lo ancho; el área se elige en la barra */
+.ce-panel { background: var(--white); border: 1px solid var(--border); border-radius: 16px; }
+
+/* ── Encabezado del área ── */
+.ce-panel-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.ce-panel-textos { flex: 1; min-width: 200px; }
+.ce-panel-titulo { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.ce-panel-sub { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
+.ce-panel-acciones { display: flex; align-items: center; gap: 8px; }
+
+/* ── Botones ── */
+.ce-btn {
+    height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 10px;
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    font: inherit; font-size: 13px; text-decoration: none; cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+}
+.ce-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ce-btn-sec { border: 1px solid var(--border); background: var(--white); color: var(--text); }
+.ce-btn-sec:hover { border-color: var(--indigo); color: var(--indigo); }
+.ce-btn-pri { padding: 0 16px; border: 0; background: var(--indigo); color: #fff; font-weight: 600; }
+.ce-btn-pri:hover { background: var(--indigo-dk); }
+.ce-btn-icono { width: 40px; padding: 0; justify-content: center; border: 1px solid var(--border); background: var(--white); color: var(--text-2); }
+.ce-btn-icono:hover { border-color: var(--indigo); color: var(--indigo); }
+.ce-btn[aria-expanded="true"] { border: 1.5px solid var(--indigo); }
+.ce-btn-verde { border: 1px solid #B9E0C8; background: #F6FBF8; color: #22663F; font-weight: 600; }
+[data-theme="dark"] .ce-btn-verde { border-color: rgba(52,211,153,.4); background: rgba(52,211,153,.1); color: #6EE7B7; }
+
+/* ── Menús (Importar / Exportar y ⋯) ── */
+.ce-menu { position: relative; }
+.ce-menu-lista {
+    position: absolute; z-index: 30; top: 46px; right: 0; width: 280px; box-sizing: border-box;
+    background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-md); padding: 4px;
+}
+.ce-menu-lista-angosta { width: 300px; }
+.ce-menu-op {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; box-sizing: border-box;
+    border: 0; border-radius: 8px; background: transparent; font: inherit; text-align: left;
+    color: var(--text); text-decoration: none; cursor: pointer;
+}
+.ce-menu-op:hover, .ce-menu-op:focus-visible { background: var(--indigo-lt); outline: none; }
+.ce-menu-op:disabled { opacity: .45; cursor: not-allowed; background: transparent; }
+.ce-menu-icono { width: 30px; height: 30px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.ce-icono-azul { background: var(--indigo-lt); color: var(--indigo); }
+.ce-icono-verde { background: #E3F3E9; color: #22663F; }
+[data-theme="dark"] .ce-icono-verde { background: rgba(52,211,153,.14); color: #6EE7B7; }
+.ce-icono-gris { background: var(--surface); color: var(--text-2); }
+.ce-menu-label { display: block; font-size: 13px; font-weight: 600; }
+.ce-menu-sub { display: block; font-size: 11px; color: var(--text-2); }
+.ce-menu-peligro { font-size: 13px; color: var(--peligro); }
+.ce-menu-peligro:hover, .ce-menu-peligro:focus-visible { background: var(--peligro-lt); }
+
+/* ── Barra de filtros ── */
+.ce-barra { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.ce-barra-label { margin-left: 6px; font-size: 12px; color: var(--text-2); }
+.ce-pills { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface); }
+.ce-pills button {
+    height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
+    display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer;
+}
+.ce-pills button[aria-checked="true"] { background: var(--white); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(30,32,51,.12); }
+.ce-pills button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.ce-punto { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--peligro-fuerte); }
+
+/* Sub área: FilterSelect de mto_app (filter_select.css / .js) con el aspecto del filtro "Frecuencia" del Plan.
+   .ce-fs-activo lo pone el JS cuando hay una sub área elegida. */
+.ce-fs.fs { flex: none; min-width: 0; }
+.ce-fs .fs-ctl { height: 38px; border-radius: 10px; box-shadow: none; }
+.ce-fs.fs-abierto .fs-ctl { border-color: var(--indigo); box-shadow: inset 0 0 0 .5px var(--indigo); }
+.ce-fs .fs-ctl:has(.fs-btn:focus-visible) { box-shadow: none; outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ce-fs .fs-btn { gap: 8px; padding: 0 10px 0 12px; border-radius: 9px; white-space: nowrap; }
+.ce-fs-l { font-size: 13px; color: var(--text-2); }
+.ce-fs-v { font-size: 13px; font-weight: 600; color: var(--text); }
+.ce-fs-n { padding: 1px 7px; border-radius: 7px; background: var(--indigo-lt); color: var(--indigo-dk); font-size: 11px; font-weight: 700; }
+.ce-fs-activo:not(.fs-abierto) .fs-ctl { border-color: var(--indigo); background: var(--indigo-lt); }
+.ce-fs-activo .ce-fs-v { color: var(--indigo-dk); }
+.ce-fs-activo .ce-fs-n { background: var(--indigo); color: #fff; }
+.ce-fs .fs-capa { width: 260px; }
+.ce-fs .fs-menu { padding: 4px; border-radius: 12px; box-shadow: 0 12px 28px rgba(30,32,51,.14); }
+.ce-fs .fs-op { min-height: 36px; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+.ce-fs .fs-nombre { white-space: normal; overflow-wrap: anywhere; }   /* sin "…": los nombres largos hacen salto de línea */
+.ce-fs .fs-meta { color: var(--text-3); }
+.ce-fs-ok { width: 16px; flex: none; color: var(--indigo); font-weight: 700; visibility: hidden; }
+.ce-fs .fs-op[aria-selected="true"] .ce-fs-ok { visibility: visible; }
+.ce-contador { margin-left: auto; font-size: 13px; color: var(--text-2); }
+
+/* ── Tabla ── */
+/* Desplazamiento horizontal: en paneles angostos la tabla conserva su ancho mínimo y se desliza de lado */
+.ce-tabla-wrap { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ce-tabla-wrap::-webkit-scrollbar { height: 8px; }
+.ce-tabla-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.ce-tabla-wrap::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+.ce-tabla-wrap:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+.ce-tabla { width: 100%; min-width: var(--ce-min, 860px); border-collapse: collapse; table-layout: fixed; font-size: 14px; }   
+.ce-tabla th {
+    padding: 10px 12px; text-align: left; background: var(--surface); color: var(--text-2);
+    font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+}
+.ce-tabla td { padding: 12px; border-top: 1px solid var(--border); color: var(--text); vertical-align: middle; overflow-wrap: anywhere; }
+.ce-tabla th:first-child, .ce-tabla td:first-child { padding-left: 18px; }
+.ce-col-cod  { width: 160px; }
+.ce-col-sub  { width: 200px; }
+.ce-col-crit { width: 170px; }
+.ce-col-tipo   { width: 180px; }
+.ce-col-origen { width: 200px; }
+.ce-tabla th.ce-col-acc { width: 110px; padding-right: 18px; text-align: right; }
+.ce-fila:hover td { background: color-mix(in oklab, var(--surface) 70%, transparent); }
+.ce-fila[hidden], .ce-sin-coincidencias[hidden] { display: none; }
+.ce-codigo { font-family: 'DM Mono', monospace; font-size: 13px; font-weight: 700; color: var(--indigo-dk); }
+.ce-nombre { font-weight: 500; }
+.ce-chip { display: inline-block; padding: 2px 9px; border-radius: 8px; background: var(--surface); color: var(--text-2); font-size: 12px; font-weight: 600; }
+/* Tipo de falla (mismos colores que el celular): Mecánica / Mechanical azul, Operativa / Operational ámbar, resto gris */
+.ce-chip[data-tipo^="mec"]  { background: #E6EBFB; color: #2C44A8; }
+.ce-chip[data-tipo^="oper"] { background: #FCEFD6; color: #8A5A08; }
+[data-theme="dark"] .ce-chip[data-tipo^="mec"]  { background: rgba(99,123,230,.2); color: #AFC0FF; }
+[data-theme="dark"] .ce-chip[data-tipo^="oper"] { background: rgba(217,154,38,.2); color: #F2C46D; }
+.ce-vacio-dato { color: var(--text-3); }
+.ce-crit {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 10px;
+    background: var(--surface); color: var(--text-2); font-size: 12px; font-weight: 600;
+}
+.ce-crit .ce-punto { background: var(--text-3); }
+.ce-crit-si { background: var(--peligro-lt); color: var(--peligro); }
+.ce-crit-si .ce-punto { background: var(--peligro-fuerte); }
+.ce-tabla td.ce-acciones { padding: 8px 18px 8px 12px; text-align: right; white-space: nowrap; }
+.ce-act {
+    width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+}
+.ce-act + .ce-act { margin-left: 6px; }
+.ce-act:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ce-act-editar { background: var(--indigo-lt); color: var(--indigo); }
+.ce-act-editar:hover { background: var(--indigo); color: #fff; }
+.ce-act-eliminar { background: var(--peligro-lt); color: var(--peligro); }
+.ce-act-eliminar:hover { background: var(--peligro-fuerte); color: #fff; }
+.ce-sin-coincidencias td { padding: 24px 12px; text-align: center; font-size: 13px; color: var(--text-2); }
+.ce-link { margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--indigo); text-decoration: underline; cursor: pointer; }
+@keyframes ce-resaltar { from { background: color-mix(in oklab, var(--indigo) 22%, transparent); } to { background: transparent; } }
+.ce-fila-resaltada td { animation: ce-resaltar 1.8s ease-out; }
+
+/* ── Área sin equipos ── */
+.ce-vacio { padding: 56px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.ce-vacio-icono { width: 56px; height: 56px; border-radius: 16px; background: var(--indigo-lt); color: var(--indigo); display: flex; align-items: center; justify-content: center; }
+.ce-vacio-titulo { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.ce-vacio-texto { margin: 0; max-width: 380px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.ce-vacio-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.ce-vacio-botones .ce-btn { height: 38px; }
+
+/* ── Paginación (mismo diseño que Backlog) ── */
+.ce-pag-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.ce-pag-txt { font-size: 13px; color: var(--text-2); }
+.ce-pag-pie .pst { margin-left: auto; }
+.ce-pag { display: flex; align-items: center; gap: 4px; }
+.ce-pag[hidden] { display: none; }
+.ce-pag-b {
+    min-width: 32px; height: 32px; padding: 0 8px; box-sizing: border-box;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text);
+    font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.ce-pag-b:hover:not(:disabled):not(.act) { border-color: var(--indigo); color: var(--indigo); }
+.ce-pag-b.act { background: var(--indigo); border-color: var(--indigo); color: #fff; font-weight: 600; cursor: default; }
+.ce-pag-b:disabled { opacity: .4; cursor: default; }
+.ce-pag-b:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.ce-pag-e { padding: 0 2px; color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) {
+    .ce-fila-resaltada td { animation: none; }
+}

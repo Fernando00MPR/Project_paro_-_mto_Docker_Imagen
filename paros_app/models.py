@@ -77,10 +77,15 @@ class CatalogoFalla(models.Model):
         unique_together = [('area', 'codigo')]
 
 class CatalogoEquipo(models.Model):
+    CRITICIDAD_CHOICES = [
+        ('critico', _('Crítico')),
+        ('no_critico', _('No crítico')),
+    ]
     area   = models.ForeignKey(Area, on_delete=models.CASCADE, related_name='catalogo_equipos', verbose_name=_("Área"))
     codigo = models.CharField(max_length=30, verbose_name=_("Código"))
     equipo = models.CharField(max_length=100, verbose_name=_("Equipo"))
     sub_area = models.CharField(max_length=50, blank=True, verbose_name=_("Sub área")) 
+    criticidad = models.CharField(max_length=10, choices=CRITICIDAD_CHOICES, default='no_critico', verbose_name=_("Criticidad"))
     
     def __str__(self):
         return f"[{self.codigo}] {self.equipo}"

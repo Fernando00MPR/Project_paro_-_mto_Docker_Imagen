@@ -16,7 +16,14 @@ from django.utils.translation import gettext as _
 from ..models import SeguimientoOT, SeguimientoManual, ImagenSeguimiento, Responsable
 from paros_app.models import imagen_subida_valida
 from login_app.permisos import puede_mto
-from .utils import areas_visibles_mto, areas_ids_restringidas, requiere_permiso_json, area_visible, seguimiento_o_404
+from .utils import (
+    areas_visibles_mto, 
+    areas_ids_restringidas, 
+    requiere_permiso_json, 
+    area_visible, 
+    seguimiento_o_404, 
+    iniciales_nombre
+)
 from menu_app.avisos import aviso
 
 
@@ -47,14 +54,6 @@ def _norm(texto):
     """Minúsculas y sin acentos, para que "accion" encuentre "acción"."""
     t = unicodedata.normalize('NFKD', texto or '')
     return ''.join(c for c in t if not unicodedata.combining(c)).lower()
-
-
-def _iniciales(nombre):
-    partes = (nombre or '').split()
-    if not partes:
-        return '?'
-    segunda = partes[1][0] if len(partes) > 1 else (partes[0][1] if len(partes[0]) > 1 else '')
-    return (partes[0][0] + segunda).upper()
 
 
 def dias_vencido(s, hoy):
@@ -269,7 +268,7 @@ def lista_seguimientos(request):
         # Escritorio.
         s.dias_vencido   = dias_vencido(s, hoy)
         s.vencido_fuerte = s.dias_vencido > 30
-        s.iniciales      = _iniciales(s.responsable)
+        s.iniciales      = iniciales_nombre(s.responsable)
         s.fotos          = s.n_fotos
 
     seguimientos_manuales_pagina = list(combinados_page)

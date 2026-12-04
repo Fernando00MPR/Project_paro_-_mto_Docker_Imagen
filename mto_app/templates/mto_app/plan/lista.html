@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/row_action_button.css' %}">
 <link rel="stylesheet" href="{% static 'mto_app/css/plan_escritorio.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan_cronograma.css' %}">
 <link rel="stylesheet" href="{% static 'mto_app/css/historial_acciones.css' %}">
 <link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_range_picker.css' %}">
@@ -62,10 +63,30 @@
     <header class="pe-head">
         <div class="pe-titulos">
             <h1 class="pe-h1">{% trans "Plan de mantenimiento" %}<span class="pm-error" id="pm-seg-err-general" hidden></span></h1>
-            <p class="pe-sub">{% if area_nombre %}{{ area_nombre }} · {% endif %}{% trans "planes registrados por semana" %}</p>
+            <p class="pe-sub">
+                {% if area_nombre %}
+                    {{ area_nombre }} · 
+                {% endif %}
+                {% if vista == 'cronograma' %}
+                    {% blocktrans with n=total_activos_area %}{{ n }} planes · cuándo toca cada tarea en el año{% endblocktrans %}
+                {% else %}
+                    {% trans "planes registrados por semana" %}
+                {% endif %}
+            </p>
         </div>
 
         <div class="pe-acciones">
+
+            <nav class="pe-vistas" aria-label="{% trans 'Vista del plan' %}">
+                <a class="pe-vista" href="?{{ url_vista_lista }}"{% if vista == 'lista' %} aria-current="page"{% endif %}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    {% trans "Lista" %}
+                </a>
+                <a class="pe-vista" href="?{{ url_vista_cronograma }}"{% if vista == 'cronograma' %} aria-current="page"{% endif %}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h8M8 12h10M6 18h7"/></svg>
+                    {% trans "Cronograma" %}
+                </a>
+            </nav>
 
             {% if filtro_semana %}
             <button type="button" class="pe-btn" id="pe-exp-sem"
@@ -128,6 +149,8 @@
             {% include 'menu_app/_language_selector.html' %}
         </div>
     </header>
+
+    <div class="pe-vista-lista"{% if vista == 'cronograma' %} hidden{% endif %}>
 
     <!-- ── Filtros ── -->
     <section class="pe-card pe-filtros" aria-label="{% trans 'Filtros' %}">
@@ -417,6 +440,157 @@
             </nav>
         </footer>
     </section>
+    </div>
+
+    {% if vista == 'cronograma' %}
+    {% comment %}
+        ══ Vista Vista Cronograma (solo escritorio, solo lectura) ══
+        La pinta plan_cronograma.js con el JSON de mto:cronograma_plan (un año ISO). Aquí solo va el esqueleto;
+        filtros, semana, paginación y tarjeta viven en el JS. Los cambios se hacen desde la vista Lista.
+    {% endcomment %}
+        <div class="pg" id="pg" data-url="{% url 'mto:cronograma_plan' %}" data-anio="{{ filtro_anio }}" data-semana="{{ filtro_semana }}">
+
+            <!-- ── Controles: semana (solo resalta), frecuencia, estatus y búsqueda ── -->
+            <section class="pe-card pg-controles" aria-label="{% trans 'Controles del cronograma' %}">
+                <div class="pg-sem">
+                    <button type="button" class="pg-sem-flecha" id="pg-sem-prev" aria-label="{% trans 'Semana anterior' %}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                    </button>
+                    <button type="button" class="pg-sem-centro" id="pg-sem-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-sem-pop">
+                        <span class="pg-sem-t1" id="pg-sem-t1"></span>
+                        <span class="pg-sem-t2" id="pg-sem-t2"></span>
+                    </button>
+                    <button type="button" class="pg-sem-flecha" id="pg-sem-next" aria-label="{% trans 'Semana siguiente' %}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <div class="pg-pop pg-sem-pop" id="pg-sem-pop" role="dialog" aria-label="{% trans 'Elegir semana' %}" hidden>
+                        <div class="pg-sem-anio">
+                            <button type="button" class="pg-sem-a" id="pg-anio-prev" aria-label="{% trans 'Año anterior' %}">‹</button>
+                            <b id="pg-anio-t"></b>
+                            <button type="button" class="pg-sem-a" id="pg-anio-next" aria-label="{% trans 'Año siguiente' %}">›</button>
+                        </div>
+                        <div class="pg-sem-grid" id="pg-sem-grid"></div>
+                        <div class="pg-sem-pie">
+                            <span class="pg-globo-ley" aria-hidden="true"></span>{% trans "OTs programadas en la semana" %}
+                            <button type="button" class="pg-chico" id="pg-esta-semana">{% trans "Esta semana" %}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pg-filtro" id="pg-frec">
+                    <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-frec-menu">
+                        <span class="pg-filtro-l">{% trans "Frecuencia" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
+                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <ul class="pg-pop pg-menu" id="pg-frec-menu" role="listbox" aria-label="{% trans 'Frecuencia' %}" hidden></ul>
+                </div>
+
+                <div class="pg-filtro" id="pg-est">
+                    <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-est-menu">
+                        <span class="pg-filtro-l">{% trans "Estatus" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
+                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <ul class="pg-pop pg-menu" id="pg-est-menu" role="listbox" aria-label="{% trans 'Estatus' %}" hidden></ul>
+                </div>
+
+                <div class="pg-filtro" id="pg-cols">
+                    <button type="button" class="pg-filtro-btn" id="pg-cols-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-cols-pop">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                        <span class="pg-filtro-l">{% trans "Columnas" %}</span><span class="pg-filtro-n" id="pg-cols-n" hidden></span>
+                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="pg-pop pg-cols-pop" id="pg-cols-pop" role="dialog" aria-label="{% trans 'Mostrar columnas' %}" hidden>
+                        <div class="pe-cols-cab"><b>{% trans "Mostrar columnas" %}</b><span id="pg-cols-de"></span></div>
+                        <div class="pe-cols-cuerpo">
+                            <label class="pe-col-op" data-col="cod"><input type="checkbox"> {% trans "Código" %}</label>
+                            <label class="pe-col-op" data-col="rut"><input type="checkbox"> {% trans "Rutina" %}</label>
+                            <label class="pe-col-op" data-col="act"><input type="checkbox"> {% trans "Actividad" %}</label>
+                            <label class="pe-col-op" data-col="dur"><input type="checkbox"> {% trans "Duración" %}</label>
+                            <label class="pe-col-op" data-col="frec"><input type="checkbox"> {% trans "Frecuencia" %}</label>
+                            <div class="pe-cols-grupo">{% trans "Ancho de la actividad" %}</div>
+                            <div class="pg-ancho" id="pg-ancho" role="radiogroup" aria-label="{% trans 'Ancho de la actividad' %}">
+                                <button type="button" role="radio" data-ancho="normal" aria-checked="false">{% trans "Normal" %}</button>
+                                <button type="button" role="radio" data-ancho="amplio" aria-checked="true">{% trans "Amplio" %}</button>
+                            </div>
+                        </div>
+                        <div class="pe-cols-pie">
+                            <button type="button" class="pe-link" id="pg-cols-reset">{% trans "Restablecer" %}</button>
+                            <button type="button" class="pe-btn pe-btn-primario pe-btn-chico" id="pg-cols-listo">{% trans "Listo" %}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pg-fsem" id="pg-fsem" hidden>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                    <span id="pg-fsem-t"></span>
+                    <span class="pg-fsem-r" id="pg-fsem-r"></span>
+                    <button type="button" class="pg-fsem-x" id="pg-fsem-x" aria-label="{% trans 'Quitar filtro de semana' %}" title="{% trans 'Quitar filtro de semana' %}">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                    </button>
+                </div>
+
+                <label class="pg-buscar">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" id="pg-buscar" autocomplete="off" placeholder="{% trans 'Código, equipo o rutina' %}" aria-label="{% trans 'Código, equipo o rutina' %}">
+                </label>
+            </section>
+
+            <!-- ── Diagrama: columna fija de tareas + semanas con scroll horizontal ── -->
+            <section class="pe-card pg-card" aria-labelledby="pg-titulo">
+                <div class="pg-top">
+                    <h2 class="pg-titulo" id="pg-titulo"></h2>
+                    <span class="pg-subt" id="pg-subt"></span>
+                    <button type="button" class="pg-chico" id="pg-ir-hoy"></button>
+                    <ul class="pg-ley" aria-label="{% trans 'Leyenda' %}">
+                        <li><i class="pg-b pg-b-done" aria-hidden="true"></i>{% trans "Cerrada" %}</li>
+                        <li><i class="pg-b pg-b-pend" aria-hidden="true"></i>{% trans "Pendiente" %}</li>
+                        <li><i class="pg-b pg-b-miss" aria-hidden="true"></i>{% trans "No realizada" %}</li>
+                        <li><i class="pg-b pg-b-canc" aria-hidden="true"></i>{% trans "Cancelada" %}</li>
+                        <li><i class="pg-b pg-b-open" aria-hidden="true"></i>{% trans "Abierta · esta semana" %}</li>
+                        <li><i class="pg-b pg-b-plan" aria-hidden="true"></i>{% trans "Programada" %}</li>
+                    </ul>
+                </div>
+                <div class="pg-cuerpo" id="pg-cuerpo">
+                    <div class="pg-fijo" id="pg-fijo"></div>
+                    <div class="pg-scroll" id="pg-scroll" role="region" tabindex="0" aria-label="{% trans 'Semanas: desplázate horizontalmente' %}">
+                        <div class="pg-grid" id="pg-grid"></div>
+                    </div>
+                </div>
+                <p class="pg-estado" id="pg-estado" role="status"></p>
+                <footer class="pg-pie">
+                    <span class="pg-mostrando" id="pg-mostrando"></span>
+                    <div class="pg-porpag">
+                        <span id="pg-porpag-l">{% trans "Por página" %}</span>
+                        <div class="pg-seg" id="pg-porpag" role="radiogroup" aria-labelledby="pg-porpag-l">
+                            <button type="button" role="radio" data-n="10" aria-checked="true">10</button>
+                            <button type="button" role="radio" data-n="25" aria-checked="false">25</button>
+                            <button type="button" role="radio" data-n="50" aria-checked="false">50</button>
+                        </div>
+                    </div>
+                    <nav class="pg-pag" id="pg-pag" aria-label="{% trans 'Paginación' %}"></nav>
+                </footer>
+            </section>
+            <p class="pg-nota">{% trans "Selecciona un bloque para ver el plan, la semana, la duración y la frecuencia, o abrir su registro." %}</p>
+
+            <!-- ── Tarjeta de detalle de la OT (una sola; la coloca el JS junto al bloque) ── -->
+            <div class="pg-tarjeta" id="pg-tarjeta" role="dialog" aria-labelledby="pg-t-codigo" hidden>
+                <div class="pg-t-head">
+                    <div class="pg-t-tit">
+                        <p class="pg-t-codigo" id="pg-t-codigo"></p>
+                        <p class="pg-t-act" id="pg-t-act"></p>
+                    </div>
+                    <button type="button" class="pg-t-x" id="pg-t-x" aria-label="{% trans 'Cerrar' %}">✕</button>
+                </div>
+                <span class="pg-t-st" id="pg-t-st"></span>
+                <dl class="pg-t-datos" id="pg-t-datos"></dl>
+                <button type="button" class="pg-t-abrir" id="pg-t-abrir">
+                    {% trans "Abrir registro" %}
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                </button>
+            </div>
+        </div>
+    {% endif %}
+
 </div>
 
 <!-- ═══ Vista de celular (≤767px) — ver plan_movil.css / .js ═══ -->
@@ -1532,7 +1706,6 @@ window.PSF_I18N = {
     crearSeguimiento:  "{% trans 'Crear seguimiento' %}",
     sinRegistro:       "{% trans 'Sin registro' %}",
     errProblema:       "{% trans 'Describe el problema' %}",
-    errAccion:         "{% trans 'Describe la acción realizada' %}",
     errResp:           "{% trans 'Elige un responsable de la lista' %}",
     guardando:         "{% trans 'Guardando…' %}",
     errorGuardar:      "{% trans 'No se pudo guardar. Intenta de nuevo.' %}",
@@ -1553,7 +1726,6 @@ window.PSF_I18N = {
 window.PE_I18N = {
     semana:        "{% trans 'Semana {n} · {a}' %}",
     semanaCorta:   "{% trans 'Semana {n}' %}",
-    exportando:    "{% trans 'Generando archivo…' %}",
     descargado:    "{% trans 'Archivo descargado' %}",
     errorArchivo:  "{% trans 'No se pudo generar el archivo' %}",
     errorTiempo:   "{% trans 'La exportación tardó más de 2 minutos.' %}",
@@ -1570,7 +1742,6 @@ window.PE_I18N = {
     tareas:        "{% trans '{n} tareas' %}",
     tarea1:        "{% trans '1 tarea' %}",
     personas:      "{% trans '{n} personas' %}",
-    persona1:      "{% trans '1 persona' %}",
     delTotal:      "{% trans 'del total' %}",
     deCap:         "{% trans 'de {c} h' %}",
     capRef:        "{% trans 'Capacidad de referencia: {c} h por persona' %}",
@@ -1606,6 +1777,76 @@ window.PE_CFG = {
 
 };
 </script>
+{% if vista == 'cronograma' %}
+<script>
+/* Textos de la vista Cronograma (plan_cronograma.js). Los {n}, {a}… los reemplaza el JS. */
+window.PG_I18N = {
+    semana:      "{% blocktrans with n='{n}' a='{a}' %}Semana {{ n }} · {{ a }}{% endblocktrans %}",
+    semanaTip:   "{% blocktrans with n='{n}' r='{r}' k='{k}' %}Semana {{ n }} · {{ r }} · {{ k }} OTs{% endblocktrans %}",
+    titulo:      "{% blocktrans with a='{a}' %}Programación {{ a }}{% endblocktrans %}",
+    sub:         "{% blocktrans with n='{n}' %}{{ n }} tareas · cada bloque es una OT en esa semana{% endblocktrans %}",
+    sub1:        "{% trans '1 tarea · cada bloque es una OT en esa semana' %}",
+    irHoy:       "{% blocktrans with n='{n}' %}Ir a hoy · S{{ n }}{% endblocktrans %}",
+    colPlan:     "{% trans 'Plan de mantenimiento' %}",
+    colCod:      "{% trans 'Código' %}",
+    colAct:      "{% trans 'Actividad' %}",
+    colDur:      "{% trans 'Duración' %}",
+    colFrec:     "{% trans 'Frecuencia' %}",
+    colRut:      "{% trans 'Rutina' %}",
+    columnasDe:  "{% blocktrans with n='{n}' t='{t}' %}{{ n }} de {{ t }}{% endblocktrans %}",
+    hoy:         "{% trans 'HOY' %}",
+    otN:         "{% blocktrans with n='{n}' %}{{ n }} OT{% endblocktrans %}",
+    grupoTip:    "{% blocktrans with p='{p}' n='{n}' k='{k}' h='{h}' %}{{ p }} · S{{ n }} · {{ k }} OTs · {{ h }}{% endblocktrans %}",
+    plan:        "{% blocktrans with n='{n}' %}Plan {{ n }}{% endblocktrans %}",
+    sinPlan:     "{% trans 'Sin plan' %}",
+    todas:       "{% trans 'Todas' %}",
+    todos:       "{% trans 'Todos' %}",
+    cada1:       "{% blocktrans with f='{f}' %}{{ f }} · cada semana{% endblocktrans %}",
+    cadaN:       "{% blocktrans with f='{f}' n='{n}' %}{{ f }} · cada {{ n }} semanas{% endblocktrans %}",
+    st: {
+        done: "{% trans 'Cerrada' %}",
+        pend: "{% trans 'Pendiente' %}",
+        miss: "{% trans 'No realizada' %}",
+        canc: "{% trans 'Cancelada' %}",
+        open: "{% trans 'Abierta' %}",
+        plan: "{% trans 'Programada' %}"
+    },
+    d: {
+        ot:        "{% trans 'No. de OT' %}",
+        plan:      "{% trans 'Plan' %}",
+        equipo:    "{% trans 'Equipo' %}",
+        locacion:  "{% trans 'Locación' %}",
+        semana:    "{% trans 'Semana' %}",
+        duracion:  "{% trans 'Duración' %}",
+        frecuencia:"{% trans 'Frecuencia' %}",
+        cerrada:   "{% trans 'Cerrada el' %}",
+        por:       "{% trans 'Cerrada por' %}",
+        proxima:   "{% trans 'Próxima' %}"
+    },
+    sinNo:       "{% trans 'Sin número: fuera de la frecuencia' %}",
+    deAnio:      "{% blocktrans with n='{n}' a='{a}' %}S{{ n }} de {{ a }}{% endblocktrans %}",
+    carga:       "{% trans 'Carga por semana' %}",
+    cargaSub:    "{% blocktrans with c='{c}' %}Horas programadas · capacidad {{ c }} h{% endblocktrans %}",
+    cargaSubSin: "{% trans 'Horas programadas' %}",
+    cargaTip:    "{% blocktrans with n='{n}' h='{h}' %}S{{ n }} · {{ h }} programadas{% endblocktrans %}",
+    arriba:      "{% trans 'arriba de la capacidad' %}",
+    mostrando:   "{% blocktrans with a='{a}' b='{b}' n='{n}' %}Mostrando <b>{{ a }}–{{ b }}</b> de <b>{{ n }}</b> tareas{% endblocktrans %}",
+    sinTareas:   "{% trans 'No hay tareas con estos filtros.' %}",
+    cargandoAnio:"{% trans 'Cargando la programación del año' %}",
+    errorCarga:  "{% trans 'No se pudo cargar la programación' %}",
+    revisa:      "{% trans 'Revisa tu conexión e inténtalo de nuevo' %}",
+    paginaAnt:   "{% trans 'Página anterior' %}",
+    paginaSig:   "{% trans 'Página siguiente' %}",
+    pagina:      "{% blocktrans with n='{n}' %}Página {{ n }}{% endblocktrans %}",
+    wfHint:      "{% blocktrans with n='{n}' %}Mostrar solo las tareas con OT en S{{ n }}{% endblocktrans %}",
+    wfRemove:    "{% blocktrans with n='{n}' %}Quitar filtro de S{{ n }}{% endblocktrans %}",
+    wfChip:      "{% blocktrans with n='{n}' %}Solo <b>S{{ n }}</b>{% endblocktrans %}",
+    wfSub:       "{% blocktrans with n='{n}' w='{w}' %}{{ n }} tareas con OT en S{{ w }} · clic en la semana para quitar el filtro{% endblocktrans %}",
+    wfSub1:      "{% blocktrans with w='{w}' %}1 tarea con OT en S{{ w }} · clic en la semana para quitar el filtro{% endblocktrans %}"
+};
+</script>
+<script src="{% static 'mto_app/js/plan_cronograma.js' %}" defer></script>
+{% endif %}
 <script src="{% static 'menu_app/js/page_size_toggle.js' %}"></script>
 <script src="{% static 'mto_app/js/plan_tarea.js' %}"></script>
 <script src="{% static 'mto_app/js/plan_escritorio.js' %}?v=1"></script>
@@ -1691,38 +1932,36 @@ window.RT_CFG = {
     csrf:        "{{ csrf_token }}"
 };
 window.RT_I18N = {
-    cargando:       "{% trans 'Cargando…' %}",
-    error:          "{% trans 'No se pudieron cargar las rutinas' %}",
-    sinAreaTit:     "{% trans 'Falta el área' %}",
-    sinArea:        "{% trans 'Elige un área para importar rutinas' %}",
-    eligePlan:      "{% trans 'Elige el número de plan…' %}",
-    importar:       "{% trans 'Importar' %}",
-    importando:     "{% trans 'Importando…' %}",
-    reemplazar:     "{% trans 'Reemplazar rutina' %}",
-    existe:         "{% trans 'Ya existe {codigo} con {n} pasos. ¿Reemplazarla? Se borrarán sus pasos actuales y se cargarán los del archivo.' %}",
-    revisando:      "{% trans 'Revisando…' %}",
-    subido:         "{% trans '{tamano} · subido' %}",
-    pasosDetectados:"{% trans '{n} pasos detectados (Seq {min}–{max})' %}",
-    codigoArea:     "{% trans 'Código {codigo} · {area}' %}",
-    yaExiste:       "{% trans 'Ya existe {codigo} con {n} pasos: se reemplazará' %}",
-    verPrevia:      "{% trans 'Ver vista previa' %}",
-    ocultarPrevia:  "{% trans 'Ocultar vista previa' %}",
-    cambiarArchivo: "{% trans 'Cambiar archivo' %}",
-    elegirOtro:     "{% trans 'Elegir otro archivo' %}",
-    plantilla:      "{% trans 'Descargar plantilla' %}",
-    noSePuede:      "{% trans 'No se puede importar' %}",
-    masErrores:     "{% trans 'y {k} más…' %}",
-    quitar:         "{% trans 'Quitar archivo' %}",
-    sinDetalle:     "{% trans 'Sin detalle' %}",
-    anuncioListo:   "{% trans 'Archivo listo: {n} pasos detectados' %}",
-    anuncioError:   "{% trans 'No se puede importar: {k} errores' %}",
-    soloExcel:      "{% trans 'Solo archivos de Excel' %}",
-    suelta:         "{% trans 'Suelta el archivo para subirlo' %}",
-    errorRevisar:   "{% trans 'No se pudo revisar el archivo. Intenta de nuevo.' %}",
+    cargando:          "{% trans 'Cargando…' %}",
+    error:             "{% trans 'No se pudieron cargar las rutinas' %}",
+    sinAreaTit:        "{% trans 'Falta el área' %}",
+    sinArea:           "{% trans 'Elige un área para importar rutinas' %}",
+    eligePlan:         "{% trans 'Elige el número de plan…' %}",
+    importar:          "{% trans 'Importar' %}",
+    importando:        "{% trans 'Importando…' %}",
+    reemplazar:        "{% trans 'Reemplazar rutina' %}",
+    existe:            "{% trans 'Ya existe {codigo} con {n} pasos. ¿Reemplazarla? Se borrarán sus pasos actuales y se cargarán los del archivo.' %}",
+    revisando:         "{% trans 'Revisando…' %}",
+    subido:            "{% trans '{tamano} · subido' %}",
+    pasosDetectados:   "{% trans '{n} pasos detectados (Seq {min}–{max})' %}",
+    codigoArea:        "{% trans 'Código {codigo} · {area}' %}",
+    yaExiste:          "{% trans 'Ya existe {codigo} con {n} pasos: se reemplazará' %}",
+    verPrevia:         "{% trans 'Ver vista previa' %}",
+    ocultarPrevia:     "{% trans 'Ocultar vista previa' %}",
+    cambiarArchivo:    "{% trans 'Cambiar archivo' %}",
+    elegirOtro:        "{% trans 'Elegir otro archivo' %}",
+    plantilla:         "{% trans 'Descargar plantilla' %}",
+    noSePuede:         "{% trans 'No se puede importar' %}",
+    masErrores:        "{% trans 'y {k} más…' %}",
+    quitar:            "{% trans 'Quitar archivo' %}",
+    sinDetalle:        "{% trans 'Sin detalle' %}",
+    anuncioListo:      "{% trans 'Archivo listo: {n} pasos detectados' %}",
+    anuncioError:      "{% trans 'No se puede importar: {k} errores' %}",
+    soloExcel:         "{% trans 'Solo archivos de Excel' %}",
+    suelta:            "{% trans 'Suelta el archivo para subirlo' %}",
+    errorRevisar:      "{% trans 'No se pudo revisar el archivo. Intenta de nuevo.' %}",
     confirmaReemplazo: "{% trans 'Ya existe {codigo} con {m} pasos. ¿Reemplazarla por {n} pasos?' %}",
-    descartar:         "{% trans '¿Descartar la importación?' %}",   
-    errPlan:           "{% trans 'Elige el número de plan' %}",
-    errArchivo:        "{% trans 'Elige el archivo de Excel' %}",
+    descartar:         "{% trans '¿Descartar la importación?' %}",  
     errMotivo:         "{% trans 'Escribe el motivo' %}",
     errorGuardar:      "{% trans 'No se pudo importar. Intenta de nuevo.' %}",
     errorEliminar:     "{% trans 'No se pudo eliminar. Intenta de nuevo.' %}",
@@ -1777,17 +2016,9 @@ window.PLAN_MOVIL = {
         errorCargarTit:   "{% trans 'No se pudo cargar' %}",
         cargarN:          "{% trans 'Cargar {n} más · quedan {m}' %}",
         palabraEliminar:  "{% trans 'ELIMINAR' %}",
-        programadas:      "{% trans 'Programadas {anio}' %}",
-        progValor:        "{% trans '{n} · {k} hechas' %}",
         sinSemanas:       "{% trans 'Esta tarea no tiene semanas programadas en este año.' %}",
         ariaSemana:       "{% trans 'Semana {n}, {estado}' %}",
         seleccionada:     "{% trans 'seleccionada' %}",
-        est_completada:   "{% trans 'completada' %}",
-        est_pendiente:    "{% trans 'pendiente' %}",
-        est_reagendada:   "{% trans 'reagendada' %}",
-        est_cancelada:    "{% trans 'cancelada' %}",
-        est_vacio:        "{% trans 'sin generar' %}",
-        semanaRango:      "{% trans 'Semana {n} · {rango} {anio}' %}",
         guardarS:         "{% trans 'Guardar S{n}' %}",
         registroGuardado: "{% trans 'Ejecución guardada' %}",
         registroSemana:   "{% trans 'Semana {n}' %}",
@@ -1895,7 +2126,6 @@ window.PLAN_MOVIL_DET = {
     segGuardar:         "{% trans 'Guardar cambios' %}",
     segCrear:           "{% trans 'Crear seguimiento' %}",
     errProblema:        "{% trans 'Describe el problema' %}",
-    errAccion:          "{% trans 'Describe la acción realizada' %}",
     segGuardado:        "{% trans 'Cambios guardados' %}",
     segCreado:          "{% trans 'Seguimiento {orden} creado' %}",
     segEliminar:        "{% trans 'Eliminar seguimiento' %}",

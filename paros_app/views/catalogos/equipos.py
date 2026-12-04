@@ -1,22 +1,101 @@
-import csv
-import io
+import unicodedata
+from collections import Counter
+from copy import copy
+from pathlib import Path
 import openpyxl
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db import transaction
 from django.db.models import Count, Q
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 from menu_app.avisos import aviso
 
 from ...models import Area, CatalogoEquipo
 from ...views.utils import _excel_response, _estilo_cabecera, _nombre_bilingue
 from login_app.permisos import permiso_requerido, get_perfil
-from openpyxl.styles import Alignment
+from openpyxl.styles import Alignment, Border, Side
+from openpyxl.drawing.image import Image as ImagenExcel
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.utils.units import pixels_to_EMU
+from . import importar
+
+# Formato "Equipo Crítico" (MTM-MX-005) que se llena al exportar con el botón del área
+FORMATO_EQUIPO_CRITICO = Path(__file__).resolve().parents[2] / 'static' / 'paros_app' / 'MTM-MX-005.xlsx'
+# Etiqueta "MTM-MX-005 / Versión: 00" que va en la esquina superior izquierda (A1)
+ETIQUETA_VERSION = FORMATO_EQUIPO_CRITICO.with_name('Version.png')
+
+def _leer_criticidad(valor):
+    """Criticidad escrita en un Excel/CSV → 'critico' / 'no_critico'. Acepta español o inglés, con o sin acento
+    ("Crítico", "No critico", "Critical", "Non-critical", "Sí", "No"). Vacío → '' (no se cambia la que ya tenga
+    el equipo; uno nuevo queda "No crítico"). Lo que no se reconoce → None (error en esa fila)."""
+    texto = unicodedata.normalize('NFKD', str(valor or ''))
+    texto = ''.join(c for c in texto if not unicodedata.combining(c)).lower().replace('-', ' ').replace('_', ' ')
+    texto = ' '.join(texto.split())
+    if not texto:
+        return ''
+    if texto in ('critico', 'critical', 'si', 'yes'):
+        return 'critico'
+    if texto in ('no critico', 'non critical', 'not critical', 'no'):
+        return 'no_critico'
+    return None
+
+
+# ── Importar (modal de 3 pasos, ver catalogos/importar.py) ──
+def _validar_equipo(v, errores, avisos, marcas):
+    if not v['equipo_es']:
+        errores.append(_("Falta el nombre del equipo en español."))
+        marcas['equipo_es'] = 'err'
+    if v['equipo_es'] and 'equipo_en' in v and not v['equipo_en']:
+        avisos.append(_("Equipment (inglés) vacío: en inglés se mostrará el texto en español."))
+        marcas['equipo_en'] = 'warn'
+    if v.get('sub_es') and 'sub_en' in v and not v['sub_en']:
+        avisos.append(_("Sub area (inglés) vacía: en inglés se mostrará la sub área en español."))
+        marcas['sub_en'] = 'warn'
+    if 'criticidad' in v:
+        clave = _leer_criticidad(v['criticidad'])
+        if clave is None:
+            errores.append(_("Criticidad «{valor}» no válida. Usa «Crítico» o «No crítico».").format(valor=v['criticidad']))
+            marcas['criticidad'] = 'err'
+        else:
+            v['criticidad'] = clave          # critico / no_critico, o '' (vacía: no cambia la del equipo)
+
+
+def _extra_equipos(filas):
+    """Resumen del paso 1: cuántos críticos y cuántas sub áreas distintas trae el archivo."""
+    validas = [f['valores'] for f in filas if f['estado'] != 'err']
+    c = sum(1 for v in validas if v.get('criticidad') == 'critico')
+    s = len({v['sub_es'].lower() for v in validas if v.get('sub_es')})
+    return (ngettext("{n} crítico", "{n} críticos", c).format(n=c) + ' · '
+            + ngettext("{n} sub área", "{n} sub áreas", s).format(n=s))
+
+
+IMPORTAR_EQUIPOS = {
+    'modelo': CatalogoEquipo, 'campo_codigo': 'codigo', 'hoja': 'Equipos',
+    'url_catalogo': 'paros:catalogo_equipos',
+    # "plantilla" es el encabezado del Excel de la plantilla; "alias" acepta también los del Excel de Exportar
+    'columnas': [
+        {'campo': 'codigo',     'requerida': True, 'plantilla': 'Código', 'etiqueta': gettext_lazy('Código'),
+         'alias': ['codigo'], 'max': 30, 'ancho_excel': 14},
+        {'campo': 'equipo_es',  'requerida': True, 'plantilla': 'Equipo (español)', 'etiqueta': gettext_lazy('Equipo (español)'),
+         'alias': ['equipo_es', 'equipo (es)', 'equipo'], 'max': 100, 'ancho_excel': 38},
+        {'campo': 'equipo_en',  'plantilla': 'Equipment (inglés)', 'etiqueta': gettext_lazy('Equipment (inglés)'),
+         'alias': ['equipment (ingles)', 'equipo_en', 'equipo (en)', 'equipment (en)'], 'max': 100, 'ancho_excel': 38},
+        {'campo': 'sub_es',     'plantilla': 'Sub área (español)', 'etiqueta': gettext_lazy('Sub área (español)'),
+         'alias': ['sub_area_es', 'sub área (es)', 'sub area (es)', 'sub area es', 'sub_area', 'sub área'], 'max': 50, 'ancho_excel': 24},
+        {'campo': 'sub_en',     'plantilla': 'Sub area (inglés)', 'etiqueta': gettext_lazy('Sub area (inglés)'),
+         'alias': ['sub area (ingles)', 'sub_area_en', 'sub área (en)', 'sub area (en)', 'sub area en'], 'max': 50, 'ancho_excel': 24},
+        {'campo': 'criticidad', 'plantilla': 'Criticidad', 'etiqueta': gettext_lazy('Criticidad'),
+         'alias': ['criticality'], 'ancho_excel': 16},
+    ],
+    'traducidos': {'equipo': ('equipo_es', 'equipo_en'), 'sub_area': ('sub_es', 'sub_en')},
+    'simples':    {'criticidad': ('criticidad', True)},     # vacía: no cambia la del equipo (uno nuevo queda "No crítico")
+    'validar':    _validar_equipo,
+    'extra':      _extra_equipos,
+}
 
 
 @login_required
@@ -24,13 +103,39 @@ from openpyxl.styles import Alignment
 def catalogo_equipos_general(request):
     perfil = get_perfil(request.user)
     q     = request.GET.get('q', '').strip()
-    areas = Area.objects.prefetch_related('catalogo_equipos').annotate(num_equipos=Count('catalogo_equipos')).all()
+    areas = Area.objects.prefetch_related('catalogo_equipos').annotate(
+        num_equipos=Count('catalogo_equipos'),
+        num_criticos=Count('catalogo_equipos', 
+        filter=Q(catalogo_equipos__criticidad='critico')),
+    )
     if not (request.user.is_superuser or (perfil and perfil.es_admin)):
         if perfil and perfil.areas_permitidas.exists():
             areas = areas.filter(id__in=perfil.areas_permitidas.all())
         else:
             areas = areas.none()
+
+    # Escritorio: nombre corto en la lista de áreas ("Mantenimiento AWH" → "AWH") y área abierta al cargar
+    areas = list(areas)
+    for a in areas:
+        nombre = a.nombre or ''
+        for prefijo in ('mantenimiento ', 'maintenance '):
+            if nombre.lower().startswith(prefijo):
+                nombre = nombre[len(prefijo):]
+                break
+        a.nombre_corto = nombre
+        # Sub áreas del área con su número de equipos, para el filtro (usa los equipos del prefetch: sin consultas extra)
+        conteo = Counter(eq.sub_area for eq in a.catalogo_equipos.all() if eq.sub_area)
+        a.sub_areas = sorted(conteo.items(), key=lambda x: x[0].lower())
+    ids = [a.id for a in areas]
+    try:
+        area_sel = int(request.GET.get('area', ''))
+    except ValueError:
+        area_sel = None
+    if area_sel not in ids:
+        area_sel = next((a.id for a in areas if a.num_equipos), ids[0] if ids else None)
+
     page_obj = None
+
     if q:
         qs = CatalogoEquipo.objects.select_related('area').order_by('area__nombre', 'codigo')
         if not (request.user.is_superuser or (perfil and perfil.es_admin)):
@@ -44,6 +149,8 @@ def catalogo_equipos_general(request):
         'page_obj':        page_obj,
         'areas':           areas,
         'q':               q,
+        'area_sel':        area_sel,
+        'total_equipos':   sum(a.num_equipos for a in areas),
         'puede_gestionar': es_admin or (perfil and perfil.gestionar_catalogos),
         'puede_agregar':   es_admin or (perfil and perfil.agregar_catalogo_equipo),
         'puede_editar':    es_admin or (perfil and perfil.editar_catalogo_equipo),
@@ -63,203 +170,16 @@ def limpiar_equipos_area(request, area_id):
 
 @login_required
 @permiso_requerido('gestionar_catalogos')
-def importar_equipos(request):
-    errores = []
-    resumen = None
-
-    if request.method == 'POST':
-        archivo = request.FILES.get('archivo')
-        modo    = request.POST.get('modo', 'agregar')
-        if not archivo:
-            errores.append("Selecciona un archivo Excel.")
-        else:
-            nombre = archivo.name.lower()
-            filas  = []
-            try:
-                if nombre.endswith(('.xlsx', '.xls')):
-                    wb   = openpyxl.load_workbook(archivo, read_only=True, data_only=True)
-                    ws   = wb.active
-                    rows = list(ws.iter_rows(values_only=True))
-                    for i, row in enumerate(rows[1:], start=2):
-                        if not any(row): continue
-                        codigo      = str(row[0] or '').strip() if len(row) > 0 else ''
-                        nombre_area = str(row[1] or '').strip() if len(row) > 1 else ''
-                        equipo_es   = str(row[2] or '').strip() if len(row) > 2 else ''
-                        equipo_en   = str(row[3] or '').strip() if len(row) > 3 else ''
-                        sub_area_es = str(row[4] or '').strip() if len(row) > 4 else ''
-                        sub_area_en = str(row[5] or '').strip() if len(row) > 5 else ''
-                        if not codigo or not nombre_area or not equipo_es:
-                            errores.append(f"Fila {i}: código, área y equipo (ES) son obligatorios.")
-                            continue
-                        filas.append((codigo, nombre_area, equipo_es, equipo_en, sub_area_es, sub_area_en))
-                elif nombre.endswith('.csv'):
-                    contenido = archivo.read().decode('utf-8-sig')
-                    reader    = csv.DictReader(io.StringIO(contenido))
-                    for i, row in enumerate(reader, start=2):
-                        codigo      = (row.get('codigo') or row.get('código') or '').strip()
-                        nombre_area = (row.get('area')   or row.get('área')   or '').strip()
-                        equipo_es   = (row.get('equipo_es')   or row.get('equipo') or '').strip()
-                        equipo_en   = (row.get('equipo_en')   or '').strip()
-                        sub_area_es = (row.get('sub_area_es') or row.get('sub_area') or '').strip()
-                        sub_area_en = (row.get('sub_area_en') or '').strip()
-                        if not codigo or not nombre_area or not equipo_es:
-                            errores.append(_("Fila {fila}: datos incompletos.").format(fila=i))
-                            continue
-                        filas.append((codigo, nombre_area, equipo_es, equipo_en, sub_area_es, sub_area_en))
-                else:
-                    errores.append("Solo se aceptan .xlsx, .xls o .csv")
-            except Exception as e:
-                errores.append(_("Error al leer el archivo: {error}").format(error=e))
-
-            if filas and not errores:
-                creados = actualizados = omitidos = 0
-                areas_borradas   = set()
-                errores_guardado = []
-                areas_cache = {a.nombre_es.lower(): a for a in Area.objects.filter(activa=True) if a.nombre_es}
-                try:
-                    with transaction.atomic():
-                        for codigo, nombre_area, equipo_es, equipo_en, sub_area_es, sub_area_en in filas:
-                            area = areas_cache.get(nombre_area.lower())
-                            if not area:
-                                errores_guardado.append(f"Área '{nombre_area}' no existe.")
-                                omitidos += 1
-                                continue
-                            if modo == 'reemplazar' and area.id not in areas_borradas:
-                                CatalogoEquipo.objects.filter(area=area).delete()
-                                areas_borradas.add(area.id)
-                            _, created = CatalogoEquipo.objects.update_or_create(
-                                area=area, codigo=codigo,
-                                defaults={
-                                    'equipo': equipo_es, 'equipo_es': equipo_es, 'equipo_en': equipo_en,
-                                    'sub_area': sub_area_es, 'sub_area_es': sub_area_es, 'sub_area_en': sub_area_en,
-                                }
-                            )
-                            if created: creados += 1
-                            else: actualizados += 1
-                        if errores_guardado:
-                            raise Exception("Errores en importación")
-                except Exception:
-                    errores.extend(errores_guardado)
-                    creados = actualizados = 0
-
-                if not errores:
-                    resumen = {
-                        'creados':      creados,
-                        'actualizados': actualizados,
-                        'omitidos':     omitidos,
-                        'total':        creados + actualizados,
-                    }
-
-    areas = Area.objects.all()
-    return render(request, 'paros_app/equipos/importar_equipos.html', {
-        'areas': areas, 'errores': errores, 'resumen': resumen,
-    })
+def importar_equipos_por_area(request, area_id):
+    """Servidor del modal "Importar equipos" (paso=verificar / paso=importar). Ver catalogos/importar.py."""
+    return importar.atender(request, get_object_or_404(Area, id=area_id), IMPORTAR_EQUIPOS)
 
 
 @login_required
 @permiso_requerido('gestionar_catalogos')
-def importar_equipos_por_area(request, area_id):
-    area    = get_object_or_404(Area, id=area_id)
-    errores = []
-    resumen = None
-
-    if request.method == 'POST':
-        archivo = request.FILES.get('archivo')
-        modo    = request.POST.get('modo', 'agregar')
-        if not archivo:
-            errores.append("Selecciona un archivo.")
-        else:
-            filas = []
-            try:
-                nombre = archivo.name.lower()
-                if nombre.endswith(('.xlsx', '.xls')):
-                    wb   = openpyxl.load_workbook(archivo, read_only=True, data_only=True)
-                    ws   = wb.active
-                    rows = list(ws.iter_rows(values_only=True))
-                    if not rows:
-                        errores.append("El archivo está vacío.")
-                    else:
-                        headers = [str(c).strip().lower() if c else '' for c in rows[0]]
-                        def col_eq(names):
-                            for n in names:
-                                if n in headers: return headers.index(n)
-                            return None
-                        idx_cod      = col_eq(['código', 'codigo'])
-                        idx_eq_es    = col_eq(['equipo_es', 'equipo (es)', 'equipo'])
-                        idx_eq_en    = col_eq(['equipo_en', 'equipo (en)', 'equipment (en)'])
-                        idx_sub_es   = col_eq(['sub_area_es', 'sub area es', 'sub_area', 'sub área', 'sub área (es)', 'sub area (es)'])
-                        idx_sub_en   = col_eq(['sub_area_en', 'sub area en', 'sub área (en)', 'sub area (en)'])
-                        idx_area     = col_eq(['área', 'area'])
-                        if idx_cod is None or idx_eq_es is None:
-                            errores.append("El archivo debe tener columnas 'Código' y 'Equipo (ES)'.")
-                        else:
-                            for i, row in enumerate(rows[1:], start=2):
-                                if not any(row): continue
-                                if idx_area is not None and idx_area < len(row):
-                                    area_col = str(row[idx_area] or '').strip()
-                                    if area_col and area_col.lower() != area.nombre.lower():
-                                        continue
-                                codigo     = str(row[idx_cod]    or '').strip()
-                                equipo_es  = str(row[idx_eq_es]  or '').strip()
-                                equipo_en  = str(row[idx_eq_en]  or '').strip() if idx_eq_en  is not None and idx_eq_en  < len(row) else ''
-                                sub_area_es = str(row[idx_sub_es] or '').strip() if idx_sub_es is not None and idx_sub_es < len(row) else ''
-                                sub_area_en = str(row[idx_sub_en] or '').strip() if idx_sub_en is not None and idx_sub_en < len(row) else ''
-                                if not codigo or not equipo_es:
-                                    errores.append(f"Fila {i}: código y equipo (ES) son obligatorios.")
-                                    continue
-                                filas.append((codigo, equipo_es, equipo_en, sub_area_es, sub_area_en))
-                elif nombre.endswith('.csv'):
-                    contenido = archivo.read().decode('utf-8-sig')
-                    reader = csv.DictReader(io.StringIO(contenido))
-                    for i, row in enumerate(reader, start=2):
-                        row_lower = {k.strip().lower(): v for k, v in row.items()}
-                        area_col = (row_lower.get('área') or row_lower.get('area') or '').strip()
-                        if area_col and area_col.lower() != area.nombre.lower():
-                            continue
-                        codigo     = (row_lower.get('código') or row_lower.get('codigo') or '').strip()
-                        equipo_es   = (row_lower.get('equipo_es')   or row_lower.get('equipo') or '').strip()
-                        equipo_en   = (row_lower.get('equipo_en')   or '').strip()
-                        sub_area_es = (row_lower.get('sub_area_es') or row_lower.get('sub_area') or '').strip()
-                        sub_area_en = (row_lower.get('sub_area_en') or '').strip()
-                        if not codigo or not equipo_es:
-                            errores.append(f"Fila {i}: datos incompletos.")
-                            continue
-                        filas.append((codigo, equipo_es, equipo_en, sub_area_es, sub_area_en))
-                else:
-                    errores.append("Solo .xlsx, .xls o .csv")
-            except Exception as e:
-                errores.append(f"Error al leer el archivo: {e}")
-
-            if filas and not errores:
-                if modo == 'reemplazar':
-                    CatalogoEquipo.objects.filter(area=area).delete()
-                creados = actualizados = 0
-                for codigo, equipo_es, equipo_en, sub_area_es, sub_area_en in filas:
-                    _, created = CatalogoEquipo.objects.update_or_create(
-                        area=area, codigo=codigo,
-                        defaults={
-                            'equipo': equipo_es, 'equipo_es': equipo_es, 'equipo_en': equipo_en,
-                            'sub_area': sub_area_es, 'sub_area_es': sub_area_es, 'sub_area_en': sub_area_en,
-                        }
-                    )
-                    if created: creados += 1
-                    else: actualizados += 1
-                resumen = {'creados': creados, 'actualizados': actualizados, 'area': area.nombre}
-    return render(request, 'paros_app/equipos/importar_equipos_por_area.html', {
-        'area': area, 'errores': errores, 'resumen': resumen,
-    })
-
-
-@login_required
-def descargar_plantilla_equipos(request):
-    response = HttpResponse(content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = 'attachment; filename="Plantilla_Equipos_General.csv"'
-    response.write('\ufeff')
-    writer = csv.writer(response)
-    writer.writerow(['codigo', 'area', 'equipo_es', 'equipo_en', 'sub_area_es', 'sub_area_en'])
-    writer.writerow(['EQ-001', 'Area A', 'Equipo A', 'Equipment A', 'Sub Area A', 'Sub Area A EN'])
-    writer.writerow(['EQ-002', 'Area B', 'Equipo B', 'Equipment B', 'Sub Area B', 'Sub Area B EN'])
-    return response
+def plantilla_equipos(request):
+    """Excel vacío con los 6 encabezados para importar equipos."""
+    return importar.plantilla(IMPORTAR_EQUIPOS, 'Plantilla_Equipos.xlsx')
 
 
 @login_required
@@ -273,32 +193,77 @@ def eliminar_equipo(request, equipo_id):
 
 @login_required
 @permiso_requerido('ver_catalogos')
-def exportar_equipos(request, area_id=None):
-    qs = CatalogoEquipo.objects.select_related('area').all()
+def exportar_equipos(request, area_id):
+    area  = get_object_or_404(Area, id=area_id)
+    qs    = CatalogoEquipo.objects.filter(area=area).order_by('codigo')
+    fname = f'Equipos_{area.nombre_es or area.nombre}.xlsx'.replace(" ", "_")
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Equipos'
 
-    if area_id:
-        area  = get_object_or_404(Area, id=area_id)
-        qs    = qs.filter(area=area)
-        fname = f'Equipos_{area.nombre_es or area.nombre}.xlsx'.replace(" ", "_")
-        _estilo_cabecera(ws, ['Código', 'Equipo (ES)', 'Equipo (EN)', 'Sub área (ES)', 'Sub área (EN)'], [14, 38, 38, 20, 20])
-        for eq in qs.order_by('area__nombre', 'codigo'):
-            ws.append([eq.codigo, eq.equipo_es or eq.equipo, eq.equipo_en or '', eq.sub_area_es or '', eq.sub_area_en or ''])
-            for cell in ws[ws.max_row]:
-                cell.alignment = Alignment(horizontal='center', vertical='center')
-    else:
-        fname = 'Equipos_General.xlsx'
-        _estilo_cabecera(ws, ['Código', 'Área', 'Equipo (ES)', 'Equipo (EN)', 'Sub área (ES)', 'Sub área (EN)'], [14, 22, 38, 38, 20, 20])
-        for eq in qs.order_by('area__nombre', 'codigo'):
-            ws.append([eq.codigo, eq.area.nombre_es or eq.area.nombre, eq.equipo_es or eq.equipo, eq.equipo_en or '', eq.sub_area_es or '', eq.sub_area_en or ''])
-            for cell in ws[ws.max_row]:
-                cell.alignment = Alignment(horizontal='center', vertical='center')
+    _estilo_cabecera(ws, ['Código', 'Equipo (ES)', 'Equipo (EN)', 'Sub área (ES)', 'Sub área (EN)', 'Criticidad'], [14, 38, 38, 20, 20, 14])
+    for eq in qs:
+        ws.append([eq.codigo, eq.equipo_es or eq.equipo, eq.equipo_en or '', eq.sub_area_es or '', eq.sub_area_en or '', eq.get_criticidad_display()])
+        for cell in ws[ws.max_row]:
+            cell.alignment = Alignment(horizontal='center', vertical='center')
 
     response = _excel_response(fname)
     wb.save(response)
     return response
+
+
+@login_required
+@permiso_requerido('ver_catalogos')
+def exportar_equipos_formato(request, area_id):
+    """Equipos del área en el formato MTM-MX-005: el área en B3 y una fila por equipo desde la 5.
+    Crítico → 2 en Crítico (E) y No crítico vacía; No crítico → 0 en No crítico (F) y Crítico vacía.
+    El formato muestra los números como íconos: 0 ✗, 1 !, 2 ✓."""
+    area    = get_object_or_404(Area, id=area_id)
+    equipos = CatalogoEquipo.objects.filter(area=area).order_by('codigo')
+    wb = openpyxl.load_workbook(FORMATO_EQUIPO_CRITICO)
+    ws = wb.worksheets[0]
+    ws['B3'] = area.nombre_es or area.nombre
+
+    # Borde superior en la fila 3 (A–F): separa el título del renglón del área.
+    # Se conservan los otros lados que ya tenga cada celda.
+    for celda in ws[3][:6]:
+        b = celda.border
+        celda.border = Border(left=b.left, right=b.right, bottom=b.bottom, top=Side(style='thick', color='000000'))
+
+    # Etiqueta de código y versión en la esquina superior izquierda
+    etiqueta = ImagenExcel(ETIQUETA_VERSION)
+    # Anclada a la esquina superior izquierda de A1 (col 0, fila 0), reducida con "escala".
+    # despl_x / despl_y: separación del borde en píxeles (derecha / abajo).
+    despl_x, despl_y = 15, 0
+    escala = 0.6
+    etiqueta.width  = round(etiqueta.width  * escala)
+    etiqueta.height = round(etiqueta.height * escala)
+    etiqueta.anchor = OneCellAnchor(
+        _from=AnchorMarker(col=0, colOff=pixels_to_EMU(despl_x), row=0, rowOff=pixels_to_EMU(despl_y)),
+        ext=XDRPositiveSize2D(pixels_to_EMU(etiqueta.width), pixels_to_EMU(etiqueta.height)),
+    )
+    ws.add_image(etiqueta)
+
+    # El formato trae las filas con estilo hasta la 499; si hay más equipos se copia el estilo de la fila 5
+    estilo_fila = [copy(c._style) for c in ws[5]]
+    for n, eq in enumerate(equipos, start=1):
+        fila = 4 + n
+        valores = [n, eq.codigo, eq.equipo_es or eq.equipo, eq.sub_area_es or '',
+                2 if eq.criticidad == 'critico' else None,
+                0 if eq.criticidad == 'no_critico' else None]
+        for col, valor in enumerate(valores, start=1):
+            celda = ws.cell(row=fila, column=col, value=valor)
+            if fila > 499:
+                celda._style = copy(estilo_fila[col - 1])
+
+            # Crítico (E) y No crítico (F): ícono centrado en la celda
+            if col >= 5:
+                celda.alignment = Alignment(horizontal='center', vertical='center')
+
+    response = _excel_response(f'MTM-MX-005_{area.nombre_es or area.nombre}.xlsx'.replace(' ', '_'))
+    wb.save(response)
+    return response
+
 
 @login_required
 @permiso_requerido('agregar_catalogo_equipo')
@@ -310,15 +275,26 @@ def agregar_equipos(request, area_id):
         equipo_en   = request.POST.get('equipo_en', '').strip()
         sub_area_es = request.POST.get('sub_area_es', '').strip()
         sub_area_en = request.POST.get('sub_area_en', '').strip()
+
+        criticidad  = request.POST.get('criticidad', '')
+        if criticidad not in ('critico', 'no_critico'):
+            criticidad = 'no_critico'
+
         if not codigo or not equipo_es:
             messages.error(request, aviso(_("Faltan datos"), _("El código y el equipo en español son obligatorios")))
         elif CatalogoEquipo.objects.filter(area=area, codigo=codigo).exists():
             messages.error(request, aviso(_("Código repetido"), _("Ya existe un equipo con el código '{codigo}' en esta área").format(codigo=codigo)))
         else:
             CatalogoEquipo.objects.create(
-                area=area, codigo=codigo,
-                equipo=equipo_es, equipo_es=equipo_es, equipo_en=equipo_en,
-                sub_area=sub_area_es, sub_area_es=sub_area_es, sub_area_en=sub_area_en,
+                area=area, 
+                codigo=codigo,
+                equipo=equipo_es, 
+                equipo_es=equipo_es, 
+                equipo_en=equipo_en,
+                sub_area=sub_area_es, 
+                sub_area_es=sub_area_es, 
+                sub_area_en=sub_area_en,
+                criticidad=criticidad,
             )
             messages.success(request, aviso(_("Equipo agregado"), _nombre_bilingue(equipo_es, equipo_en)))
     return redirect('paros:catalogo_equipos')
@@ -333,6 +309,11 @@ def editar_equipo(request, equipo_id):
         equipo_en   = request.POST.get('equipo_en', '').strip()
         sub_area_es = request.POST.get('sub_area_es', '').strip()
         sub_area_en = request.POST.get('sub_area_en', '').strip()
+
+        criticidad  = request.POST.get('criticidad', '')
+        if criticidad not in ('critico', 'no_critico'):
+            criticidad = equipo.criticidad
+
         if not codigo or not equipo_es:
             messages.error(request, aviso(_("Faltan datos"), _("El código y el equipo en español son obligatorios")))
         elif CatalogoEquipo.objects.filter(area=equipo.area, codigo=codigo).exclude(id=equipo.id).exists():
@@ -345,6 +326,7 @@ def editar_equipo(request, equipo_id):
             equipo.sub_area    = sub_area_es
             equipo.sub_area_es = sub_area_es
             equipo.sub_area_en = sub_area_en
+            equipo.criticidad  = criticidad
             equipo.save()
             messages.success(request, aviso(_("Equipo actualizado"), _nombre_bilingue(equipo_es, equipo_en)))
     return redirect('paros:catalogo_equipos')

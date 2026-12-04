@@ -145,6 +145,9 @@ LOCALE_PATHS = [
 ]
 
 TIME_ZONE     = 'America/Monterrey'
+# Hora del respaldo automático (hora de Monterrey). Coolify llama cada 15 min a `respaldar_bd --programado`
+# y el comando decide si ya toca. Vacío = sin respaldo automático.
+RESPALDO_HORA = os.environ.get('RESPALDO_HORA', '23:00')
 USE_I18N      = True
 USE_L10N      = True
 USE_TZ        = True

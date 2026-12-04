@@ -13,13 +13,23 @@
     };
     const $ = id => document.getElementById(id);
     const CSRF = (document.cookie.split(';').find(s => s.trim().startsWith('csrftoken=')) || '').trim().split('=')[1] || '';
-    const aviso = (msg, tipo) => { if (typeof showToast === 'function') showToast(msg, tipo || 'success'); };
+    const aviso = (msg, tipo) => { 
+        if (typeof showToast === 'function') showToast(msg, tipo || 'success'); 
+    };
     const normalizar = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
     const post = (url, datos) => fetch(url, {
         method: 'POST',
         headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(datos).toString(),
-    }).then(r => r.json().then(data => { if (!r.ok || !data.ok) throw new Error(data.error || ''); return data; }));
+        }).then(r => r.json()
+            .catch(() => ({}))                                   // respuesta que no es JSON (500, sesión vencida…)
+            .then(data => {
+                if (!r.ok || !data.ok) {
+                    throw new Error(data.error || '');           // vacío → cada llamada usa su texto de respaldo
+                }
+                return data;
+            }
+    ));
 
     function urlCon(cambios) {
         const url = new URL(window.location.href);
@@ -27,24 +37,37 @@
         url.searchParams.delete('page');
         return url;
     }
-    const irCon = cambios => { window.location.href = urlCon(cambios).toString(); };
+    const irCon = cambios => { 
+        window.location.href = urlCon(cambios).toString(); 
+    };
 
     // ── Hojas inferiores ────────────────────────────────────────────────────
     let trap = null, disparador = null, hojaAbierta = null;
     function abrirHoja(id, event) {
         if (hojaAbierta) cerrarHoja(hojaAbierta, false);
+        
         const modal = $(id);
         disparador = (event && event.currentTarget) || document.activeElement;
         abrirModalConAnimacion(modal, event);
         hojaAbierta = id;
+        
         const box = modal.querySelector('.modal-box');
         trap = function (e) {
-            if (e.key === 'Escape') { cerrarHoja(id); return; }
+            if (e.key === 'Escape') { 
+                cerrarHoja(id);
+                return; 
+            }
             if (e.key !== 'Tab') return;
+            
             const f = Array.from(box.querySelectorAll('button, a[href], input')).filter(x => !x.disabled && x.offsetParent !== null);
             if (!f.length) return;
-            if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
-            else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+            if (e.shiftKey && document.activeElement === f[0]) { 
+                e.preventDefault(); 
+                f[f.length - 1].focus(); 
+            } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { 
+                e.preventDefault(); 
+                f[0].focus(); 
+            }
         };
         document.addEventListener('keydown', trap);
     }
@@ -70,11 +93,13 @@
 
         // Buscar
         const buscar = $('iv-buscar');
-        let tBuscar = null;
+        let tBuscar  = null;
         buscar.addEventListener('input', () => {
             clearTimeout(tBuscar);
             tBuscar = setTimeout(() => {
-                try { sessionStorage.setItem('iv-buscando', '1'); } catch (e) { /* sin storage */ }
+                try { 
+                    sessionStorage.setItem('iv-buscando', '1'); 
+                } catch (e) { /* sin storage */ }
                 irCon({ q: buscar.value.trim() });
             }, 250);
         });
@@ -98,6 +123,7 @@
         lista.addEventListener('click', e => {
             const foto = e.target.closest('.iv-foto');
             if (!foto) return;
+            
             const card = foto.closest('.iv-card');
             verImagenesRefaccion(e, card.dataset.pk, card.dataset.area, card.dataset.desc);
         });
@@ -116,20 +142,36 @@
                 fetch(url.toString()).then(r => r.text()).then(html => {
                     const doc = new DOMParser().parseFromString(html, 'text/html');
                     doc.querySelectorAll('#iv-lista .iv-card').forEach(c => lista.appendChild(document.importNode(c, true)));
+                    
                     const sig = doc.getElementById('iv-cargar-mas');
-                    if (sig) { btnMas.dataset.next = sig.dataset.next; btnMas.dataset.fin = sig.dataset.fin; etiquetar(); btnMas.disabled = false; }
-                    else btnMas.remove();
-                }).catch(() => { btnMas.disabled = false; aviso({ title: t('errorCargarTit'), description: window.TXT_REVISA_CONEXION }, 'error'); });
+                    if (sig) { 
+                        btnMas.dataset.next = sig.dataset.next; 
+                        btnMas.dataset.fin = sig.dataset.fin; 
+                        etiquetar(); 
+                        btnMas.disabled = false; 
+                    } else {
+                        btnMas.remove();
+                    }
+                }).catch(() => { 
+                    btnMas.disabled = false;
+                    aviso({ title: t('errorCargarTit'), description: window.TXT_REVISA_CONEXION }, 'error'); 
+                });
             });
         }
 
         // ⋯ del encabezado
         $('iv-mas-btn').addEventListener('click', e => abrirHoja('iv-sheet-mas', e));
-        if ($('iv-mas-categorias')) $('iv-mas-categorias').addEventListener('click', e => { cerrarHoja('iv-sheet-mas', false); abrirCategorias(e); });
+        if ($('iv-mas-categorias')) {
+            $('iv-mas-categorias').addEventListener('click', e => { 
+                cerrarHoja('iv-sheet-mas', false); 
+                abrirCategorias(e); 
+            });
+        }
 
         // Eliminar todas: hay que escribir la palabra exacta
         if ($('iv-mas-eliminar-todas')) {
-            const input = $('iv-elt-input'), ok = $('iv-elt-ok');
+            const input = $('iv-elt-input');
+            const ok    = $('iv-elt-ok');
             $('iv-mas-eliminar-todas').addEventListener('click', e => {
                 cerrarHoja('iv-sheet-mas', false);
                 input.value = '';
@@ -137,7 +179,9 @@
                 abrirHoja('iv-sheet-eliminar-todas', e);
                 setTimeout(() => input.focus(), 60);
             });
-            input.addEventListener('input', () => { ok.disabled = input.value.trim().toUpperCase() !== input.dataset.palabra.toUpperCase(); });
+            input.addEventListener('input', () => { 
+                ok.disabled = input.value.trim().toUpperCase() !== input.dataset.palabra.toUpperCase(); 
+            });
             $('iv-elt-cancelar').addEventListener('click', () => cerrarHoja('iv-sheet-eliminar-todas'));
             ok.addEventListener('click', () => {
                 $('input-area-eliminar-todas-refacciones').value = C.areaId;
@@ -153,16 +197,21 @@
 
     // ── Filtros: criticidad y categoría, con conteo en vivo ────────────────
     function iniciarFiltros() {
-        const crit = $('iv-fl-criticidad'), cat = $('iv-fl-categoria'), ver = $('iv-filtros-ver');
+        const crit = $('iv-fl-criticidad');
+        const cat  = $('iv-fl-categoria');
+        const ver  = $('iv-filtros-ver');
         const elegido = (cont, attr) => (cont.querySelector(`[${attr}="true"]`) || {}).dataset?.v || '';
         const fijar = (cont, attr, v) => cont.querySelectorAll('button').forEach(b => b.setAttribute(attr, b.dataset.v === v ? 'true' : 'false'));
         const valores = () => ({ criticidad: elegido(crit, 'aria-pressed'), categoria: elegido(cat, 'aria-checked') });
-        let tConteo = null, pedido = 0;
+        let tConteo = null;
+        let pedido  = 0;
+        
         function contar() {
             clearTimeout(tConteo);
             tConteo = setTimeout(() => {
                 const url = urlCon(valores());
                 url.searchParams.set('conteo', '1');
+                
                 const mio = ++pedido;
                 fetch(url.toString()).then(r => r.json()).then(data => {
                     if (mio !== pedido) return;
@@ -178,21 +227,49 @@
             contar();
             abrirHoja('iv-sheet-filtros', e);
         });
-        crit.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fijar(crit, 'aria-pressed', b.dataset.v); contar(); } });
-        cat.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fijar(cat, 'aria-checked', b.dataset.v); contar(); } });
-        $('iv-filtros-limpiar').addEventListener('click', () => { fijar(crit, 'aria-pressed', ''); fijar(cat, 'aria-checked', ''); contar(); });
-        ver.addEventListener('click', () => { cerrarHoja('iv-sheet-filtros', false); irCon(valores()); });
+        crit.addEventListener('click', e => { 
+            const b = e.target.closest('button'); 
+            if (b) { 
+                fijar(crit, 'aria-pressed', b.dataset.v); 
+                contar(); 
+            } 
+        });
+        cat.addEventListener('click', e => { 
+            const b = e.target.closest('button'); 
+            if (b) { 
+                fijar(cat, 'aria-checked', b.dataset.v); 
+                contar(); 
+            } 
+        });
+        $('iv-filtros-limpiar').addEventListener('click', () => {
+            fijar(crit, 'aria-pressed', ''); 
+            fijar(cat, 'aria-checked', ''); 
+            contar(); 
+        });
+        ver.addEventListener('click', () => { 
+            cerrarHoja('iv-sheet-filtros', false); 
+            irCon(valores()); 
+        });
     }
 
     // ── Categorías: agregar y editar en la misma hoja ──────────────────────
     let cats = [], editando = null, abrirCategorias = () => {};
     function iniciarCategorias() {
         if (!$('iv-sheet-cats')) return;
-        try { cats = JSON.parse($('iv-cats-datos').textContent) || []; } catch (e) { cats = []; }
+        
+        try { 
+            cats = JSON.parse($('iv-cats-datos').textContent) || [];
+         } catch (e) { 
+            cats = []; 
+        }
         if (!Array.isArray(cats)) cats = [];
         const enIngles = (document.documentElement.lang || 'es').toLowerCase().startsWith('en');
-        const lista = $('iv-cats-lista'), buscarCat = $('iv-cats-buscar');
-        const inEs = $('iv-cat-es'), inEn = $('iv-cat-en'), btnAgregar = $('iv-cat-agregar'), error = $('iv-cat-error');
+        const lista = $('iv-cats-lista');
+        const buscarCat = $('iv-cats-buscar');
+        const inEs = $('iv-cat-es');
+        const inEn = $('iv-cat-en');
+        const btnAgregar = $('iv-cat-agregar');
+        const error = $('iv-cat-error');
         const ICONO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.2"/></svg>';
         const LAPIZ = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--text-3);flex:none"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>';
         const nombres = c => enIngles ? [c.en || c.es, c.en ? c.es : t('sinEspanol')] : [c.es, c.en && c.en !== c.es ? c.en : (c.en || t('sinIngles'))];
@@ -209,7 +286,10 @@
             b.querySelector('b').textContent = principal;
             b.querySelector('small').textContent = secundario;
             b.querySelector('.iv-cat-n').textContent = c.n ? (c.n === 1 ? t('unaRef') : t('nRef', { n: c.n })) : '';
-            b.addEventListener('click', () => { editando = c.id; pintar(); });
+            b.addEventListener('click', () => { 
+                editando = c.id; 
+                pintar(); 
+            });
             return b;
         }
         function edicion(c) {
@@ -218,16 +298,23 @@
             d.innerHTML = `<input type="text" maxlength="100" class="es"><input type="text" maxlength="100" class="en">
                 <span class="iv-error" hidden></span>
                 <div class="iv-cat-botones"><button type="button" class="cancelar"></button><button type="button" class="guardar"></button></div>`;
+            
             const es = d.querySelector('.es'), en = d.querySelector('.en'), err = d.querySelector('.iv-error');
-            es.value = c.es; en.value = c.en;
+            es.value = c.es; 
+            en.value = c.en;
             es.setAttribute('aria-label', t('nombreEs'));
             en.setAttribute('aria-label', t('nombreEn'));
             d.querySelector('.cancelar').textContent = t('cancelar');
             d.querySelector('.guardar').textContent = t('guardar');
             d.querySelector('.cancelar').addEventListener('click', () => { editando = null; pintar(); });
             d.querySelector('.guardar').addEventListener('click', () => {
-                const vEs = es.value.trim(), vEn = en.value.trim();
-                const fallo = msg => { err.textContent = msg; err.hidden = false; es.focus(); };
+                const vEs = es.value.trim();
+                const vEn = en.value.trim();
+                const fallo = msg => { 
+                    err.textContent = msg; 
+                    err.hidden = false; 
+                    es.focus(); 
+                };
                 if (!vEs) return fallo(t('nombreEs'));
                 if (existe(vEs, vEn, c.id)) return fallo(t('catExiste'));
                 post(`${C.urlEditarCat}${c.id}/`, { nombre_es: vEs, nombre_en: vEn, area: C.areaId })
@@ -247,6 +334,7 @@
             $('iv-cats-buscar-wrap').hidden = cats.length <= 8;
             const q = normalizar(buscarCat.value);
             lista.replaceChildren();
+            
             const visibles = cats.filter(c => !q || normalizar(c.es).includes(q) || normalizar(c.en).includes(q));
             if (!visibles.length) {
                 const v = document.createElement('div');
@@ -263,27 +351,49 @@
             const sel = $('ref-categoria');
             if (sel) {
                 let op = sel.querySelector(`option[value="${c.id}"]`);
-                if (!op) { op = document.createElement('option'); op.value = c.id; sel.append(op); }
+                if (!op) { 
+                    op = document.createElement('option'); 
+                    op.value = c.id; 
+                    sel.append(op); 
+                }
                 op.textContent = etiqueta;
             }
             const radios = $('iv-fl-categoria');
             if (radios) {
                 let b = radios.querySelector(`[data-v="${c.id}"]`);
-                if (!b) { b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = c.id; radios.append(b); }
+                if (!b) { 
+                    b = document.createElement('button'); 
+                    b.type = 'button'
+                    b.setAttribute('role', 'radio'); 
+                    b.dataset.v = c.id; 
+                    radios.append(b); 
+                }
                 b.textContent = etiqueta;
             }
         }
         buscarCat.addEventListener('input', pintar);
-        inEs.addEventListener('input', () => { btnAgregar.disabled = !inEs.value.trim(); error.hidden = true; });
+        inEs.addEventListener('input', () => { 
+            btnAgregar.disabled = !inEs.value.trim(); 
+            error.hidden = true; 
+        });
         $('iv-cat-nueva').addEventListener('submit', e => {
             e.preventDefault();
-            const es = inEs.value.trim(), en = inEn.value.trim();
+            const es = inEs.value.trim();
+            const en = inEn.value.trim();
             if (!es) return;
-            if (existe(es, en)) { error.textContent = t('catExiste'); error.hidden = false; inEs.focus(); return; }
+            if (existe(es, en)) { 
+                
+                error.textContent = t('catExiste'); error.hidden = false; inEs.focus(); return; }
             btnAgregar.disabled = true;
             post(C.urlCrearCat, { nombre_es: es, nombre_en: en, area: C.areaId })
                 .then(data => {
-                    const c = { id: data.id, es: data.es, en: data.en, n: 0, nueva: true };
+                    const c = { 
+                        id:    data.id, 
+                        es:    data.es, 
+                        en:    data.en, 
+                        n:     0, 
+                        nueva: true 
+                    };
                     cats.unshift(c);
                     actualizarSelects(c);
                     inEs.value = ''; inEn.value = '';
@@ -291,10 +401,19 @@
                     pintar();
                     aviso(t('catGuardada'));
                 })
-                .catch(err => { error.textContent = err.message || t('errorGuardar'); error.hidden = false; btnAgregar.disabled = false; });
+                .catch(err => { 
+                    error.textContent = err.message || t('errorGuardar'); 
+                    error.hidden = false; 
+                    btnAgregar.disabled = false; 
+                });
         });
         $('iv-cats-cerrar').addEventListener('click', () => cerrarHoja('iv-sheet-cats'));
-        abrirCategorias = e => { editando = null; buscarCat.value = ''; pintar(); abrirHoja('iv-sheet-cats', e); };
+        abrirCategorias = e => { 
+            editando = null; 
+            buscarCat.value = ''; 
+            pintar(); 
+            abrirHoja('iv-sheet-cats', e); 
+        };
     }
 
     // ── Escanear código (solo si el navegador trae BarcodeDetector) ────────
@@ -302,8 +421,12 @@
         const btn = $('iv-escanear');
         if (!btn || !('BarcodeDetector' in window) || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return;
         btn.hidden = false;
-        const capa = $('iv-scan'), video = $('iv-scan-video');
-        let flujo = null, timer = null, detector = null;
+        
+        const capa  = $('iv-scan');
+        const video = $('iv-scan-video');
+        let flujo = null;
+        let timer = null;
+        let detector = null;
         function cerrar() {
             clearInterval(timer);
             if (flujo) flujo.getTracks().forEach(tr => tr.stop());
@@ -316,7 +439,10 @@
             try {
                 detector = detector || new BarcodeDetector();
                 flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-            } catch (err) { aviso(t('sinCamara'), 'error'); return; }
+            } catch (err) { 
+                aviso(t('sinCamara'), 'error'); 
+                return; 
+            }
             video.srcObject = flujo;
             capa.hidden = false;
             await video.play().catch(() => {});
@@ -333,16 +459,23 @@
             }, 300);
         });
         $('iv-scan-cerrar').addEventListener('click', cerrar);
-        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !capa.hidden) cerrar(); });
+        document.addEventListener('keydown', e => { 
+            if (e.key === 'Escape' && !capa.hidden) cerrar(); 
+        });
     }
 
     // ═════════════════════════════ DETALLE ═════════════════════════════
     function iniciarDetalle() {
-        const raiz = $('iv-detalle'), d = raiz.dataset;
-        const minimo = +d.min, maximo = +d.max, unidad = d.unidadLabel;
+        const raiz = $('iv-detalle');
+        const d = raiz.dataset;
+        const minimo = +d.min;
+        const maximo = +d.max;
+        const unidad = d.unidadLabel;
 
         // "‹ atrás" en la barra, en lugar del menú
-        const volver = $('iv-volver'), barra = $('topbar-movil'), slot = $('tb-titulos');
+        const volver = $('iv-volver');
+        const barra  = $('topbar-movil');
+        const slot   = $('tb-titulos');
         if (volver && barra && slot) barra.insertBefore(volver, slot);
 
         const estadoDe = s => s === 0 ? 'sin' : (s <= minimo ? 'bajo' : (maximo > 0 && s >= maximo ? 'sobre' : 'ok'));
@@ -355,17 +488,21 @@
         function pintarStock(s) {
             const estado = estadoDe(s);
             d.stock = s;
+            
             const caja = $('iv-det-stock');
             caja.className = 'iv-det-stock ' + estado;
             $('iv-det-num').textContent = s;
+            
             const est = $('iv-det-estado');
             est.className = 'iv-estado ' + estado;
             est.querySelector('span').textContent = t(estado);
             $('iv-det-frase').textContent = frase(estado, s);
+            
             const escala = Math.max(maximo, minimo, s, 1) * 1.1;
             const relleno = $('iv-det-barra').querySelector('i');
             relleno.className = estado;
             relleno.style.width = (s * 100 / escala).toFixed(1) + '%';
+            
             const marca = $('iv-det-barra').querySelector('b');
             if (marca) marca.style.left = (minimo * 100 / escala).toFixed(1) + '%';
             $('iv-det-barra').setAttribute('aria-label', `${t(estado)} · ${s} · ${minimo} / ${maximo || '—'}`);
@@ -373,7 +510,8 @@
         pintarStock(+d.stock);
 
         // Descripción larga: 6 líneas y "Ver más"
-        const desc = $('iv-det-desc'), btnDesc = $('iv-det-desc-mas');
+        const desc    = $('iv-det-desc');
+        const btnDesc = $('iv-det-desc-mas');
         if (desc && btnDesc) {
             desc.classList.add('cortada');
             if (desc.scrollHeight > desc.clientHeight + 2) {
@@ -394,11 +532,14 @@
             $('iv-det-agregar-foto').addEventListener('click', e => abrirHoja('iv-sheet-foto', e));
             document.querySelectorAll('#iv-sheet-foto [data-foto]').forEach(input => input.addEventListener('change', () => {
                 if (!input.files.length) return;
+                
                 const fd = new FormData();
                 fd.append('imagenes', input.files[0]);
                 cerrarHoja('iv-sheet-foto', false);
                 fetch(`/inventario/${d.pk}/imagenes/subir/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF }, body: fd })
-                    .then(r => r.json()).then(data => { if (!data.ok) throw new Error(); window.location.reload(); })
+                    .then(r => r.json()).then(data => { 
+                        if (!data.ok) throw new Error(); window.location.reload(); 
+                    })
                     .catch(() => aviso({ title: t('errorGuardarTit'), description: window.TXT_REVISA_CONEXION }, 'error'));
             }));
         }
@@ -420,8 +561,14 @@
         // Ajustar stock (Conteo): fija la cantidad contada
         const input = $('iv-aj-cantidad');
         if (!input) return;
-        const guardar = $('iv-aj-guardar'), preview = $('iv-aj-preview');
-        const leer = () => { const v = parseInt(input.value.replace(/\D/g, ''), 10); return isNaN(v) ? null : v; };
+
+        const guardar = $('iv-aj-guardar');
+        const preview = $('iv-aj-preview');
+        const leer = () => { 
+            const v = parseInt(input.value.replace(/\D/g, ''), 10); 
+            return isNaN(v) ? null : v; 
+        };
+       
         function pintarPreview() {
             const actual = +d.stock, nuevo = leer();
             if (nuevo === null || nuevo === actual) {
@@ -435,16 +582,33 @@
             preview.textContent = t('nuevoStock', { a: actual, b: nuevo, estado: t(estado).toLowerCase() });
             guardar.disabled = false;
         }
-        input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); pintarPreview(); });
-        $('iv-aj-menos').addEventListener('click', () => { input.value = Math.max(0, (leer() || 0) - 1); pintarPreview(); });
-        $('iv-aj-mas').addEventListener('click', () => { input.value = (leer() || 0) + 1; pintarPreview(); });
+        input.addEventListener('input', () => { 
+            input.value = input.value.replace(/\D/g, ''); 
+            pintarPreview(); 
+        });
+        $('iv-aj-menos').addEventListener('click', () => { 
+            input.value = Math.max(0, (leer() || 0) - 1); 
+            pintarPreview();
+         });
+        $('iv-aj-mas').addEventListener('click', () => { 
+            input.value = (leer() || 0) + 1; 
+            pintarPreview();
+         });
         guardar.addEventListener('click', () => {
             const nuevo = leer();
             if (nuevo === null) return;
             guardar.disabled = true;
             post(d.urlStock, { stock: nuevo })
-                .then(data => { pintarStock(data.stock); input.value = data.stock; pintarPreview(); aviso(t('stockActualizado')); })
-                .catch(e => { aviso({ title: t('errorGuardarTit'), description: e.message || window.TXT_REVISA_CONEXION }, 'error'); pintarPreview(); });
+                .then(data => { 
+                    pintarStock(data.stock); 
+                    input.value = data.stock; 
+                    pintarPreview(); 
+                    aviso(t('stockActualizado')); 
+                })
+                .catch(e => { 
+                    aviso({ title: t('errorGuardarTit'), description: e.message || window.TXT_REVISA_CONEXION }, 'error'); 
+                    pintarPreview(); 
+                });
         });
         pintarPreview();
     }

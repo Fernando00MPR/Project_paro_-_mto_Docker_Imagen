@@ -49,8 +49,10 @@ def _leer_plan_excel(archivo, area):
     muestra en la revisión y, si se puede importar, los `datos` para el modelo."""
     wb = load_workbook(archivo, read_only=True, data_only=True)
     ws = wb.active
-    existentes = {c: (activo, sem) for c, activo, sem in
-                  PlanMantenimiento.objects.filter(area=area).values_list('codigo', 'activo', 'semana_inicio')}
+    # Cada tarea del área se identifica por (código, rutina): el mismo código con otra rutina es otra tarea
+    existentes = {(c, r): (activo, sem) for c, r, activo, sem in
+                PlanMantenimiento.objects.filter(area=area).values_list('codigo', 'rutina', 'activo', 'semana_inicio')}
+    
     opciones = {
         'tipo_mto':  ({v.lower(): v for v, _l in PlanMantenimiento.TIPO_MTO_CHOICES}, 'Preventivo', 9, _("Tipo de mantenimiento")),
         'prioridad': ({v.lower(): v for v, _l in PlanMantenimiento.PRIORIDAD_CHOICES}, 'Baja', 10, _("Prioridad")),
@@ -58,7 +60,7 @@ def _leer_plan_excel(archivo, area):
     }
     nombres_frec = dict(PlanMantenimiento.FRECUENCIA_CHOICES)
     anio_hoy = timezone.localdate().year
-    filas, fila_de_codigo, ignoradas = [], {}, 0
+    filas, fila_de_clave, ignoradas = [], {}, 0
 
     for n, row in enumerate(ws.iter_rows(min_row=4, max_col=14, values_only=True), start=4):
         celdas = list(row) + [None] * (14 - len(row))
@@ -70,6 +72,7 @@ def _leer_plan_excel(archivo, area):
         if codigo.upper() in ('CODIGO', 'CÓDIGO', '#', 'NONE') or codigo.upper().startswith('NOTA'):
             continue                             # encabezado o la nota de la plantilla
         rutina, actividad, plan_trabajo, equipo, locacion = txt[2], txt[3], txt[6], txt[7], txt[8]
+        clave = (codigo, rutina)
         errores, avisos, marcas = [], [], {}
 
         faltan = [nombre for nombre, valor in ((_("Actividad"), actividad), (_("Locación"), locacion)) if not valor]
@@ -128,7 +131,7 @@ def _leer_plan_excel(archivo, area):
                 if not 1 <= semana <= ultima:
                     errores.append(_("La semana {s} no existe en {a} (usa 1–{u}).").format(s=semana, a=anio, u=ultima))
                     marcas['i'] = 'err'
-            elif not (existentes.get(codigo) or (None, None))[1]:
+            elif not (existentes.get(clave) or (None, None))[1]:
                 avisos.append(_("Sin semana de inicio: la tarea no generará OTs hasta que la elijas."))
                 marcas['i'] = 'warn'
 
@@ -140,15 +143,15 @@ def _leer_plan_excel(archivo, area):
                 avisos.append(_("Valor '{v}' no válido en {campo}: se usará {d}.").format(campo=nombre, v=txt[i], d=defecto))
             valores[campo] = valor or defecto
 
-        actualiza = codigo in existentes
-        if actualiza and not existentes[codigo][0]:
+        actualiza = clave in existentes
+        if actualiza and not existentes[clave][0]:
             avisos.append(_("La tarea estaba inactiva: se volverá a activar."))
 
-        # El mismo código repetido en el archivo: se importa la última fila
-        if codigo in fila_de_codigo:
-            anterior = filas[fila_de_codigo[codigo]]
-            anterior['errores'].append(_("Código repetido: se usará la fila {n}.").format(n=n))
-        fila_de_codigo[codigo] = len(filas)
+        # El mismo código y rutina repetidos en el archivo: se importa la última fila
+        if clave in fila_de_clave:
+            anterior = filas[fila_de_clave[clave]]
+            anterior['errores'].append(_("Código y rutina repetidos: se usará la fila {n}.").format(n=n))
+        fila_de_clave[clave] = len(filas)
 
         datos = None
         if not errores:
@@ -170,12 +173,14 @@ def _leer_plan_excel(archivo, area):
 
 
 def _guardar_plan_importado(filas, area):
-    """Crea o actualiza (por código dentro del área) las filas sin errores. Devuelve (creadas, actualizadas)."""
+    """Crea o actualiza (por código y rutina dentro del área) las filas sin errores. Devuelve (creadas, actualizadas)."""
     validas = [f for f in filas if f['estado'] != 'err']
-    existentes = {p.codigo: p for p in PlanMantenimiento.objects.filter(area=area, codigo__in=[f['codigo'] for f in validas])}
+    existentes = {(p.codigo, p.rutina): p
+                  for p in PlanMantenimiento.objects.filter(area=area, codigo__in=[f['codigo'] for f in validas])}
     nuevas, cambiadas = [], []
+    
     for f in validas:
-        plan = existentes.get(f['codigo'])
+        plan = existentes.get((f['codigo'], f['rutina']))
         if plan:
             for campo, valor in f['datos'].items():
                 setattr(plan, campo, valor)

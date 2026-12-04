@@ -1,0 +1,40 @@
+{% load i18n %}
+{% comment %}
+  Selector "Área" de la barra de filtros de un catálogo con varias áreas (fallas, equipos, responsables).
+  Reemplaza la columna de áreas. Va uno por panel, dentro del {% for area in areas %} de los paneles:
+      {% include 'paros_app/catalogos/_selector_area.html' %}
+  Cada uno marca el área de su panel; al elegir otra, catalogo_escritorio.js (fs:cambio en .ce-fs-area)
+  muestra ese panel. No lleva data-campo: no filtra filas.
+  Contador: num_fallas / num_equipos / num_responsables (solo existe el del catálogo; firstof da 0 si es cero).
+{% endcomment %}
+{% firstof area.num_fallas area.num_equipos area.num_responsables "0" as n_area %}
+<div class="fs ce-fs ce-fs-area" id="ce-area-{{ area.id }}" data-fs>
+    <input type="hidden" value="{{ area.id }}">
+    <div class="fs-ctl">
+        <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="ce-area-{{ area.id }}-lista"
+                aria-label="{% trans 'Área' %}: {{ area.nombre_corto }}">
+            <span class="ce-fs-l">{% trans "Área" %}</span>
+            <span class="ce-fs-v">{{ area.nombre_corto }}</span>
+            <span class="ce-fs-n">{{ n_area }}</span>
+            <svg class="fs-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+    </div>
+    <div class="fs-capa" hidden>
+        <div class="fs-menu">
+            {% if areas|length > 8 %}
+            <input type="search" class="fs-buscar" autocomplete="off" aria-controls="ce-area-{{ area.id }}-lista"
+                   placeholder="{% trans 'Buscar área…' %}" aria-label="{% trans 'Buscar área…' %}">
+            {% endif %}
+            <ul class="fs-lista" id="ce-area-{{ area.id }}-lista" role="listbox" tabindex="-1" aria-label="{% trans 'Área' %}">
+                {% for a in areas %}
+                {% firstof a.num_fallas a.num_equipos a.num_responsables "0" as n %}
+                <li class="fs-op" role="option" id="ce-area-{{ area.id }}-op-{{ a.id }}" data-value="{{ a.id }}"
+                    aria-selected="{% if a.id == area.id %}true{% else %}false{% endif %}">
+                    <span class="ce-fs-ok" aria-hidden="true">✓</span><span class="fs-nombre">{{ a.nombre_corto }}</span><span class="fs-meta">{{ n }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+        </div>
+    </div>
+</div>

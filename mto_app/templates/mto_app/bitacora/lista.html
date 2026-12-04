@@ -758,18 +758,25 @@ window.BITACORA_CFG = {
         maxImagenes:    "{% trans 'Solo puedes agregar {n} más (máximo {max})' %}",
         eliminarImagen: "{% trans '¿Eliminar esta imagen?' %}",
         limiteImagenes: "{% trans 'Límite de {max} imágenes alcanzado' %}",
-        clicImagenes:   "{% trans 'Haz clic para seleccionar imágenes' %}"
+        clicImagenes:   "{% trans 'Haz clic para seleccionar imágenes' %}",
+        sinFotos:       "{% trans 'Este registro no tiene fotos' %}",
+        errorFotos:     "{% trans 'No se pudieron cargar las fotos' %}",
+        errorEliminarImagen: "{% trans 'No se pudo eliminar la imagen' %}"
     }
 };
 </script>
 {% load static %}
 <script src="{% static 'menu_app/js/date_picker.js' %}"></script>
-<script src="{% static 'mto_app/js/bitacora.js' %}"></script>
+<script src="{% static 'mto_app/js/bitacora/bitacora.js' %}"></script>
 <script>
 window.BD_CFG = {
     hoy:                   "{{ today|date:'Y-m-d' }}",
     area:                  "{{ filtro_area }}",
-    puedeEditar:           {% if puede_editar %}true{% else %}false{% endif %},
+    puedeEditar:           {% if puede_editar %}
+                                true
+                            {% else %}
+                                false
+                            {% endif %},
     csrf:                  "{{ csrf_token }}",
     urlGuardar:            "{% url 'mto:guardar_bitacora' %}",
     urlUltimo:             "{% url 'mto:ultimo_equipo_bitacora' %}",
@@ -812,7 +819,7 @@ window.BD_I18N = {
 <script src="{% static 'mto_app/js/filter_select.js' %}"></script>
 <script src="{% static 'menu_app/js/date_range_picker.js' %}"></script>
 <script src="{% static 'menu_app/js/page_size_toggle.js' %}"></script>
-<script src="{% static 'mto_app/js/bitacora_escritorio.js' %}"></script>
+<script src="{% static 'mto_app/js/bitacora/bitacora_escritorio.js' %}"></script>
 <script>
 window.BITACORA_MOVIL = {
     i18n: {
@@ -834,5 +841,5 @@ window.BITACORA_MOVIL = {
     },
 };
 </script>
-<script src="{% static 'mto_app/js/bitacora_movil.js' %}"></script>
+<script src="{% static 'mto_app/js/bitacora/bitacora_movil.js' %}"></script>
 {% endblock %}

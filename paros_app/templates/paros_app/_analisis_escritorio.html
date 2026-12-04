@@ -1,0 +1,326 @@
+{% load i18n %}
+{% comment %}
+  Análisis de paros — escritorio (≥1024px). La vista de celular sigue en analisis_paros.html (.movil-only).
+  Estilos: paros_app/css/analisis_escritorio.css · lógica: paros_app/js/analisis/analisis_escritorio.js.
+  Los FilterSelect van sin name: no recargan solos; el JS arma la URL (Período pone varios parámetros
+  y Estatus "Todos" necesita estatus= vacío, porque sin el parámetro el servidor usa Aceptados).
+{% endcomment %}
+<div class="ae" id="ae">
+    <header class="ae-head">
+        <div class="ae-head-textos">
+            <h1 class="ae-titulo">{% trans "Análisis de paros" %}</h1>
+            <p class="ae-subtitulo">{% trans "Dónde se pierde el tiempo: por falla, equipo, responsable, tipo o quién atendió" %}</p>
+        </div>
+        <div class="ae-head-acciones">
+            <button type="button" class="ae-btn" id="ae-btn-reporte">
+                <svg class="ae-ico-verde" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Descargar reporte" %}
+            </button>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    <!-- Filtros -->
+    <section class="ae-filtros" aria-label="{% trans 'Filtros' %}">
+        <div class="ae-filtro ae-filtro-ancho" data-ae-param="area">
+            {% include 'mto_app/_filter_select.html' with fs_id='ae-fs-area' name='' label=_("Área") icono='edificio' valor=ae.area.valor valor_label=ae.area.texto todas_label=_("Todas las áreas") opciones=ae.area.opciones %}
+        </div>
+        <div class="ae-filtro ae-filtro-ancho" data-ae-param="periodo">
+            {% include 'mto_app/_filter_select.html' with fs_id='ae-fs-periodo' name='' label=_("Período") icono='calendario' valor=ae.periodo.valor valor_label=ae.periodo.texto todas_label=_("Últimos 30 días") opciones=ae.periodo.opciones %}
+        </div>
+        {% if ae.periodo.ant %}
+        <div class="ae-paso" role="group" aria-label="{% trans 'Cambiar período' %}">
+            <button type="button" data-ae-paso="ant" aria-label="{% trans 'Período anterior' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            {% for c in ae.periodo.campos %}
+            {% if not forloop.first %}<span class="ae-paso-sep" aria-hidden="true">/</span>{% endif %}
+            <label class="ae-paso-campo">
+                <span class="ae-sr">{{ c.label }}</span>
+                <input type="number" class="ae-paso-num" data-param="{{ c.param }}" min="{{ c.min }}" max="{{ c.max }}"
+                       value="{{ c.valor }}" style="width: {{ c.ancho }}px" inputmode="numeric" autocomplete="off">
+            </label>
+            {% endfor %}
+            <button type="button" data-ae-paso="sig" aria-label="{% trans 'Período siguiente' %}"{% if not ae.periodo.sig %} disabled{% endif %}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </div>
+        {% endif %}
+        {% if ae.periodo.valor == 'custom' %}
+        <div class="ae-rango" id="ae-rango">
+            {% include 'menu_app/_date_range_picker.html' with name_desde='ae_desde' name_hasta='ae_hasta' initial_desde=ae.periodo.desde initial_hasta=ae.periodo.hasta chips=False %}
+        </div>
+        {% endif %}
+        <div class="ae-filtro" data-ae-param="sub_area">
+            {% include 'mto_app/_filter_select.html' with fs_id='ae-fs-sub' name='' label=_("Sub área") icono='etiqueta' valor=ae.sub_area.valor valor_label=ae.sub_area.texto todas_label=_("Todas") opciones=ae.sub_area.opciones %}
+        </div>
+        <div class="ae-filtro" data-ae-param="turno">
+            {% include 'mto_app/_filter_select.html' with fs_id='ae-fs-turno' name='' label=_("Turno") icono='persona' valor=ae.turno.valor valor_label=ae.turno.texto todas_label=_("Ambos turnos") opciones=ae.turno.opciones %}
+        </div>
+        <div class="ae-filtro" data-ae-param="estatus">
+            {% include 'mto_app/_filter_select.html' with fs_id='ae-fs-estatus' name='' label=_("Estatus") icono='check' valor=ae.estatus.valor valor_label=ae.estatus.texto todas_label=_("Todos") opciones=ae.estatus.opciones %}
+        </div>
+
+        <div class="ae-filtros-fin">
+            <span class="ae-chip-ocultos" id="ae-ocultos" hidden></span>
+            <a class="ae-limpiar" href="{% url 'paros:analisis_paros' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/><path d="m16 3 5 5M21 3l-5 5"/></svg>
+                {% trans "Limpiar filtros" %}
+            </a>
+        </div>
+    </section>
+
+    <!-- Indicadores (KPIs) -->
+    <section class="ae-kpis" aria-label="{% trans 'Indicadores' %}">
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="rojo" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Total de paros" %}</p>
+                <p class="ae-kpi-valor" id="ae-k-paros">{{ total_paros }}</p>
+                <p class="ae-kpi-sub">{% trans "en el periodo seleccionado" %}</p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="ambar" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Tiempo perdido" %}</p>
+                <p class="ae-kpi-valor" id="ae-k-min">{{ total_minutos }} min</p>
+                <p class="ae-kpi-sub" id="ae-k-horas"></p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="azul" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Promedio por paro" %}</p>
+                <p class="ae-kpi-valor" id="ae-k-prom">{{ promedio_min }} min</p>
+                <p class="ae-kpi-sub">{% trans "por paro registrado" %}</p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="vino" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Mayor impacto" %}</p>
+                <p class="ae-kpi-valor ae-kpi-valor-texto" id="ae-k-top">—</p>
+                <p class="ae-kpi-sub" id="ae-k-top-sub"></p>
+            </div>
+        </article>
+    </section>
+
+    <!-- Pareto (Grafico/Tabla) -->
+    <section class="ae-card aep" aria-labelledby="aep-titulo" data-aep-ambito>
+        <div class="aep-head">
+            <div class="aep-head-textos">
+                <h2 class="aep-titulo" id="aep-titulo" data-aep="titulo"></h2>
+                <p class="aep-sub" data-aep="sub"></p>
+            </div>
+            <span class="aep-medir-label" id="aep-medir-l">{% trans "Medir por" %}</span>
+            <div class="ae-seg" role="radiogroup" aria-labelledby="aep-medir-l" data-aep-control="medida">
+                <button type="button" role="radio" data-valor="min">{% trans "Minutos" %}</button>
+                <button type="button" role="radio" data-valor="paros">{% trans "Paros" %}</button>
+            </div>
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Agrupar por' %}" data-aep-control="grupo">
+                <button type="button" role="radio" data-valor="falla">{% trans "Falla" %}</button>
+                <button type="button" role="radio" data-valor="equipo">{% trans "Equipo" %}</button>
+                <button type="button" role="radio" data-valor="resp">{% trans "Responsable" %}</button>
+                <button type="button" role="radio" data-valor="tipo">{% trans "Tipo de falla" %}</button>
+                <button type="button" role="radio" data-valor="atendio">{% trans "Atendió" %}</button>
+            </div>
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Vista' %}" data-aep-control="vista">
+                <button type="button" role="radio" data-valor="graf">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>
+                    {% trans "Gráfica" %}
+                </button>
+                <button type="button" role="radio" data-valor="tabla">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    {% trans "Tabla" %}
+                </button>
+            </div>
+            <button type="button" class="ae-btn ae-btn-chico" data-aepx-abrir>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                {% trans "Expandir" %}
+            </button>
+            <button type="button" class="ae-btn ae-btn-chico" data-aep-descargar>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Descargar" %}
+            </button>
+        </div>
+        <div class="aep-cuerpo" data-aep="cuerpo"></div>
+    </section>
+
+    <!-- Grafico de Tendencia -->
+    <section class="ae-card aet" aria-labelledby="aet-titulo">
+        <div class="aet-head">
+            <div class="aet-head-textos">
+                <h2 class="aet-titulo" id="aet-titulo">{% trans "Tendencia" %}</h2>
+                <p class="aet-sub" id="aet-sub"></p>
+            </div>
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Ver por' %}" data-aep-control="tu">
+                <button type="button" role="radio" data-valor="sem">{% trans "Semanas" %}</button>
+                <button type="button" role="radio" data-valor="mes">{% trans "Meses" %}</button>
+                <button type="button" role="radio" data-valor="anio">{% trans "Años" %}</button>
+            </div>
+            <span class="aet-sel" id="aet-sel"></span>
+            <div class="aet-anio" id="aet-anio">
+                <button type="button" data-aet-anio="-1" aria-label="{% trans 'Año anterior' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span id="aet-anio-txt"></span>
+                <button type="button" data-aet-anio="1" aria-label="{% trans 'Año siguiente' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+            <button type="button" class="ae-btn ae-btn-chico" data-aet-descargar>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Descargar" %}
+            </button>
+        </div>
+        <div class="aet-cuerpo">
+            <div class="aet-graf" id="aet-graf"></div>
+            <div class="aet-leyenda" id="aet-leyenda"></div>
+        </div>
+    </section>
+
+    <section class="aeg" aria-labelledby="aeg-titulo">
+        <div class="aeg-grid" id="aeg-grid"></div>
+    </section>
+    {% comment %} Pareto expandido: el mismo componente que la tarjeta (data-aep="cuerpo"), en grande {% endcomment %}
+    <div class="aepx" id="aepx" hidden>
+        <div class="aepx-caja" role="dialog" aria-modal="true" aria-labelledby="aepx-titulo" data-aep-ambito>
+            <div class="aepx-head">
+                <span class="aepx-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg></span>
+                <div class="aepx-textos">
+                    <h2 class="aepx-titulo" id="aepx-titulo"><span data-aep="titulo"></span> · <span data-aep="grupo"></span></h2>
+                    <p class="aep-sub" data-aep="sub"></p>
+                </div>
+                <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Agrupar por' %}" data-aep-control="grupo">
+                    <button type="button" role="radio" data-valor="falla">{% trans "Falla" %}</button>
+                    <button type="button" role="radio" data-valor="equipo">{% trans "Equipo" %}</button>
+                    <button type="button" role="radio" data-valor="resp">{% trans "Responsable" %}</button>
+                    <button type="button" role="radio" data-valor="tipo">{% trans "Tipo de falla" %}</button>
+                    <button type="button" role="radio" data-valor="atendio">{% trans "Atendió" %}</button>
+                </div>
+                <span class="aep-medir-label" id="aepx-medir-l">{% trans "Medir por" %}</span>
+                <div class="ae-seg" role="radiogroup" aria-labelledby="aepx-medir-l" data-aep-control="medida">
+                    <button type="button" role="radio" data-valor="min">{% trans "Minutos" %}</button>
+                    <button type="button" role="radio" data-valor="paros">{% trans "Paros" %}</button>
+                </div>
+                <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Vista' %}" data-aep-control="vista">
+                    <button type="button" role="radio" data-valor="graf">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>
+                        {% trans "Gráfica" %}
+                    </button>
+                    <button type="button" role="radio" data-valor="tabla">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                        {% trans "Tabla" %}
+                    </button>
+                </div>
+                <button type="button" class="ae-btn ae-btn-chico" data-aep-descargar>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                    {% trans "Descargar" %}
+                </button>
+                <button type="button" class="ae-btn ae-btn-chico" data-aepx-cerrar>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+                    {% trans "Contraer" %}
+                </button>
+            </div>
+            <div class="aepx-filtros">
+                <span>{% trans "Filtros aplicados:" %}</span>
+                <span class="aepx-chip">{% trans "Área" %}: <b>{% if ae.area.texto %}{{ ae.area.texto }}{% else %}{% trans "Todas las áreas" %}{% endif %}</b></span>
+                <span class="aepx-chip">{% trans "Período" %}: <b>{% if ae.periodo.texto %}{{ ae.periodo.texto }}{% else %}{% trans "Últimos 30 días" %}{% endif %}</b></span>
+                <span class="aepx-chip">{% trans "Sub área" %}: <b>{% if ae.sub_area.texto %}{{ ae.sub_area.texto }}{% else %}{% trans "Todas" %}{% endif %}</b></span>
+                <span class="aepx-chip">{% trans "Turno" %}: <b>{% if ae.turno.texto %}{{ ae.turno.texto }}{% else %}{% trans "Ambos turnos" %}{% endif %}</b></span>
+                <span class="aepx-chip">{% trans "Estatus" %}: <b>{% if ae.estatus.texto %}{{ ae.estatus.texto }}{% else %}{% trans "Todos" %}{% endif %}</b></span>
+                <span class="ae-chip-ocultos" data-ae-ocultos hidden></span>
+                <span class="aepx-esc">{% trans "Esc para cerrar" %}</span>
+            </div>
+            <div class="aepx-cuerpo" data-aep="cuerpo"></div>
+        </div>
+    </div>
+
+    {% comment %} Descargar reporte: PDF (jsPDF), Excel (SheetJS) o .zip de PNG (JSZip); lo arma analisis_escritorio.js {% endcomment %}
+    <div class="aer" id="aer" hidden>
+        <div class="aer-caja" role="dialog" aria-modal="true" aria-labelledby="aer-titulo">
+            <div class="aer-head">
+                <span class="aer-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span>
+                <div class="aer-textos">
+                    <h2 id="aer-titulo">{% trans "Descargar reporte" %}</h2>
+                    <p>{% trans "Análisis de paros · con los filtros y la vista que tienes ahora" %}</p>
+                </div>
+                <button type="button" class="aer-x" data-aer-cerrar aria-label="{% trans 'Cerrar' %}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+            <div class="aer-cuerpo">
+                <div class="aer-opciones">
+                    <div>
+                        <p class="aer-etiqueta" id="aer-fmt-l">{% trans "Formato" %}</p>
+                        <div class="aer-formatos" role="radiogroup" aria-labelledby="aer-fmt-l" data-aer-control="fmt">
+                            <button type="button" role="radio" class="aer-fmt" data-valor="pdf">
+                                <span class="aer-fmt-tag" data-c="pdf" aria-hidden="true">PDF</span>
+                                <span><b>PDF</b><small>{% trans "Para imprimir o enviar por correo" %}</small></span>
+                            </button>
+                            <button type="button" role="radio" class="aer-fmt" data-valor="xlsx">
+                                <span class="aer-fmt-tag" data-c="xlsx" aria-hidden="true">XLSX</span>
+                                <span><b>Excel</b><small>{% trans "Datos en hojas para seguir trabajando" %}</small></span>
+                            </button>
+                            <button type="button" role="radio" class="aer-fmt" data-valor="png">
+                                <span class="aer-fmt-tag" data-c="png" aria-hidden="true">PNG</span>
+                                <span><b>{% trans "Imagen" %}</b><small>{% trans "Solo las gráficas, para presentaciones" %}</small></span>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="aer-fila-tit">
+                            <p class="aer-etiqueta" id="aer-sec-l">{% trans "Qué incluir" %}</p>
+                            <span id="aer-sec-n"></span>
+                        </div>
+                        <div class="aer-secciones" role="group" aria-labelledby="aer-sec-l">
+                            {% for clave, titulo in ae.secciones %}
+                            <label class="aeg-op aer-sec">
+                                <input type="checkbox" data-sec="{{ clave }}">
+                                <span class="aeg-caja"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>
+                                <span class="aer-sec-txt"><b>{{ titulo }}</b><small data-sec-desc="{{ clave }}"></small></span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="aer-fila">
+                        <div class="aer-ori" id="aer-ori">
+                            <p class="aer-etiqueta" id="aer-ori-l">{% trans "Orientación" %}</p>
+                            <div class="ae-seg" role="radiogroup" aria-labelledby="aer-ori-l" data-aer-control="ori">
+                                <button type="button" role="radio" data-valor="h">{% trans "Horizontal" %}</button>
+                                <button type="button" role="radio" data-valor="v">{% trans "Vertical" %}</button>
+                            </div>
+                        </div>
+                        <div class="aer-nombre">
+                            <label class="aer-etiqueta" for="aer-archivo">{% trans "Nombre del archivo" %}</label>
+                            <input type="text" id="aer-archivo" autocomplete="off" spellcheck="false">
+                        </div>
+                    </div>
+                    <p class="aer-aviso">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+                        <span id="aer-aviso-txt"></span>
+                    </p>
+                </div>
+                <aside class="aer-previa" aria-label="{% trans 'Vista previa' %}">
+                    <div class="aer-previa-tit"><span>{% trans "Vista previa" %}</span><span id="aer-paginas"></span></div>
+                    <div class="aer-hoja" id="aer-hoja" aria-hidden="true"></div>
+                    <p class="aer-nota" id="aer-nota"></p>
+                </aside>
+            </div>
+            <div class="aer-pie">
+                <span class="aer-pie-nota" id="aer-pie-nota" aria-live="polite"></span>
+                <button type="button" class="ae-btn" data-aer-cerrar>{% trans "Cancelar" %}</button>
+                <button type="button" class="ae-btn ae-btn-pri" id="aer-descargar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                    <span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+{{ datos_escritorio|json_script:"ae-datos" }}
+{{ ae.periodo.js|json_script:"ae-periodo" }}
+{{ ae.textos|json_script:"ae-textos" }}

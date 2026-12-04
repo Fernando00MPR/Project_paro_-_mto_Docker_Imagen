@@ -6,7 +6,7 @@
    mismo menú se muestra como hoja inferior (role="dialog"). */
 
 (function () {
-    const MOVIL = window.matchMedia('(max-width: 1023px)');
+    const MOVIL  = window.matchMedia('(max-width: 1023px)');
     const normal = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
     let cerrarAbierto = null;   // solo un menú abierto a la vez
 
@@ -22,7 +22,9 @@
         const buscar = raiz.querySelector('.fs-buscar');
         const vacio  = raiz.querySelector('.fs-vacio');
         const ops    = [...lista.querySelectorAll('[role="option"]')];
-        let activa = null, tecleo = '', tecleoT = null;
+        let activa  = null;
+        let tecleo  = '';
+        let tecleoT = null;
 
         const visibles = () => ops.filter(o => !o.hidden);
         const seleccionada = () => ops.find(o => o.getAttribute('aria-selected') === 'true') || ops[0];
@@ -39,14 +41,16 @@
         // Abre hacia arriba si abajo no cabe (solo escritorio).
         function colocar() {
             capa.classList.remove('fs-arriba');
-            const caja  = raiz.getBoundingClientRect();
-            const alto  = capa.offsetHeight;
-            const abajo = innerHeight - caja.bottom, arriba = caja.top;
+            const caja   = raiz.getBoundingClientRect();
+            const alto   = capa.offsetHeight;
+            const abajo  = innerHeight - caja.bottom;
+            const arriba = caja.top;
             if (abajo < alto && arriba > abajo) capa.classList.add('fs-arriba');
         }
 
         function abrir(desde) {
             if (cerrarAbierto) cerrarAbierto(false);
+            
             const movil = MOVIL.matches;
             capa.hidden = false;
             raiz.classList.add('fs-abierto');
@@ -59,7 +63,12 @@
                 menu.removeAttribute('role');
                 menu.removeAttribute('aria-modal');
             }
-            if (buscar) { buscar.value = ''; filtrar(''); }
+
+            if (buscar) { 
+                buscar.value = ''; 
+                filtrar(''); 
+            }
+
             if (!movil) colocar();
             marcar(desde === 'ultima' ? visibles().at(-1) : seleccionada());
             (buscar && !movil ? buscar : lista).focus({ preventScroll: true });
@@ -93,6 +102,7 @@
             if (valor === actual) return;
             if (oculto) oculto.value = valor;
             raiz.dispatchEvent(new CustomEvent('fs:cambio', { bubbles: true, detail: { value: valor } }));
+            
             const param = raiz.dataset.param;
             if (param) {
                 const url = new URL(location.href);
@@ -111,6 +121,7 @@
                 alguna = alguna || si;
             });
             vacio.hidden = alguna;
+            
             const sep = lista.querySelector('.fs-sep');
             if (sep) sep.hidden = !alguna;
             if (!activa || activa.hidden) marcar(visibles()[n ? 1 : 0] || visibles()[0]);
@@ -119,11 +130,21 @@
         // ── Botón ──
         btn.addEventListener('click', () => (capa.hidden ? abrir() : cerrar()));
         btn.addEventListener('keydown', e => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); abrir(); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); abrir('ultima'); }
-            else if ((e.key === 'Backspace' || e.key === 'Delete') && x && capa.hidden) { e.preventDefault(); elegir(''); }
+            if (e.key === 'ArrowDown') { 
+                e.preventDefault(); 
+                abrir(); 
+            } else if (e.key === 'ArrowUp') { 
+                e.preventDefault(); 
+                abrir('ultima'); 
+            } else if ((e.key === 'Backspace' || e.key === 'Delete') && x && capa.hidden) { 
+                e.preventDefault(); 
+                elegir(''); 
+            }
         });
-        if (x) x.addEventListener('click', e => { e.stopPropagation(); elegir(''); });
+        if (x) x.addEventListener('click', e => { 
+            e.stopPropagation(); 
+            elegir(''); 
+        });
 
         // ── Menú ──
         ops.forEach(o => {
@@ -137,7 +158,7 @@
 
         menu.addEventListener('keydown', e => {
             const vis = visibles();
-            const i = vis.indexOf(activa);
+            const i   = vis.indexOf(activa);
             const enBuscar = e.target === buscar;
             let nueva;
             switch (e.key) {
@@ -148,7 +169,8 @@
                 case 'Enter':     e.preventDefault(); if (activa) elegir(activa.dataset.value); return;
                 case ' ':
                     if (enBuscar) return;
-                    e.preventDefault(); if (activa) elegir(activa.dataset.value); return;
+                    e.preventDefault(); 
+                    if (activa) elegir(activa.dataset.value); return;
                 case 'Escape':    e.preventDefault(); e.stopPropagation(); cerrar(); return;
                 case 'Tab':       cerrar(false); return;
                 default:

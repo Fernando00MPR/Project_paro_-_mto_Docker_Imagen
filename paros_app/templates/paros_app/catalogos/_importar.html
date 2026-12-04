@@ -1,0 +1,194 @@
+{% load i18n %}
+{% comment %}
+    Modal "Importar catálogo" (escritorio, 3 pasos). Lo maneja paros_app/js/catalogos/importar_catalogo.js;
+    estilos en paros_app/css/importar_catalogo.css; servidor en views/catalogos/importar.py.
+    Parámetro: url_plantilla (Excel vacío con los encabezados). Los textos propios del catálogo y las columnas
+    de la tabla del paso 2 van en <script type="application/json" id="ic-textos"> de la página.
+    Se abre con cualquier enlace [data-abrir-importar] (su href = servidor de importar de esa área,
+    data-area-id, data-area-nombre, data-total) o con ?area=<id>#importar en la dirección.
+{% endcomment %}
+<div class="ic-fondo" id="ic-fondo" hidden>
+    {% csrf_token %}
+    <div class="ic-dlg" role="dialog" aria-modal="true" aria-labelledby="ic-titulo">
+        <header class="ic-cab">
+            <span class="ic-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14"/></svg></span>
+            <div class="ic-cab-t">
+                <h2 id="ic-titulo"></h2>
+                <p class="ic-sub" id="ic-sub"></p>
+            </div>
+            <button type="button" class="ic-x" data-cerrar aria-label="{% trans 'Cerrar' %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+
+        <div class="ic-cuerpo" id="ic-cuerpo">
+            {% comment %} Paso 2: tarjetas-filtro (van arriba de la tarjeta de pasos) {% endcomment %}
+            <div class="ic-tabs" id="ic-tabs" role="tablist" aria-label="{% trans 'Resultado de la revisión' %}" hidden>
+                <button type="button" role="tab" data-f="all" class="ic-tab" aria-controls="ic-p2">
+                    <span class="ic-tab-ico all" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>
+                    <span><small id="ic-tab-all"></small><b data-n="all"></b> <em id="ic-tab-all-sub"></em></span>
+                </button>
+                <button type="button" role="tab" data-f="ok" class="ic-tab" aria-controls="ic-p2">
+                    <span class="ic-tab-ico ok" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>
+                    <span><small class="ok">{% trans "LISTAS" %}</small><b data-n="ok"></b> <em>{% trans "sin observaciones" %}</em></span>
+                </button>
+                <button type="button" role="tab" data-f="warn" class="ic-tab" aria-controls="ic-p2">
+                    <span class="ic-tab-ico warn" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+                    <span><small class="warn">{% trans "CON ADVERTENCIAS" %}</small><b data-n="warn"></b> <em>{% trans "se importan" %}</em></span>
+                </button>
+                <button type="button" role="tab" data-f="err" class="ic-tab" aria-controls="ic-p2">
+                    <span class="ic-tab-ico err" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 16h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></span>
+                    <span><small class="err">{% trans "CON ERRORES" %}</small><b data-n="err"></b> <em>{% trans "no se importan" %}</em></span>
+                </button>
+            </div>
+
+            <ol class="ic-pasos" aria-label="{% trans 'Pasos' %}">
+                <li data-paso="1"><span class="n">1</span><span class="t"><b>{% trans "Seleccionar" %}</b><small>{% trans "Archivo y modo" %}</small></span><i aria-hidden="true"></i></li>
+                <li data-paso="2"><span class="n">2</span><span class="t"><b>{% trans "Verificar" %}</b><small>{% trans "Revisa las filas" %}</small></span><i aria-hidden="true"></i></li>
+                <li data-paso="3"><span class="n">3</span><span class="t"><b>{% trans "Resultado" %}</b><small id="ic-paso3"></small></span></li>
+            </ol>
+
+            {% comment %} Paso 1: archivo y modo {% endcomment %}
+            <section class="ic-tarjeta" id="ic-p1" aria-labelledby="ic-arch-t">
+                <div class="ic-arch-cab">
+                    <span><b id="ic-arch-t">{% trans "Archivo" %}</b><small id="ic-arch-sub"></small></span>
+                    <a class="ic-btn ic-btn-verde" href="{{ url_plantilla }}">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                        {% trans "Descargar plantilla" %}
+                    </a>
+                </div>
+                <button type="button" class="ic-drop" id="ic-drop" aria-describedby="ic-formatos">
+                    <span class="ic-drop-ico" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13l2 2 4-4"/></svg></span>
+                    <b>{% trans "Arrastra tu archivo aquí" %}</b>
+                    <span>{% trans "o" %} <u>{% trans "elige un archivo" %}</u></span>
+                    <small id="ic-formatos"></small>
+                </button>
+                <input type="file" id="ic-file" accept=".xlsx,.xls,.csv" hidden>
+                <div class="ic-archivo" id="ic-archivo" hidden>
+                    <div class="ic-archivo-fila">
+                        <span class="ic-ext" id="ic-ext" aria-hidden="true"></span>
+                        <span class="ic-archivo-t"><b id="ic-archivo-n"></b><small id="ic-archivo-s"></small></span>
+                        <button type="button" class="ic-x" id="ic-quitar" aria-label="{% trans 'Quitar archivo' %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                    </div>
+                    <div class="ic-barra" id="ic-barra"><span></span></div>
+                    <ul class="ic-lectura" id="ic-lectura" aria-live="polite"></ul>
+                </div>
+                <p class="ic-err" id="ic-err" role="alert" hidden></p>
+
+                <div class="ic-modos">
+                    <p class="ic-lab" id="ic-modos-t"></p>
+                    <div class="ic-modos-g" role="radiogroup" aria-labelledby="ic-modos-t">
+                        <button type="button" role="radio" class="ic-modo" data-modo="agregar" aria-checked="true">
+                            <span class="ic-radio" aria-hidden="true"></span>
+                            <span><b>{% trans "Agregar y actualizar por código" %}<em>{% trans "RECOMENDADO" %}</em></b><small>{% trans "Los códigos nuevos se agregan y los que ya existen se actualizan. No se borra nada." %}</small></span>
+                        </button>
+                        <button type="button" role="radio" class="ic-modo peligro" data-modo="reemplazar" aria-checked="false" tabindex="-1">
+                            <span class="ic-radio" aria-hidden="true"></span>
+                            <span><b>{% trans "Reemplazar el catálogo" %}</b><small id="ic-reemplazar-desc"></small></span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} Paso 2: revisión fila por fila {% endcomment %}
+            <section class="ic-rev" id="ic-p2" role="tabpanel" hidden>
+                <div class="ic-rev-cab">
+                    <b>{% trans "Revisión fila por fila" %}</b>
+                    <span id="ic-rev-cnt"></span>
+                    <span class="ic-rev-modo">{% trans "Modo:" %} <b id="ic-rev-modo"></b></span>
+                </div>
+                <div class="ic-tabla-wrap">
+                    <table class="ic-tabla">
+                        <colgroup id="ic-cols"></colgroup>
+                        <thead><tr id="ic-enc"></tr></thead>
+                        <tbody id="ic-filas"></tbody>
+                    </table>
+                </div>
+                <div class="ic-rev-pie"><span id="ic-rango"></span><span class="ic-pag" id="ic-pag"></span></div>
+            </section>
+
+            {% comment %} Paso 3: resultado {% endcomment %}
+            <section class="ic-tarjeta ic-res" id="ic-p3" hidden>
+                <span class="ic-res-ico" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>
+                <h3 id="ic-res-t"></h3>
+                <p id="ic-res-s"></p>
+                <div class="ic-res-datos">
+                    <div class="nuevas"><b id="ic-res-nuevas"></b>{% trans "agregadas" %}</div>
+                    <div class="act"><b id="ic-res-act"></b>{% trans "actualizadas" %}</div>
+                    <div class="omit" id="ic-res-omit-c"><b id="ic-res-omit"></b>{% trans "omitidas por error" %}</div>
+                </div>
+                <p class="ic-res-nota" id="ic-res-nota"></p>
+            </section>
+        </div>
+
+        <footer class="ic-pie">
+            <span class="ic-pie-nota" data-en="1">{% trans "Nada se guarda hasta confirmar en el paso 2" %}</span>
+            <button type="button" class="ic-btn" data-cerrar data-en="1">{% trans "Cancelar" %}</button>
+            <button type="button" class="ic-btn ic-btn-pri" id="ic-verificar" data-en="1" disabled>
+                {% trans "Continuar a verificar" %}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+
+            <button type="button" class="ic-btn" id="ic-cambiar" data-en="2">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5m5 5-5-5 5-5"/></svg>
+                {% trans "Cambiar archivo" %}
+            </button>
+            <span class="ic-nota" id="ic-nota" data-en="2"></span>
+            <button type="button" class="ic-btn ic-btn-pri" id="ic-importar" data-en="2">
+                <span id="ic-importar-t"></span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+
+            <button type="button" class="ic-btn" id="ic-otro" data-en="3">{% trans "Importar otro archivo" %}</button>
+            <button type="button" class="ic-btn ic-btn-pri" data-cerrar data-en="3">{% trans "Ver catálogo" %}</button>
+        </footer>
+
+        {% comment %} Confirmaciones dentro del modal: salir con archivo cargado, reemplazar el catálogo {% endcomment %}
+        <div class="ic-conf" id="ic-conf" role="alertdialog" aria-modal="true" aria-labelledby="ic-conf-t" hidden>
+            <div class="ic-conf-caja">
+                <p id="ic-conf-t"></p>
+                <div class="ic-conf-bot">
+                    <button type="button" class="ic-btn" id="ic-conf-no">{% trans "Cancelar" %}</button>
+                    <button type="button" class="ic-btn ic-btn-rojo" id="ic-conf-si"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="application/json" id="ic-i18n">{
+    "kb":            "{% trans '{n} KB' %}",
+    "leyendo":       "{% trans 'leyendo…' %}",
+    "revisado":      "{% trans 'revisado' %}",
+    "noRevisado":    "{% trans 'no se pudo revisar' %}",
+    "soloFormatos":  "{% trans 'Sube un archivo .xlsx, .xls o .csv.' %}",
+    "muyGrande":     "{% trans 'El archivo pesa más de 5 MB.' %}",
+    "errorRed":      "{% trans 'No se pudo conectar. Revisa tu conexión e intenta de nuevo.' %}",
+    "columnasOk":    "{% trans 'Se reconocieron las {n} columnas de la plantilla' %}",
+    "faltan":        "{% trans 'Sin columna {cols}: esos datos no se cambian' %}",
+    "ignoradas1":    "{% trans '1 fila es de otra área y se ignora' %}",
+    "ignoradasN":    "{% trans '{n} filas son de otra área y se ignoran' %}",
+    "primeroMal":    "{% trans '· errores y advertencias primero' %}",
+    "nFilas":        "{% trans '· {n} filas' %}",
+    "nuevas":        "{% trans '{n} nuevas' %}",
+    "actualizan":    "{% trans '{n} actualizan' %}",
+    "actualiza":     "{% trans 'ACTUALIZA' %}",
+    "vacioEn":       "{% trans 'vacío' %}",
+    "sinObs":        "{% trans 'Sin observaciones' %}",
+    "colFila":       "{% trans 'FILA' %}",
+    "colCodigo":     "{% trans 'CÓDIGO' %}",
+    "mostrando":     "{% trans 'Mostrando {a}–{b} de {n}' %}",
+    "sinFilas":      "{% trans 'No hay filas en esta vista.' %}",
+    "anterior":      "{% trans 'Página anterior' %}",
+    "siguiente":     "{% trans 'Página siguiente' %}",
+    "notaErr1":      "{% trans 'La fila con error no se importará.' %}",
+    "notaErrN":      "{% trans 'Las {n} filas con error no se importarán.' %}",
+    "modoAgregar":   "{% trans 'agregar y actualizar por código' %}",
+    "modoReemplazar":"{% trans 'reemplazar el catálogo' %}",
+    "importando":    "{% trans 'Importando…' %}",
+    "salir":         "{% trans '¿Salir sin importar? El archivo que cargaste no se guardará.' %}",
+    "salirSi":       "{% trans 'Salir sin importar' %}",
+    "reemplazarSi":  "{% trans 'Sí, reemplazar' %}",
+    "porUsuario":    "{% trans '{archivo} · hoy {hora} · por {usuario}' %}",
+    "omitida1":      "{% trans 'La fila omitida ({filas}) no se guardó. Corrígela en el archivo y vuelve a importarlo; las demás no se duplicarán.' %}",
+    "omitidasN":     "{% trans 'Las filas omitidas ({filas}) no se guardaron. Corrígelas en el archivo y vuelve a importarlo; las demás no se duplicarán.' %}",
+    "y":             "{% trans ' y ' %}",
+    "errorImportar": "{% trans 'No se pudo importar' %}"
+}</script>

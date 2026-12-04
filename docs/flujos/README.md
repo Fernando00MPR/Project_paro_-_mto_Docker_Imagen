@@ -17,6 +17,9 @@ así que lo que dice está verificado contra el código (ver la línea **Revisad
 | 4 | [Paros y producción](04-paros-produccion.md) | Pantallas y acciones | Pendiente |
 | 5 | [Login y permisos](05-login-permisos.md) | Pantallas y acciones | Pendiente |
 | 6 | [Dashboard de mantenimiento](06-dashboard-mto.md) | Pantalla y permisos | ✅ 2026-11-08 (`dashboard.py`) |
+| 7 | [Dashboard de paros](07-dashboard-paros.md) | Pantalla, refresco y filtros | ✅ 2026-11-24 (`paros_app/views/dashboard.py`) |
+| 8 | [Análisis de paros](08-analisis-paros.md) | Pantalla, ocultos y reporte | ✅ 2026-11-24 (`paros_app/views/analisis_paros.py`) |
+| 9 | [Indicadores de producción](09-indicadores-produccion.md) | Pantalla, tendencia, target, acciones por día y celular | ✅ 2026-11-28 (`paros_app/views/indicadores_produccion.py`) |
 
 ### Procesos (paso a paso)
 | Archivo | Estado |

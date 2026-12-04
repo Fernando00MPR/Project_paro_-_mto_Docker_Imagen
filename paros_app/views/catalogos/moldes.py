@@ -1,25 +1,44 @@
-import csv
-import io
 import openpyxl
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 from menu_app.avisos import aviso
 
 from ...models import Area, CatalogoMolde, ConfiguracionMoldes
 from ...views.utils import _excel_response, _estilo_cabecera
 from login_app.permisos import permiso_requerido, get_perfil
 from openpyxl.styles import Alignment
+from . import importar
 
 
 def _area_moldes():
     config = ConfiguracionMoldes.objects.select_related('area').first()
     return config.area if config else None
+
+
+# ── Importar (modal de 3 pasos, ver catalogos/importar.py) ──
+def _validar_molde(v, errores, avisos, marcas):
+    if not v['nombre']:
+        errores.append(_("Falta el nombre del molde."))
+        marcas['nombre'] = 'err'
+
+
+IMPORTAR_MOLDES = {
+    'modelo': CatalogoMolde, 'campo_codigo': 'numero_molde', 'hoja': 'Moldes',
+    'url_catalogo': 'paros:catalogo_moldes',
+    'columnas': [
+        {'campo': 'codigo', 'requerida': True, 'plantilla': 'Número de molde', 'etiqueta': gettext_lazy('Número de molde'),
+         'alias': ['numero de molde', 'numero_molde', 'número', 'numero'], 'max': 30, 'ancho_excel': 18},
+        {'campo': 'nombre', 'requerida': True, 'plantilla': 'Nombre de molde', 'etiqueta': gettext_lazy('Nombre de molde'),
+         'alias': ['nombre_molde', 'nombre'], 'max': 300, 'ancho_excel': 48},
+    ],
+    'simples': {'nombre': ('nombre_molde', False)},
+    'validar': _validar_molde,
+}
 
 
 @login_required
@@ -34,14 +53,17 @@ def catalogo_moldes_general(request):
         permitido = es_admin or not (perfil and perfil.areas_permitidas.exists()) or perfil.areas_permitidas.filter(id=area.id).exists()
         if permitido:
             areas = Area.objects.filter(id=area.id).prefetch_related('catalogo_moldes').annotate(num_moldes=Count('catalogo_moldes'))
+    areas = list(areas)
 
     return render(request, 'paros_app/moldes/catalogo_moldes.html', {
-        'areas':           areas,
+        'areas':            areas,
         'area_configurada': area,
-        'puede_gestionar': es_admin or (perfil and perfil.gestionar_catalogos),
-        'puede_agregar':   es_admin or (perfil and perfil.agregar_catalogo_molde),
-        'puede_editar':    es_admin or (perfil and perfil.editar_catalogo_molde),
-        'puede_eliminar':  es_admin or (perfil and perfil.eliminar_catalogo_molde),
+        'area_sel':         areas[0].id if areas else None,
+        'total_moldes':     areas[0].num_moldes if areas else 0,
+        'puede_gestionar':  es_admin or (perfil and perfil.gestionar_catalogos),
+        'puede_agregar':    es_admin or (perfil and perfil.agregar_catalogo_molde),
+        'puede_editar':     es_admin or (perfil and perfil.editar_catalogo_molde),
+        'puede_eliminar':   es_admin or (perfil and perfil.eliminar_catalogo_molde),
     })
 
 
@@ -58,81 +80,18 @@ def limpiar_moldes_area(request, area_id):
 @login_required
 @permiso_requerido('gestionar_catalogos')
 def importar_moldes(request):
+    """Servidor del modal "Importar moldes" sobre el área configurada (paso=verificar / paso=importar)."""
     area = _area_moldes()
-    errores = []
-    resumen = None
-
     if area is None:
-        errores.append(_("No se ha configurado el área de moldes. Contacta a un administrador en el panel de administración."))
-        return render(request, 'paros_app/moldes/importar_moldes.html', {
-            'area': None, 'errores': errores, 'resumen': resumen,
-        })
-
-    if request.method == 'POST':
-        archivo = request.FILES.get('archivo')
-        modo    = request.POST.get('modo', 'agregar')
-        if not archivo:
-            errores.append("Selecciona un archivo.")
-        else:
-            filas = []
-            try:
-                nombre = archivo.name.lower()
-                if nombre.endswith(('.xlsx', '.xls')):
-                    wb   = openpyxl.load_workbook(archivo, read_only=True, data_only=True)
-                    ws   = wb.active
-                    rows = list(ws.iter_rows(values_only=True))
-                    for i, row in enumerate(rows[1:], start=2):
-                        if not any(row): continue
-                        numero       = str(row[0] or '').strip() if len(row) > 0 else ''
-                        nombre_molde = str(row[1] or '').strip() if len(row) > 1 else ''
-                        if not numero or not nombre_molde:
-                            errores.append(f"Fila {i}: número y nombre de molde son obligatorios.")
-                            continue
-                        filas.append((numero, nombre_molde))
-                elif nombre.endswith('.csv'):
-                    contenido = archivo.read().decode('utf-8-sig')
-                    reader = csv.DictReader(io.StringIO(contenido))
-                    for i, row in enumerate(reader, start=2):
-                        row_lower = {k.strip().lower(): v for k, v in row.items()}
-                        numero       = (row_lower.get('numero_molde') or row_lower.get('número de molde') or '').strip()
-                        nombre_molde = (row_lower.get('nombre_molde') or row_lower.get('nombre de molde')  or '').strip()
-                        if not numero or not nombre_molde:
-                            errores.append(f"Fila {i}: datos incompletos.")
-                            continue
-                        filas.append((numero, nombre_molde))
-                else:
-                    errores.append("Solo se aceptan .xlsx, .xls o .csv")
-            except Exception as e:
-                errores.append(f"Error al leer el archivo: {e}")
-
-            if filas and not errores:
-                if modo == 'reemplazar':
-                    CatalogoMolde.objects.filter(area=area).delete()
-                creados = actualizados = 0
-                for numero, nombre_molde in filas:
-                    _, created = CatalogoMolde.objects.update_or_create(
-                        area=area, numero_molde=numero,
-                        defaults={'nombre_molde': nombre_molde}
-                    )
-                    if created: creados += 1
-                    else: actualizados += 1
-                resumen = {'creados': creados, 'actualizados': actualizados, 'area': area.nombre}
-
-    return render(request, 'paros_app/moldes/importar_moldes.html', {
-        'area': area, 'errores': errores, 'resumen': resumen,
-    })
+        return redirect('paros:catalogo_moldes')
+    return importar.atender(request, area, IMPORTAR_MOLDES)
 
 
 @login_required
+@permiso_requerido('gestionar_catalogos')
 def descargar_plantilla_moldes(request):
-    response = HttpResponse(content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = 'attachment; filename="Plantilla_Moldes.csv"'
-    response.write('﻿')
-    writer = csv.writer(response)
-    writer.writerow(['numero_molde', 'nombre_molde'])
-    writer.writerow(['M-001', 'Molde A'])
-    writer.writerow(['M-002', 'Molde B'])
-    return response
+    """Excel vacío con los 2 encabezados para importar moldes."""
+    return importar.plantilla(IMPORTAR_MOLDES, 'Plantilla_Moldes.xlsx')
 
 
 @login_required

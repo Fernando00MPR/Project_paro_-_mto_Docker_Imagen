@@ -4,129 +4,190 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
 <link rel="stylesheet" href="{% static 'paros_app/css/catalogos_movil.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogo_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/importar_catalogo.css' %}">
 {% endblock %}
 
 {% block title %}{% trans "Catálogo de responsables" %}{% endblock %}
 {% block content %}
 
-<div class="card-header cat-desktop-only" style="margin-bottom:16px;">
-    <div>
-        <div class="card-title">{% trans "Catálogo de responsables" %}</div>
-        <div class="card-subtitle">{% trans "Responsables registrados por área" %}</div>
+{% comment %} ═══ Escritorio (≥1024px): lista de áreas + panel del área. Ver catalogo_escritorio.css / .js ═══ {% endcomment %}
+<div class="ce cat-desktop-only" id="ce" data-tipo="responsables" data-area-sel="{{ area_sel|default_if_none:'' }}">
+    <header class="ce-head">
+        <div class="ce-head-textos">
+            <h1 class="ce-titulo">{% trans "Catálogo de responsables" %}</h1>
+            <p class="ce-subtitulo">{% blocktrans with n=areas|length count total=total_responsables %}{{ total }} responsable registrado en {{ n }} áreas{% plural %}{{ total }} responsables registrados en {{ n }} áreas{% endblocktrans %}</p>
+        </div>
+        <div class="ce-head-acciones">
+            <div class="ce-global">
+                <label class="ce-buscar ce-buscar-global">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" id="ce-global" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ce-global-lista"
+                           placeholder="{% trans 'Buscar código o responsable en todas las áreas…' %}" aria-label="{% trans 'Buscar código o responsable en todas las áreas…' %}">
+                </label>
+                <div class="ce-global-lista" id="ce-global-lista" role="listbox" hidden></div>
+            </div>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    {% if areas %}
+    <div class="ce-cuerpo ce-cuerpo-unico">
+        <div class="ce-paneles">
+            {% for area in areas %}
+            <section class="ce-panel" id="ce-panel-{{ area.id }}" aria-labelledby="ce-titulo-{{ area.id }}"
+                     data-area-id="{{ area.id }}" {% if area.id != area_sel %}hidden{% endif %}>
+                <div class="ce-panel-head">
+                    <div class="ce-panel-textos">
+                        <h2 class="ce-panel-titulo" id="ce-titulo-{{ area.id }}">{{ area.nombre }}</h2>
+                        <p class="ce-panel-sub">
+                            {% if area.num_responsables %}{% blocktrans count n=area.num_responsables %}{{ n }} responsable{% plural %}{{ n }} responsables{% endblocktrans %}{% else %}{% trans "Sin responsables registrados" %}{% endif %}
+                        </p>
+                    </div>
+                    <div class="ce-panel-acciones">
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-sec" aria-haspopup="menu" aria-expanded="false" data-menu>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M12 5v10M5 19h14"/></svg>
+                                {% trans "Importar / Exportar" %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <div class="ce-menu-lista" role="menu" hidden>
+                                {% if puede_gestionar %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:importar_responsables_por_area' area.id %}"
+                                    data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_responsables }}">
+                                    <span class="ce-menu-icono ce-icono-azul"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Importar desde Excel" %}</span><span class="ce-menu-sub">{% blocktrans with a=area.nombre_corto %}Agrega o actualiza responsables de {{ a }}{% endblocktrans %}</span></span>
+                                </a>
+                                {% endif %}
+                                <a role="menuitem" class="ce-menu-op" href="{% url 'paros:exportar_responsables_area' area.id %}">
+                                    <span class="ce-menu-icono ce-icono-verde"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></span>
+                                    <span><span class="ce-menu-label">{% trans "Exportar a Excel" %}</span><span class="ce-menu-sub">{% blocktrans with a=area.nombre_corto count n=area.num_responsables %}{{ n }} responsable de {{ a }}{% plural %}{{ n }} responsables de {{ a }}{% endblocktrans %}</span></span>
+                                </a>
+                            </div>
+                        </div>
+                        {% if puede_agregar %}
+                        <button type="button" class="ce-btn ce-btn-pri"
+                                onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/responsables/agregar/{{ area.id }}/')">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            {% trans "Agregar responsable" %}
+                        </button>
+                        {% endif %}
+                        {% if puede_gestionar %}
+                        <div class="ce-menu">
+                            <button type="button" class="ce-btn ce-btn-icono" aria-haspopup="menu" aria-expanded="false" aria-label="{% trans 'Más acciones' %}" data-menu>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                            </button>
+                            <div class="ce-menu-lista ce-menu-lista-angosta" role="menu" hidden>
+                                <button type="button" role="menuitem" class="ce-menu-op ce-menu-peligro" data-limpiar
+                                        data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}"
+                                        data-confirm="{% blocktrans with a=area.nombre count n=area.num_responsables %}¿Eliminar el {{ n }} responsable de {{ a }}?{% plural %}¿Eliminar los {{ n }} responsables de {{ a }}?{% endblocktrans %}"
+                                        data-boton="{% blocktrans count n=area.num_responsables %}Eliminar {{ n }} responsable{% plural %}Eliminar {{ n }} responsables{% endblocktrans %}"
+                                        {% if not area.num_responsables %}disabled{% endif %}>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                    {% trans "Eliminar todos los responsables del área…" %}
+                                </button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="ce-barra">
+                    {% include 'paros_app/catalogos/_selector_area.html' %}
+                    {% if area.num_responsables %}
+                        <label class="ce-buscar ce-buscar-area">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                            <input type="search" class="ce-q" autocomplete="off"
+                                placeholder="{% blocktrans with a=area.nombre_corto %}Buscar en {{ a }}…{% endblocktrans %}"
+                                aria-label="{% blocktrans with a=area.nombre_corto %}Buscar en {{ a }}…{% endblocktrans %}">
+                        </label>
+                        <span class="ce-contador" aria-live="polite"></span>
+                    {% endif %}
+                </div>
+                {% if area.num_responsables %}
+                    <div class="ce-tabla-wrap" tabindex="0" role="region" aria-label="{{ area.nombre }}">
+                        <table class="ce-tabla" style="--ce-min: 520px;">
+                            <thead><tr>
+                                <th class="ce-col-cod">{% trans "Código" %}</th>
+                                <th>{% trans "Responsable" %}</th>
+                                {% if puede_editar or puede_eliminar %}<th class="ce-col-acc">{% trans "Acciones" %}</th>{% endif %}
+                            </tr></thead>
+                            <tbody>
+                                {% for resp in area.catalogo_responsables.all %}
+                                <tr class="ce-fila" data-id="{{ resp.id }}" data-busqueda="{{ resp.codigo }} {{ resp.responsable }}">
+                                    <td class="ce-codigo">{{ resp.codigo }}</td>
+                                    <td class="ce-nombre">{{ resp.responsable }}</td>
+                                    {% if puede_editar or puede_eliminar %}
+                                    <td class="ce-acciones">
+                                        {% if puede_editar %}
+                                        <button type="button" class="ce-act ce-act-editar"
+                                                aria-label="{% blocktrans with c=resp.codigo %}Editar {{ c }}{% endblocktrans %}" title="{% trans 'Editar' %}"
+                                                onclick="abrirModalEditar(event, '{{ resp.id }}', '{{ resp.codigo|escapejs }}', '{{ resp.responsable|escapejs }}', '/catalogos/responsables/editar/{{ resp.id }}/', '', '{{ resp.responsable_es|escapejs }}', '{{ resp.responsable_en|escapejs }}')">
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                                        </button>
+                                        {% endif %}
+                                        {% if puede_eliminar %}
+                                        <button type="button" class="ce-act ce-act-eliminar"
+                                                aria-label="{% blocktrans with c=resp.codigo %}Eliminar {{ c }}{% endblocktrans %}" title="{% trans 'Eliminar' %}"
+                                                onclick="confirmarEliminar(event, '{{ resp.id }}', '{{ resp.responsable|escapejs }}', '/catalogos/responsables/eliminar/{{ resp.id }}/')">
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                    {% endif %}
+                                </tr>
+                                {% endfor %}
+                                <tr class="ce-sin-coincidencias" hidden>
+                                    <td colspan="{% if puede_editar or puede_eliminar %}3{% else %}2{% endif %}">
+                                        {% trans "Ningún responsable coincide con la búsqueda" %}
+                                        <button type="button" class="ce-link" data-limpiar-filtros>{% trans "Limpiar búsqueda" %}</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    {% comment %} Paginación en el navegador (catalogo_escritorio.js) {% endcomment %}
+                    <div class="ce-pag-pie">
+                        <span class="ce-pag-txt"></span>
+                        <div class="pst">
+                            <span class="pst-label" id="ce-tam-lab-{{ area.id }}">{% trans "Filas por página" %}</span>
+                            <div class="pst-riel ce-tam" role="radiogroup" aria-labelledby="ce-tam-lab-{{ area.id }}">
+                                <button type="button" class="pst-op" role="radio" data-value="10">10</button>
+                                <button type="button" class="pst-op" role="radio" data-value="25">25</button>
+                                <button type="button" class="pst-op" role="radio" data-value="50">50</button>
+                            </div>
+                        </div>
+                        <nav class="ce-pag" aria-label="{% trans 'Paginación' %}" hidden></nav>
+                    </div>
+                {% else %}
+                    <div class="ce-vacio">
+                        <span class="ce-vacio-icono" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 19a4 4 0 0 0-8 0M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></span>
+                        <h3 class="ce-vacio-titulo">{% blocktrans with a=area.nombre_corto %}{{ a }} aún no tiene responsables{% endblocktrans %}</h3>
+                        <p class="ce-vacio-texto">{% trans "Agrégalos uno por uno o súbelos todos desde un archivo de Excel." %}</p>
+                        <div class="ce-vacio-botones">
+                            {% if puede_gestionar %}
+                                <a class="ce-btn ce-btn-sec" href="{% url 'paros:importar_responsables_por_area' area.id %}"
+                                    data-abrir-importar data-area-id="{{ area.id }}" data-area-nombre="{{ area.nombre }}" data-total="{{ area.num_responsables }}">{% trans "Importar Excel" %}</a>
+                            {% endif %}
+                            {% if puede_agregar %}
+                                <button type="button" class="ce-btn ce-btn-pri"
+                                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/responsables/agregar/{{ area.id }}/')">+ {% trans "Agregar responsable" %}
+                                </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            </section>
+            {% endfor %}
+        </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-        <a href="{% url 'paros:exportar_responsables' %}" class="btn btn-ghost" 
-            style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
-                ↓ {% trans "Exportar todo" %}
-        </a>
-        <a href="{% url 'paros:importar_responsables' %}" class="btn btn-primary" 
-            style="height:38px; padding:0 16px; border-radius:10px; font-size:13.5px;">
-                ↑ {% trans "Importar multi-área" %}
-        </a>
-        {% include 'menu_app/_language_selector.html' %}
-    </div>
+    {% else %}
+    <div class="card"><p style="color:var(--text-3);">{% trans "No hay áreas registradas." %}</p></div>
+    {% endif %}
 </div>
 
-{% for area in areas %}
-<div class="card cat-desktop-only" style="margin-bottom:12px; padding:0; overflow:hidden;">
-    <div style="padding:12px 16px; background:var(--surface); border-bottom:1px solid var(--border);
-                display:flex; align-items:center; gap:10px;">
-        <span style="font-weight:600; font-size:14px; color:var(--text); white-space:nowrap; cursor:pointer;"
-              onclick="toggleArea('area-{{ area.id }}')">{{ area.nombre }}</span>
-        <div style="position:relative; flex:1; max-width:260px;">
-            <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;"
-                 width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-            </svg>
-            <input type="text" placeholder="{% trans 'Buscar código o responsable…' %}"
-                   oninput="filtrarResponsables('{{ area.id }}', this.value)"
-                   onclick="event.stopPropagation()"
-                   style="width:100%;height:32px;border:1px solid var(--border);border-radius:8px;
-                          padding:0 10px 0 30px;font-size:13px;color:var(--text);
-                          background:var(--white);font-family:inherit;outline:none;">
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; margin-left:auto;" onclick="event.stopPropagation()">
-            <span id="cnt-{{ area.id }}" style="font-size:12px; color:var(--text-3); white-space:nowrap;">
-                {% blocktrans count count=area.num_responsables %}
-                    {{ count }} responsable
-                {% plural %}
-                    {{ count }} responsables
-                {% endblocktrans %}
-            </span>
-            <a href="{% url 'paros:exportar_responsables_area' area.id %}" class="btn btn-ghost btn-sm">↓ {% trans "Exportar" %}</a>
-            {% if puede_gestionar %}
-                <a href="{% url 'paros:importar_responsables_por_area' area.id %}" class="btn btn-primary btn-sm">↑ {% trans "Importar" %}</a>
-            {% endif %}
-            {% if puede_gestionar and area.num_responsables > 0 %}
-                <button type="button" class="btn btn-sm"
-                        style="border-color:var(--red); color:var(--red); background:transparent;"
-                        onclick="confirmarLimpiar(event, '{{ area.id }}', '{{ area.nombre }}', 'responsables')">
-                    🗑 {% trans "Limpiar" %}
-                </button>
-            {% endif %}
-            {% if puede_agregar %}
-                <button type="button" class="btn btn-primary btn-sm"
-                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre }}', '/catalogos/responsables/agregar/{{ area.id }}/')">
-                    + {% trans "Agregar" %}
-                </button>
-                {% endif %}
-            <svg id="chev-area-{{ area.id }}" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                 style="transition:transform .25s; color:var(--text-3); cursor:pointer; flex-shrink:0;"
-                 onclick="toggleArea('area-{{ area.id }}')">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-            </svg>
-        </div>
-    </div>
-    <div id="area-{{ area.id }}" class="area-content">
-        {% if area.catalogo_responsables.all %}
-        <div class="table-wrap">
-            <table>
-                <thead><tr>
-                    <th style="width:80px;">{% trans "Código" %}</th>
-                    <th style="width:400px;">{% trans "Responsable" %}</th>
-                    {% if puede_editar or puede_eliminar %}
-                    <th style="width:90px;">{% trans "Acción" %}</th>
-                    {% endif %}
-                </tr></thead>
-                <tbody id="tbody-{{ area.id }}">
-                    {% for resp in area.catalogo_responsables.all %}
-                    <tr data-busqueda="{{ resp.codigo|lower }} {{ resp.responsable|lower }}">
-                        <td style="font-family:'DM Mono',monospace;font-size:12px;color:var(--indigo); white-space:nowrap;">{{ resp.codigo }}</td>
-                        <td style="font-weight:500;">{{ resp.responsable }}</td>
-                        {% if puede_editar or puede_eliminar %}
-                        <td>
-                            <div style="display:flex; gap:6px;">
-                                {% if puede_editar %}
-                                <button type="button" class="btn btn-ghost btn-sm" style="min-width:80px;"
-                                        onclick="abrirModalEditar(event, '{{ resp.id }}', '{{ resp.codigo }}', '{{ resp.responsable }}', '/catalogos/responsables/editar/{{ resp.id }}/', '', '{{ resp.responsable_es }}', '{{ resp.responsable_en }}')">
-                                    ✏️ {% trans "Editar" %}
-                                </button>
-                                {% endif %}
-                                {% if puede_eliminar %}
-                                <button type="button" class="btn btn-sm" style="min-width:80px; border-color:var(--red); color:var(--red); background:transparent;"
-                                        onclick="confirmarEliminar(event, '{{ resp.id }}', '{{ resp.responsable }}', '/catalogos/responsables/eliminar/{{ resp.id }}/')">
-                                    🗑  {% trans "Eliminar" %}
-                                </button>
-                                {% endif %}
-                            </div>
-                        </td>
-                        {% endif %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tbody id="nores-{{ area.id }}" style="display:none;">
-                    <tr><td colspan="{% if puede_editar or puede_eliminar %}3{% else %}2{% endif %}" style="text-align:center;padding:18px;color:var(--text-3);font-size:13px;">{% trans "Sin resultados para esta búsqueda." %}</td></tr>
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-            <p style="padding:20px; color:var(--text-3); font-size:13px;">{% trans "Sin responsables registrados." %}</p>
-        {% endif %}
-    </div>
-</div>
-{% empty %}
-    <div class="card cat-desktop-only"><p style="color:var(--text-3);">{% trans "No hay áreas registradas." %}</p></div>
-{% endfor %}
 
 <!-- ═══ Vista de celular (≤767px) — ver catalogos_movil.css / .js ═══ -->
 <div class="cm-header movil-only">
@@ -214,12 +275,6 @@
 <div id="cm-sheet-mas" class="modal-backdrop movil-only cm-hoja" style="display:none;">
     <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-label="{% trans 'Más acciones' %}">
         <h2 class="cm-sheet-titulo">{% trans "Más acciones" %}</h2>
-        <div class="cm-acciones" style="margin-top:8px;">
-            <a href="{% url 'paros:exportar_responsables' %}" class="cm-accion">
-                <span class="cm-accion-icono">↓</span>
-                <span class="cm-accion-textos"><span class="cm-accion-label">{% trans "Exportar todo" %}</span><span class="cm-accion-desc">{% trans "Todas las áreas en Excel" %}</span></span>
-            </a>
-        </div>
         <div class="cm-idioma">
             <span class="cm-idioma-label">{% trans "Idioma" %}</span>
             {% include 'menu_app/_language_selector.html' %}
@@ -487,6 +542,40 @@
     </div>
 </div>
 
+{% if puede_gestionar %}
+{% url 'paros:plantilla_responsables' as url_plantilla %}
+{% include 'paros_app/catalogos/_importar.html' with url_plantilla=url_plantilla %}
+<script type="application/json" id="ic-textos">
+{
+    "titulo":         "{% trans 'Importar responsables · {area}' %}",
+    "sub1":           "{% trans 'Sube un Excel o CSV con los responsables; revisarás todo antes de guardar' %}",
+    "archivoSub":     "{% trans 'Usa la plantilla para tener las 3 columnas en el orden correcto' %}",
+    "formatos":       "{% trans '.xlsx, .xls o .csv · hasta 5 MB · una fila por responsable' %}",
+    "paso3":          "{% trans 'Responsables importados' %}",
+    "detectadas1":    "{% trans '1 responsable detectado (fila {a})' %}",
+    "detectadasN":    "{% trans '{n} responsables detectados (filas {a}–{b})' %}",
+    "vacio":          "{% trans 'El archivo no tiene responsables: revisa que tenga una fila de encabezados y un responsable por fila.' %}",
+    "pregunta":       "{% trans '¿Qué hacer con los responsables que ya existen?' %}",
+    "reemplazarDesc": "{% trans 'Se borran los responsables actuales de {area} y quedan solo los del archivo. Los paros ya registrados conservan su responsable.' %}",
+    "tabTodas":       "{% trans 'RESPONSABLES EN EL ARCHIVO' %}",
+    "importar0":      "{% trans 'Nada que importar' %}",
+    "importar1":      "{% trans 'Importar 1 responsable' %}",
+    "importarN":      "{% trans 'Importar {n} responsables' %}",
+    "confirmar":      "{% trans 'Se borrarán los {m} responsables actuales de {area} y se guardarán {n} del archivo. ¿Continuar?' %}",
+    "res1":           "{% trans '1 responsable importado en {area}' %}",
+    "resN":           "{% trans '{n} responsables importados en {area}' %}",
+    "toast1":         "{% trans '1 responsable importado' %}",
+    "toastN":         "{% trans '{n} responsables importados' %}",
+    "toastDet":       "{% trans '{c} agregados · {a} actualizados' %}",
+    "columnas": [
+        { "campo": "resp_es", "etiqueta": "{% trans 'RESPONSABLE (ES)' %}", "tipo": "fuerte" },
+        { "campo": "resp_en", "etiqueta": "{% trans 'RESPONSABLE (EN)' %}", "tipo": "en" }
+    ]
+}
+</script>
+{% endif %}
+
+
 {% endblock %}
 
 {% block extra_js %}
@@ -503,7 +592,22 @@
         delArea: "{% trans 'del área' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos.js' %}"></script>
+<script>
+    window.CE_CFG = {
+        i18n: {
+            contador:      "{% trans '{x} de {y}' %}",
+            sinResultados: "{% trans 'Sin resultados para' %}",
+            mostrando:     "{% trans 'Mostrando {a}–{b} de {n}' %}",
+            pagina:        "{% trans 'Página {n}' %}",
+            pagAnt:        "{% trans 'Página anterior' %}",
+            pagSig:        "{% trans 'Página siguiente' %}",
+        },
+    };
+</script>
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogo_escritorio.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/importar_catalogo.js' %}"></script>
 <script>
     window.CM_CFG = {
         tipo:           'responsables',
@@ -517,5 +621,5 @@
         limpiarConfirm: "{% trans '¿Eliminar los {n} responsables del área “{area}”?' %}",
     };
 </script>
-<script src="{% static 'paros_app/js/catalogos_movil.js' %}"></script>
+<script src="{% static 'paros_app/js/catalogos/catalogos_movil.js' %}"></script>
 {% endblock %}

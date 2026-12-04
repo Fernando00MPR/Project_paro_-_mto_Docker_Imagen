@@ -1,0 +1,265 @@
+{% load i18n %}
+
+<div class="ipm" id="ipm">
+    <div class="ipm-head" data-topbar-movil>
+        <div class="ipm-titulos">
+            <div>{% trans "Indicadores" %}</div>
+            <div>{% trans "Downtime, disponibilidad, MTTR y MTBF" %}</div>
+        </div>
+        <button type="button" class="ipm-icono" aria-label="{% trans 'Más opciones' %}" onclick="ipmAbrirHoja('ipm-hoja-mas', event)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+    </div>
+
+    <!-- Filtros (resumen) + chips de indicador -->
+    <button type="button" class="ipm-filtros-btn" aria-haspopup="dialog" onclick="ipmAbrirHoja('ipm-hoja-filtros', event)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <span class="ipm-filtros-txt">
+            <b>{{ area_sel.nombre }} · {{ ipm.periodo_corto }}</b>
+            <small id="ipm-filtros-resto">{{ ipe_fs.periodo.texto }} · {% if sub_area_sel %}{{ sub_area_sel }}{% else %}{% trans "Todas las sub áreas" %}{% endif %} · {% if equipo_sel %}{{ equipo_sel }}{% else %}{% trans "Indicador general" %}{% endif %}</small>
+        </span>
+        <span class="ipm-etiqueta">{% trans "Filtros" %}</span>
+    </button>
+    <div class="ipm-chips" id="ipm-chips" role="radiogroup" aria-label="{% trans 'Indicador' %}">
+        {% for val, nombre, unidad in indicadores_seg %}
+        <button type="button" role="radio" aria-checked="{% if indicador == val %}true{% else %}false{% endif %}" data-ipm-indicador="{{ val }}">{{ nombre }} <small>{{ unidad }}</small></button>
+        {% endfor %}
+    </div>
+
+    <!-- Resumen del período (mismo cálculo que la tendencia) -->
+    {% if ipm.resumen %}
+    <section class="ipm-card ipm-resumen" aria-label="{% trans 'Resumen del período' %}">
+        <div class="ipm-res-fila">
+            <div class="ipm-res-txt">
+                <div class="ipm-cap">{{ ipm.ind_nombre }} · {{ ipm.periodo_mes }}</div>
+                <div class="ipm-res-valor">{% if ipm.resumen.valor is None %}—{% else %}{{ ipm.resumen.valor|floatformat:"-1" }}<small>{{ ipm.resumen.unidad }}</small>{% endif %}</div>
+                <div class="ipm-res-sub">{% blocktrans count n=ipm.resumen.dias %}Con {{ n }} día con registro{% plural %}Con {{ n }} días con registro{% endblocktrans %}</div>
+            </div>
+            {% if ipm.resumen.fuera is not None %}
+            <span class="ipm-estado{% if ipm.resumen.fuera %} fuera{% endif %}">{% if ipm.resumen.fuera %}▲ {% trans "Fuera de target" %}{% else %}✓ {% trans "Dentro de target" %}{% endif %}</span>
+            {% endif %}
+        </div>
+        {% if ipm.resumen.valor is not None %}
+            <div class="ipm-res-barra" aria-hidden="true">
+                <i class="{% if ipm.resumen.fuera %}fuera{% endif %}" style="width: {{ ipm.resumen.pct_valor|stringformat:'.1f' }}%"></i>
+                {% if ipm.resumen.target is not None %}<b style="left: {{ ipm.resumen.pct_target|stringformat:'.1f' }}%"></b>{% endif %}
+            </div>
+            <div class="ipm-res-escala" aria-hidden="true">
+                <span>0{{ ipm.resumen.unidad }}</span>
+                {% if ipm.resumen.target is not None %}<span class="ipm-res-t" style="left: {{ ipm.resumen.pct_target|stringformat:'.1f' }}%">{% trans "Target" %} {{ ipm.resumen.target|floatformat:"-1" }}{{ ipm.resumen.unidad }}</span>{% endif %}
+                {% if ipm.resumen.target is None or ipm.resumen.pct_target < 66 %}<span>{{ ipm.resumen.tope|floatformat:"-1" }}{{ ipm.resumen.unidad }}</span>{% endif %}
+            </div>
+        {% endif %}
+    </section>
+    {% elif not datos_dias %}
+    <section class="ipm-card ipm-vacio">{% trans "No hay registros de producción para el período seleccionado." %}</section>
+    {% endif %}
+
+    {{ ipm.datos|json_script:"ipm-datos" }}
+    <!-- Tendencia (mismo endpoint que escritorio) -->
+    <section class="ipm-card" id="ipm-tend" data-url="{% url 'paros:tendencia_indicadores' %}" aria-labelledby="ipm-tend-t">
+        <div class="ipm-card-head">
+            <div class="ipm-card-txt">
+                <h2 class="ipm-card-t" id="ipm-tend-t">{% trans "Tendencia" %}</h2>
+                <p class="ipm-card-sub" id="ipm-tend-sub"></p>
+            </div>
+            <div class="ipm-seg" role="radiogroup" aria-label="{% trans 'Ver por' %}">
+                <button type="button" role="radio" aria-checked="true"  data-ipm-gran="semana">{% trans "Sem" %}</button>
+                <button type="button" role="radio" aria-checked="false" data-ipm-gran="mes">{% trans "Mes" %}</button>
+                <button type="button" role="radio" aria-checked="false" data-ipm-gran="anio">{% trans "Año" %}</button>
+            </div>
+        </div>
+        <div class="ipm-tend-scroll" id="ipm-tend-scroll">
+            <div class="ipm-barras" id="ipm-tend-barras"></div>
+        </div>
+        <p class="ipm-nota" id="ipm-tend-nota"></p>
+    </section>
+
+    <!-- Período por día -->
+    {% if datos_dias %}
+    <section class="ipm-card" id="ipm-dia" aria-labelledby="ipm-dia-t">
+        <div class="ipm-card-head">
+            <div class="ipm-card-txt">
+                <h2 class="ipm-card-t" id="ipm-dia-t">{% blocktrans with p=ipm.periodo_mes|capfirst %}{{ p }} por día{% endblocktrans %}</h2>
+                <p class="ipm-card-sub">{{ ipm.ind_nombre }} · {{ area_sel.nombre }}</p>
+            </div>
+            {% if target_valor is not None %}<span class="ipm-chip-target">{% trans "Target" %} {{ target_valor|floatformat:"-1" }}{{ ipm.datos.unidad }}</span>{% endif %}
+        </div>
+        <div class="ipm-dia-graf" id="ipm-dia-graf"></div>
+        <div class="ipm-dia-x" id="ipm-dia-x" aria-hidden="true"></div>
+        <p class="ipm-dia-info" id="ipm-dia-info" aria-live="polite">{% trans "Toca una barra para ver su valor" %}</p>
+        <div class="ipm-leyenda">
+            {% if target_valor is not None %}
+            <span><i class="ipm-ley-barra"></i>{% trans "Dentro de target" %}</span>
+            <span><i class="ipm-ley-barra fuera"></i>{% trans "Fuera de target" %}</span>
+            {% endif %}
+            <span><i class="ipm-ley-cero"></i>{% trans "Registro en 0" %}</span>
+        </div>
+    </section>
+    {% endif %}
+
+        <!-- Detalle por día (solo consulta) -->
+    {% if datos_dias %}
+    {% if indicador == 'downtime' or indicador == 'mttr' or indicador == 'mtbf' %}
+    <div class="ipm-det-head">
+        <div class="ipm-det-txt">
+            <h2>{% trans "Detalle por día" %}</h2>
+            <span>{% blocktrans count n=dias_con_registro %}{{ n }} día con registro{% plural %}{{ n }} días con registro{% endblocktrans %}</span>
+        </div>
+        <button type="button" class="ipm-sw-btn" id="ipm-mostrar-sin" role="switch" aria-checked="false">
+            <span class="ipm-sw" aria-hidden="true"><i></i></span>
+            {% trans "Días sin registro" %}
+        </button>
+    </div>
+    <div class="ipm-dias" id="ipm-dias">
+        {% for d in datos_dias %}
+        {% if d.tiene_registros %}
+            <article class="ipm-diac{% if d.ipm_fuera %} fuera{% elif d.ipm_fuera is False %} dentro{% endif %}"
+                    data-fuera="{% if d.ipm_fuera %}1{% elif d.ipm_fuera is False %}0{% endif %}"{% if d.ipm_hay_texto %} data-texto="1"{% endif %}>
+                <button type="button" class="ipm-diac-btn" aria-expanded="false" aria-controls="ipm-diac-{{ forloop.counter }}">
+                    <span class="ipm-diac-f">
+                        <b>{{ d.fecha }}</b>
+                        <small>{{ d.dia_semana|capfirst }} · {% if equipo_sel %}{{ equipo_sel }}{% else %}{% trans "Indicador general" %}{% endif %}</small>
+                    </span>
+                    <span class="ipm-val{% if d.ipm_fuera %} fuera{% elif d.ipm_fuera is False %} dentro{% endif %}">{% if d.ipm_fuera %}▲ {% elif d.ipm_fuera is False %}✓ {% endif %}{% if d.ipm_v is None %}—{% else %}{{ d.ipm_v|floatformat:"-1" }}{{ ipm.datos.unidad }}{% endif %}</span>
+                    <span class="ipm-puntos" aria-hidden="true">{% for a in d.ipm_acc %}<i class="p-{{ a.punto }}"></i>{% endfor %}</span>
+                    <svg class="ipm-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="ipm-diac-cuerpo" id="ipm-diac-{{ forloop.counter }}" hidden>
+                    <div>
+                        <div class="ipm-cap">{% trans "Problema" %}</div>
+                        <p class="ipm-texto{% if not d.accion.problema %} vacio{% endif %}">{% if d.accion.problema %}{{ d.accion.problema }}{% else %}{% trans "Sin problema descrito" %}{% endif %}</p>
+                    </div>
+                    {% for a in d.ipm_acc %}
+                    <div class="ipm-acc ipm-acc-{{ a.clave }}">
+                        <div class="ipm-acc-cab">
+                            <span class="ipm-acc-nombre">{{ a.nombre }}</span>
+                            <span class="ipm-fch{% if not a.fechas %} vacia{% endif %}" title="{{ a.estatus_txt }}">
+                                <i class="p-{{ a.punto }}" aria-hidden="true"></i>
+                                <span class="ipm-sr">{{ a.estatus_txt }}:</span>
+                                {% if a.fechas %}<span class="ipm-fch-f">{{ a.fechas }}</span>{% if a.dur %}<b>{{ a.dur }}d</b>{% endif %}{% else %}{% trans "Sin fechas" %}{% endif %}
+                            </span>
+                        </div>
+                        <p class="ipm-texto{% if not a.texto %} vacio{% endif %}">{% if a.texto %}{{ a.texto }}{% else %}{% trans "Sin acción descrita" %}{% endif %}</p>
+                    </div>
+                    {% endfor %}
+                    <div class="ipm-resp">
+                        <span class="ipm-cap">{% trans "Responsable" %}</span>
+                        {% if d.accion.responsable %}<span class="ipm-resp-n"><span class="ipm-av" aria-hidden="true">{{ d.ipm_resp_ini }}</span>{{ d.accion.responsable }}</span>
+                        {% else %}<span class="ipm-resp-n vacio">{% trans "Sin asignar" %}</span>{% endif %}
+                    </div>
+                </div>
+            </article>
+        {% else %}
+        <article class="ipm-diac sin" hidden>
+            <div class="ipm-diac-btn">
+                <span class="ipm-diac-f"><b>{{ d.fecha }}</b><small>{{ d.dia_semana|capfirst }}</small></span>
+                <span class="ipm-val">{% trans "Sin registro" %}</span>
+            </div>
+        </article>
+        {% endif %}
+        {% endfor %}
+        <p class="ipm-dias-vacio" id="ipm-dias-vacio" hidden>{% trans "Ningún día con este filtro de Target." %}</p>
+    </div>
+    {% else %}
+        <section class="ipm-card ipm-vacio">{% blocktrans with ind=indicador_label %}El indicador {{ ind }} no cuenta con registro de acciones por día.{% endblocktrans %}</section>
+    {% endif %}
+    {% endif %}
+
+</div>
+
+<!-- Hoja: Filtros -->
+<div id="ipm-hoja-filtros" class="modal-backdrop ipm-hoja" style="display:none;">
+    <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-labelledby="ipm-hoja-filtros-t">
+        <div class="ipm-hoja-head">
+            <h2 id="ipm-hoja-filtros-t">{% trans "Filtros" %}</h2>
+            <a class="ipm-link" href="?indicador={{ indicador }}">{% trans "Restablecer" %}</a>
+        </div>
+        <form method="get" id="ipm-form" class="ipm-hoja-cuerpo">
+            <input type="hidden" name="indicador" id="ipm-indicador" value="{{ indicador }}">
+            <label class="ipm-campo"><span>{% trans "Área" %}</span>
+                <select name="area">
+                    {% for o in ipe_fs.area.opciones %}<option value="{{ o.value }}" {% if o.value == ipe_fs.area.valor %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="ipm-campo"><span>{% trans "Período" %}</span>
+                <select name="periodo" id="ipm-periodo">
+                    {% for o in ipe_fs.periodo.opciones %}
+                        <option value="{{ o.value }}" {% if o.value == periodo %}selected{% endif %}>{{ o.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="ipm-campo" data-ipm-periodo="semana_num">
+                <span>{% trans "Semana" %}</span>
+                <input type="number" name="semana_num" value="{{ semana_num|default:semana_actual }}" min="1" max="53" inputmode="numeric">
+            </label>
+            <div class="ipm-dos" data-ipm-periodo="mes_elegido">
+                <label class="ipm-campo"><span>{% trans "Mes" %}</span>
+                    <select name="mes_num">
+                        {% for o in ipe_fs.mes.opciones %}
+                            <option value="{{ o.value }}" {% if o.value == ipe_fs.mes.valor %}selected{% endif %}>{{ o.label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="ipm-campo">
+                    <span>{% trans "Año" %}</span>
+                    <input type="number" name="anio_mes" value="{{ anio_mes|default:anio_actual }}" min="2015" max="{{ anio_actual }}" inputmode="numeric">
+                </label>
+            </div>
+            <div class="ipm-dos" data-ipm-periodo="custom">
+                <div class="ipm-campo"><span>{% trans "Desde" %}</span>
+                    {% include 'menu_app/_date_picker.html' with name='fecha_desde' initial=fecha_desde dp_id='ipm-dp-desde' %}
+                </div>
+                <div class="ipm-campo"><span>{% trans "Hasta" %}</span>
+                    {% include 'menu_app/_date_picker.html' with name='fecha_hasta' initial=fecha_hasta dp_id='ipm-dp-hasta' %}
+                </div>
+            </div>
+            <label class="ipm-campo"><span>{% trans "Sub área" %}</span>
+                <select name="sub_area">
+                    <option value="">{% trans "Todas" %}</option>
+                    {% for o in ipe_fs.sub_area.opciones %}
+                        <option value="{{ o.value }}" {% if o.value == sub_area_sel %}selected{% endif %}>{{ o.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="ipm-campo"><span>{% trans "Equipo" %}</span>
+                <select name="equipo">
+                    <option value="">{% trans "Indicador general" %}</option>
+                    {% for o in ipe_fs.equipo.opciones %}
+                        <option value="{{ o.value }}" {% if o.value == equipo_sel %}selected{% endif %}>{{ o.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            {% comment %} Target no viaja al servidor: se guarda en el navegador (misma clave que escritorio) {% endcomment %}
+            <label class="ipm-campo"><span>{% trans "Target" %}</span>
+                <select id="ipm-target">
+                    {% for o in ipe_fs.target.opciones %}
+                        <option value="{{ o.value }}">{{ o.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </form>
+        <div class="ipm-hoja-pie">
+            <button type="submit" form="ipm-form" class="ipm-btn-pri">{% trans "Aplicar filtros" %}</button>
+        </div>
+    </div>
+</div>
+
+<!-- Hoja: ⋯ (Exportar · Idioma) -->
+<div id="ipm-hoja-mas" class="modal-backdrop ipm-hoja" style="display:none;">
+    <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-labelledby="ipm-hoja-mas-t">
+        <div class="ipm-hoja-head"><h2 id="ipm-hoja-mas-t">{% trans "Más opciones" %}</h2></div>
+        <div class="ipm-hoja-cuerpo">
+            {% if indicador == 'downtime' or indicador == 'mttr' or indicador == 'mtbf' %}
+            <button type="button" class="ipm-opcion" onclick="ipmExportar()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Exportar a Excel" %}
+            </button>
+            {% endif %}
+            <div class="ipm-campo"><span>{% trans "Idioma" %}</span>{% include 'menu_app/_language_selector.html' %}</div>
+        </div>
+    </div>
+</div>
+
+
+    

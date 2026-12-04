@@ -1,56 +1,5 @@
 /* lista_refacciones.js */
 
-// ── Columnas ──────────────────────────────────────────────────────────────────
-const INV_COLS = [
-    'inv-col-item', 'inv-col-nombre', 'inv-col-categoria', 'inv-col-unidad',
-    'inv-col-stock', 'inv-col-minimo', 'inv-col-maximo', 'inv-col-ubicacion', 
-    'inv-col-proveedor', 'inv-col-costo', 'inv-col-descripcion',
-    'inv-col-creado', 'inv-col-modificado'
-];
-
-const INV_OCULTAS_DEFAULT = ['inv-col-ubicacion', 'inv-col-proveedor', 'inv-col-costo', 'inv-col-creado', 'inv-col-modificado'];
-
-function toggleInvCol(cls, visible) {
-    document.querySelectorAll('.' + cls).forEach(el => {
-        el.style.display = visible ? '' : 'none';
-    });
-    const prefs = JSON.parse(localStorage.getItem('inv_cols') || '{}');
-    prefs[cls] = visible;
-    localStorage.setItem('inv_cols', JSON.stringify(prefs));
-}
-
-function toggleInvColPicker() {
-    const p = document.getElementById('inv-col-picker');
-    p.style.display = p.style.display === 'none' ? 'block' : 'none';
-}
-
-document.addEventListener('click', function(e) {
-    const wrap = document.getElementById('inv-col-picker-wrap');
-    if (wrap && !wrap.contains(e.target)) {
-        document.getElementById('inv-col-picker').style.display = 'none';
-    }
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('.inv-col-toggle').forEach(el => {
-        el.style.cssText = 'display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text-2);';
-        el.querySelector('input').style.accentColor = 'var(--indigo)';
-    });
-
-    const prefs = JSON.parse(localStorage.getItem('inv_cols') || '{}');
-    INV_COLS.forEach(cls => {
-        const guardado = prefs[cls];
-        let visible;
-        if (guardado === true)       visible = true;
-        else if (guardado === false) visible = false;
-        else                         visible = !INV_OCULTAS_DEFAULT.includes(cls);
-
-        toggleInvCol(cls, visible);
-        const input = document.querySelector('[data-col="' + cls + '"] input');
-        if (input) input.checked = visible;
-    });
-});
-
 // ── Modal eliminar ────────────────────────────────────────────────────────────
 function confirmarEliminarRefaccion(event, url) {
     document.getElementById('form-eliminar-refaccion').action = url;
@@ -65,15 +14,6 @@ function cerrarModalEliminarRefaccion() {
 document.getElementById('modal-eliminar-refaccion').addEventListener('click', function(e) {
     if (e.target === this) cerrarModalEliminarRefaccion();
 });
-
-
-// ── Modal eliminar TODAS las refacciones del área ─────────────────────────────
-function confirmarEliminarTodasRefacciones(event, areaId, total){
-    document.getElementById('input-area-eliminar-todas-refacciones').value = areaId;
-    document.getElementById('texto-eliminar-todas-refacciones').textContent = `Esta acción no se puede deshacer. Se eliminarán las ${total} refacciones de esta área (las que tengan seguimientos de compra asociados no se podrán borrar). ¿Confirmas?`;
-    abrirModalConAnimacion('modal-eliminar-todas-refacciones', event);
-}
-
 
 function cerrarModalEliminarTodasRefacciones(){
     cerrarModalConAnimacion('modal-eliminar-todas-refacciones');
@@ -90,16 +30,19 @@ document.addEventListener('keydown', function(e) {
         cerrarModalEliminarRefaccion();
         cerrarModalEliminarTodasRefacciones();
         cerrarModalRefaccion();
+        cerrarModalImagenesRef();
     }
 });
 
 // ── Modal nuevo/editar refacción ──────────────────────────────────────────────
 function abrirModalRefaccion(event) {
-    document.getElementById('modal-refaccion-titulo').textContent = 'Nueva refacción';
-    document.getElementById('form-refaccion').action = '/inventario/nueva/';
-    document.getElementById('ref-volver').value = window.location.search;
-    document.getElementById('ref-no_item').value        = '';
-    document.getElementById('ref-nombre').value         = '';
+    const titulo = document.getElementById('modal-refaccion-titulo');
+    titulo.textContent = titulo.dataset.nuevo;
+
+    document.getElementById('form-refaccion').action     = '/inventario/nueva/';
+    document.getElementById('ref-volver').value          = window.location.search;
+    document.getElementById('ref-no_item').value         = '';
+    document.getElementById('ref-nombre').value          = '';
     document.getElementById('ref-area').value            = new URLSearchParams(window.location.search).get('area') || '';
     document.getElementById('ref-categoria').value       = '';
     document.getElementById('ref-unidad').value          = 'pza';
@@ -116,13 +59,15 @@ function abrirModalRefaccion(event) {
     abrirModalConAnimacion('modal-refaccion', event);
 
     refArchivosSeleccionados = [];
-    document.getElementById('ref-input-imagenes').value = '';
-    document.getElementById('ref-preview-imagenes').innerHTML = '';
+    document.getElementById('ref-input-imagenes').value          = '';
+    document.getElementById('ref-preview-imagenes').innerHTML    = '';
     document.getElementById('ref-imagenes-existentes').innerHTML = '';
 }
 
 function editarRefaccion(event, id, noItem, nombre, areaId, categoriaId, unidad, criticidad, stockActual, stockMinimo, stockMaximo, ubicacion, proveedor, costoUnitario, descripcion, activo) {
-    document.getElementById('modal-refaccion-titulo').textContent = 'Editar refacción';
+    const titulo = document.getElementById('modal-refaccion-titulo');
+    titulo.textContent = titulo.dataset.editar;
+
     document.getElementById('form-refaccion').action = `/inventario/editar/${id}/`;
     document.getElementById('ref-volver').value = window.location.search;
     document.getElementById('ref-no_item').value         = noItem;
@@ -167,8 +112,13 @@ function refInicializarDropzone() {
         refRenderPreview();
     };
 
-    zona.ondragover  = (e) => { e.preventDefault(); zona.style.borderColor = 'var(--indigo)'; };
-    zona.ondragleave = () => { zona.style.borderColor = '#d8d8e0'; };
+    zona.ondragover  = (e) => { 
+        e.preventDefault(); 
+        zona.style.borderColor = 'var(--indigo)'; 
+    };
+    zona.ondragleave = () => { 
+        zona.style.borderColor = '#d8d8e0'; 
+    };
     zona.ondrop = (e) => {
         e.preventDefault();
         zona.style.borderColor = '#d8d8e0';
@@ -245,10 +195,19 @@ function verImagenesRefaccion(event, refId, area, descripcion) {
     fetch(`/inventario/${refId}/imagenes/`)
         .then(r => r.json())
         .then(data => {
+            if (!data.imagenes || !data.imagenes.length) {
+                return;
+            }
+
             lightboxRefImagenes = data.imagenes;
             lightboxRefIndice   = 0;
             renderLightboxRef();
             abrirModalConAnimacion('modal-imagenes-ref', trigger);
+        })
+        .catch(() => {
+            if (window.showToast) {
+                showToast(window.TXT_REVISA_CONEXION, 'error');
+            }
         });
 }
 
@@ -258,7 +217,7 @@ function renderLightboxRef() {
     // Imagen principal: skeleton + spinner mientras carga, fade-in al terminar
     // (mismo tratamiento que el lightbox de paros_app/lista_paros.js).
     const imgPrincipal = document.getElementById('lightbox-ref-img-principal');
-    const skeleton      = document.getElementById('lightbox-ref-skeleton');
+    const skeleton     = document.getElementById('lightbox-ref-skeleton');
     imgPrincipal.style.opacity = '0';
     skeleton.style.display = 'block';
     imgPrincipal.onload = () => {
@@ -271,7 +230,7 @@ function renderLightboxRef() {
     document.getElementById('lightbox-ref-contador').textContent =
         CONTADOR_REF_TPL.replace('{n}', lightboxRefIndice + 1).replace('{total}', lightboxRefImagenes.length);
 
-    document.getElementById('lightbox-ref-meta').innerHTML =
+    document.getElementById('lightbox-ref-meta').textContent =
         [lightboxRefMeta.area, lightboxRefMeta.nombre].filter(Boolean).join('  -  ');
 
     const cont = document.getElementById('lightbox-ref-miniaturas');
@@ -283,6 +242,7 @@ function renderLightboxRef() {
 
         const thumbSkeleton = document.createElement('div');
         thumbSkeleton.className = 'img-skeleton';
+        
         const thumbSpinner = document.createElement('div');
         thumbSpinner.className = 'img-spinner img-spinner-sm';
         thumbSkeleton.appendChild(thumbSpinner);
@@ -291,8 +251,14 @@ function renderLightboxRef() {
         const thumb = document.createElement('img');
         thumb.loading = 'lazy';
         thumb.src = img.url;
-        thumb.onclick = () => { lightboxRefIndice = i; renderLightboxRef(); };
-        thumb.onload = () => { thumb.style.opacity = '1'; thumbSkeleton.style.display = 'none'; };
+        thumb.onclick = () => { 
+            lightboxRefIndice = i; 
+            renderLightboxRef(); 
+        };
+        thumb.onload = () => { 
+            thumb.style.opacity = '1'; 
+            thumbSkeleton.style.display = 'none'; 
+        };
         thumb.style.cssText = `
             width:52px; height:52px; object-fit:cover; border-radius:8px; cursor:pointer;
             border:2px solid ${i === lightboxRefIndice ? 'var(--indigo)' : 'transparent'};
@@ -315,7 +281,7 @@ function lightboxRefSiguiente() {
 
 function descargarImagenRefActual() {
     const img = lightboxRefImagenes[lightboxRefIndice];
-    const a = document.createElement('a');
+    const a   = document.createElement('a');
     a.href = img.url;
     a.download = img.url.split('/').pop();
     document.body.appendChild(a);

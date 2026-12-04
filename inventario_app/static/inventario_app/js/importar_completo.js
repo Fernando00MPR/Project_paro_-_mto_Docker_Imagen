@@ -54,17 +54,27 @@ function mostrarPreview(input) {
 
 function formatearNumeroPreview(valor) {
     if (valor === '' || valor === null || valor === undefined) return '—';
+    
     const num = parseFloat(valor);
     if (isNaN(num)) return valor;
     return num;
 }
 
-function formatearTextoPreview(valor, vacio) {
+// Celda de la vista previa: lo que viene del Excel va como texto, nunca como HTML
+function celdaPreview(valor, estilo, vacio) {
+    const td = document.createElement('td');
+    td.style.cssText = 'padding:5px 10px; border-bottom:0.5px solid var(--border);' + estilo;
+    
     const texto = (valor === null || valor === undefined) ? '' : String(valor).trim();
-    if (!texto) {
-        return `<span style="color:var(--text-3); font-style:italic;">${vacio}</span>`;
+    if (texto) {
+        td.textContent = texto;
+    } else if (vacio) {
+        const s = document.createElement('span');
+        s.style.cssText = 'color:var(--text-3); font-style:italic;';
+        s.textContent = vacio;
+        td.appendChild(s);
     }
-    return texto;
+    return td;
 }
 
 function llenarPreview(rows, total) {
@@ -73,18 +83,21 @@ function llenarPreview(rows, total) {
 
     rows.forEach(row => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text);">${row[0] || ''}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text);">${row[1] || ''}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2);">${formatearTextoPreview(row[3], 'Sin categoría')}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center;">${formatearTextoPreview(row[4], '—')}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text); text-align:center;">${formatearNumeroPreview(row[5])}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center;">${formatearNumeroPreview(row[6])}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center;">${formatearNumeroPreview(row[7])}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center;">${formatearTextoPreview(row[8], '—')}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2);">${formatearTextoPreview(row[9], '—')}</td>
-            <td style="padding:5px 10px; border-bottom:0.5px solid var(--border); color:var(--text-2); text-align:center;">${formatearNumeroPreview(row[10])}</td>
-        `;
+        const fuerte = ' color:var(--text);';
+        const gris   = ' color:var(--text-2);';
+        const centro = ' text-align:center;';
+        tr.append(
+            celdaPreview(row[0], fuerte),
+            celdaPreview(row[1], fuerte),
+            celdaPreview(row[3], gris, 'Sin categoría'),
+            celdaPreview(row[4], gris + centro, '—'),
+            celdaPreview(formatearNumeroPreview(row[5]), fuerte + centro),
+            celdaPreview(formatearNumeroPreview(row[6]), gris + centro),
+            celdaPreview(formatearNumeroPreview(row[7]), gris + centro),
+            celdaPreview(row[8], gris + centro, '—'),
+            celdaPreview(row[9], gris, '—'),
+            celdaPreview(formatearNumeroPreview(row[10]), gris + centro),
+        );
         tbody.appendChild(tr);
     });
 

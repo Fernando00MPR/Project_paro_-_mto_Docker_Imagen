@@ -6,76 +6,291 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Sum, Q
 from django.shortcuts import render
 from django.http import JsonResponse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from ..models import Area, Paro, CatalogoResponsable
 from login_app.permisos import permiso_requerido
 
+_PARAMS_RANGO = ('rango', 
+                 'semana_num',
+                 'anio_semana',
+                 'anio_semanas',
+                 'mes_num',
+                 'anio_mes',
+                 'anio_meses',
+                 'fecha_ini',
+                 'fecha_fin')
+
+
+def _nombres_meses():
+    return [str(m) for m in (_('Enero'),
+                             _('Febrero'),
+                             _('Marzo'),
+                             _('Abril'),
+                             _('Mayo'),
+                             _('Junio'),
+                             _('Julio'),
+                             _('Agosto'),
+                             _('Septiembre'),
+                             _('Octubre'),
+                             _('Noviembre'),
+                             _('Diciembre'),
+                             )]
+
+
+def _rango_fechas(get, hoy):
+    """(rango, fecha_ini, fecha_fin) del Período. Lo usan la página y dashboard/json (antes estaba copiado en ambas).
+    "Por número de semana" acepta anio_semana y "Por semana" acepta anio_semanas (los ‹ › de otro año)."""
+    rango = get.get('rango', '7')
+
+    def entero(nombre, defecto):
+        try:
+            return int(get.get(nombre, '') or defecto)
+        except (TypeError, ValueError):
+            return defecto
+
+    try:
+        if rango == 'custom':
+            return rango, date.fromisoformat(get.get('fecha_ini', '')), date.fromisoformat(get.get('fecha_fin', str(hoy)))
+        if rango == 'semana_num':
+            anio, sem = entero('anio_semana', hoy.year), entero('semana_num', hoy.isocalendar()[1])
+            return rango, date.fromisocalendar(anio, sem, 1), date.fromisocalendar(anio, sem, 7)
+        if rango in ('semanas', 'meses'):
+            anio = entero('anio_' + rango, hoy.year)
+            return rango, date(anio, 1, 1), date(anio, 12, 31)
+        if rango == 'mes':
+            mes, anio = entero('mes_num', hoy.month), entero('anio_mes', hoy.year)
+            return rango, date(anio, mes, 1), date(anio, mes, calendar.monthrange(anio, mes)[1])
+    except (ValueError, OverflowError, calendar.IllegalMonthError):
+        return rango, hoy - timedelta(days=7), hoy
+    dias = int(rango) if rango.isdigit() else 7
+    return rango, hoy - timedelta(days=dias - 1), hoy
+
+
+def _paros(get, area_id, fecha_ini, fecha_fin):
+    """Paros del Período con Área, Responsable y Estatus (sin el parámetro, Estatus = Aceptados)."""
+    qs = Paro.objects.filter(fecha__gte=fecha_ini, fecha__lte=fecha_fin)
+    if area_id:
+        qs = qs.filter(area_id=area_id)
+    responsable = get.get('responsable', '')
+    if responsable:
+        qs = qs.filter(responsable=responsable)
+    estatus = get.get('estatus', 'verde')
+    if estatus in ('rojo', 'amarillo', 'verde'):
+        qs = qs.filter(estatus=estatus)
+    return qs
+
+
+def _serie_tendencia(qs, rango, fecha_ini, fecha_fin, hoy):
+    """Minutos perdidos en el tiempo. Devuelve las etiquetas y datos de siempre (vista móvil) y la serie de
+    escritorio [{txt, p = nombre completo, v, actual}]. Hoy → por hora · Por semana → semanas del año ·
+    Por meses → meses · el resto → por día. Una consulta agrupada (hora: una por paro del día)."""
+    if rango == '1':
+        por_hora = defaultdict(int)
+        for hora, minutos in qs.values_list('hora', 'tiempo_minutos'):
+            por_hora[hora.hour if hora else 0] += minutos or 0
+        ahora = timezone.localtime().hour
+        serie = [{'txt': f'{h:02d}:00', 'p': f'{h:02d}:00', 'v': por_hora[h], 'actual': fecha_fin == hoy and h == ahora}
+                 for h in range(24)]
+        return [s['txt'] for s in serie], [s['v'] for s in serie], serie, 'hora'
+
+    por_dia = {f: m or 0 for f, m in qs.values_list('fecha').annotate(m=Sum('tiempo_minutos')).order_by()}
+    if rango == 'semanas':
+        anio, por_sem = fecha_ini.year, defaultdict(int)
+        for f, m in por_dia.items():
+            por_sem[f.isocalendar()[1]] += m
+        semanas = range(1, date(anio, 12, 28).isocalendar()[1] + 1)
+        serie = [{'txt': _('S{n}').format(n=s), 'p': _('Semana {n}').format(n=s), 'v': por_sem[s],
+                  'actual': hoy.isocalendar()[:2] == (anio, s)} for s in semanas]
+        return [_('Sem {n}').format(n=f'{s:02d}') for s in semanas], [s['v'] for s in serie], serie, 'semana'
+    if rango == 'meses':
+        anio, por_mes, nombres = fecha_ini.year, defaultdict(int), _nombres_meses()
+        for f, m in por_dia.items():
+            por_mes[f.month] += m
+        serie = [{'txt': nombres[m - 1], 'p': f'{nombres[m - 1]} {anio}', 'v': por_mes[m],
+                  'actual': (anio, m) == (hoy.year, hoy.month)} for m in range(1, 13)]
+        return nombres, [s['v'] for s in serie], serie, 'mes'
+    fechas = [fecha_ini + timedelta(days=i) for i in range(max((fecha_fin - fecha_ini).days + 1, 0))]
+    serie = [{'txt': f'{d:%d/%m}', 'p': f'{d:%d/%m/%Y}', 'v': por_dia.get(d, 0), 'actual': d == hoy} for d in fechas]
+    return [str(d)[5:] for d in fechas], [s['v'] for s in serie], serie, 'dia'
+
+
+def _payload(qs, rango, fecha_ini, fecha_fin, orden_top):
+    """Lo que devuelve dashboard/json (auto-refresh cada 60 s) y lo que la página trae al cargar.
+    Las claves de siempre las usan dashboard.js y la vista móvil; 'escritorio' es para la vista de escritorio."""
+    hoy = date.today()
+    agg = qs.aggregate(
+        total=Count('id'), minutos=Sum('tiempo_minutos'),
+        rechazados=Count('id', filter=Q(estatus='rojo')),
+        pendiente=Count('id', filter=Q(estatus='amarillo')),
+        aceptados=Count('id', filter=Q(estatus='verde')),
+        turno1=Count('id', filter=Q(turno=1)), turno2=Count('id', filter=Q(turno=2)),
+        turno1_min=Sum('tiempo_minutos', filter=Q(turno=1)), turno2_min=Sum('tiempo_minutos', filter=Q(turno=2)),
+        n_responsables=Count('responsable', distinct=True), n_fallas=Count('falla', distinct=True),
+        n_equipos=Count('equipo', distinct=True),
+    )
+    total_paros, total_minutos = agg['total'], agg['minutos'] or 0
+    campo = 'minutos' if orden_top == 'minutos' else 'total'
+
+    def top(columna):
+        filas = (qs.values(columna).annotate(total=Count('id'), minutos=Sum('tiempo_minutos'))
+                 .order_by('-' + campo, columna)[:8])
+        return [{'nombre': r[columna] or '', 'total': r['total'], 'minutos': r['minutos'] or 0} for r in filas]
+
+    top_resp, top_fallas, top_equipos = top('responsable'), top('falla'), top('equipo')
+    labels, datos, serie, tipo = _serie_tendencia(qs, rango, fecha_ini, fecha_fin, hoy)
+    return {
+        'total_paros':      total_paros,
+        'total_minutos':    total_minutos,
+        'promedio_min':     round(total_minutos / total_paros, 1) if total_paros else 0,
+        'rechazados':       agg['rechazados'],
+        'pendiente':        agg['pendiente'],
+        'aceptados':        agg['aceptados'],
+        'turno1':           agg['turno1'],
+        'turno2':           agg['turno2'],
+        'top_responsables': top_resp,
+        'top_fallas':       top_fallas,
+        'top_equipos':      top_equipos,
+        'max_resp':         max((r[campo] for r in top_resp), default=1),
+        'max_falla':        max((r[campo] for r in top_fallas), default=1),
+        'max_equipo':       max((r[campo] for r in top_equipos), default=1),
+        'chart_labels':     labels,
+        'chart_data':       datos,
+        'escritorio': {
+            'tipo':           tipo,
+            'serie':          serie,
+            'turno1_min':     agg['turno1_min'] or 0,
+            'turno2_min':     agg['turno2_min'] or 0,
+            'n_responsables': agg['n_responsables'],
+            'n_fallas':       agg['n_fallas'],
+            'n_equipos':      agg['n_equipos'],
+        },
+    }
+
+
+def _periodo_barra(rango, fecha_ini, fecha_fin, hoy):
+    """Período de la barra de escritorio (como en Análisis): opciones con sus parámetros GET, texto del botón,
+    saltos ‹ › y los números editables entre ellos. Sin opción elegida = "Últimos 7 días" (el valor por omisión)."""
+    anio_iso, sem_iso = hoy.isocalendar()[:2]
+    opciones = [
+        ('1',          _('Hoy'),                      {'rango': '1'}),
+        ('30',         _('Últimos 30 días'),          {'rango': '30'}),
+        ('semana_num', _('Por número de semana'),     {'rango': 'semana_num', 'semana_num': sem_iso, 'anio_semana': anio_iso}),
+        ('semanas',    _('Por semana (año actual)'),  {'rango': 'semanas', 'anio_semanas': hoy.year}),
+        ('mes',        _('Por mes'),                  {'rango': 'mes', 'mes_num': hoy.month, 'anio_mes': hoy.year}),
+        ('meses',      _('Por meses (año completo)'), {'rango': 'meses', 'anio_meses': hoy.year}),
+        ('custom',     _('Rango personalizado'),      {'rango': 'custom', 'fecha_ini': fecha_ini.isoformat(),
+                                                       'fecha_fin': fecha_fin.isoformat()}),
+    ]
+    ant = sig = None
+    campos, fijos, texto = [], {}, ''
+    if rango == 'semana_num':
+        anio, sem = fecha_ini.isocalendar()[:2]
+        texto  = _('Semana %(s)s · %(a)s') % {'s': sem, 'a': anio}
+        fijos  = {'rango': 'semana_num', 'anio_semana': anio}
+        campos = [{'param': 'semana_num', 'label': _('Número de semana'), 'valor': sem, 'min': 1,
+                   'max': date(anio, 12, 28).isocalendar()[1], 'ancho': 36}]
+
+        def semana(d):
+            return {'rango': 'semana_num', 'semana_num': d.isocalendar()[1], 'anio_semana': d.isocalendar()[0]}
+        ant = semana(fecha_ini - timedelta(days=7))
+        if fecha_ini + timedelta(days=7) <= hoy:
+            sig = semana(fecha_ini + timedelta(days=7))
+    elif rango == 'mes':
+        texto  = f'{_nombres_meses()[fecha_ini.month - 1]} {fecha_ini.year}'
+        fijos  = {'rango': 'mes'}
+        campos = [{'param': 'mes_num', 'label': _('Mes'), 'valor': f'{fecha_ini.month:02}', 'min': 1, 'max': 12, 'ancho': 30},
+                  {'param': 'anio_mes', 'label': _('Año'), 'valor': fecha_ini.year, 'min': 2015, 'max': hoy.year, 'ancho': 50}]
+        previo, siguiente = fecha_ini - timedelta(days=1), fecha_fin + timedelta(days=1)
+        ant = {'rango': 'mes', 'mes_num': previo.month, 'anio_mes': previo.year}
+        if siguiente <= hoy:
+            sig = {'rango': 'mes', 'mes_num': siguiente.month, 'anio_mes': siguiente.year}
+    elif rango in ('semanas', 'meses'):
+        anio, clave = fecha_ini.year, 'anio_' + rango
+        texto  = (_('Por semana · %(a)s') if rango == 'semanas' else _('Por mes · %(a)s')) % {'a': anio}
+        fijos  = {'rango': rango}
+        campos = [{'param': clave, 'label': _('Año'), 'valor': anio, 'min': 2015, 'max': hoy.year, 'ancho': 50}]
+        ant = {'rango': rango, clave: anio - 1}
+        if anio < hoy.year:
+            sig = {'rango': rango, clave: anio + 1}
+    elif rango == 'custom':
+        texto = f'{fecha_ini:%d/%m/%Y} – {fecha_fin:%d/%m/%Y}'
+    else:
+        texto = next((str(etiqueta) for valor, etiqueta, p in opciones if valor == rango), '')
+
+    params = {valor: p for valor, etiqueta, p in opciones}
+    params[''] = {}                                    # "Últimos 7 días": sin parámetros
+    return {
+        'valor':    rango if rango in params else '',
+        'texto':    texto,
+        'opciones': [{'value': valor, 'label': etiqueta} for valor, etiqueta, p in opciones],
+        'desde':    fecha_ini.isoformat(),
+        'hasta':    fecha_fin.isoformat(),
+        'ant':      ant,
+        'sig':      sig,
+        'campos':   campos,
+        'js':       {'claves': _PARAMS_RANGO, 'params': params, 'ant': ant, 'sig': sig, 'fijos': fijos},
+    }
+
+
+def _barra_dashboard(areas, area_id, responsables, responsable, estatus, periodo_info):
+    """Barra de filtros de escritorio: valor, texto y opciones de cada FilterSelect."""
+    def filtro(valor, opciones):
+        return {'valor': valor, 'opciones': opciones,
+                'texto': next((o['label'] for o in opciones if o['value'] == valor), '')}
+    return {
+        'area':        filtro(area_id, [{'value': str(a.id), 'label': a.nombre} for a in areas]),
+        'responsable': filtro(responsable, [{'value': r, 'label': r} for r in responsables]),
+        'estatus':     filtro(estatus if estatus in ('verde', 'rojo', 'amarillo') else '', [
+            {'value': 'verde',    'label': _('Aceptados'),  'color': '#22A06B'},
+            {'value': 'rojo',     'label': _('Rechazados'), 'color': '#D9534F'},
+            {'value': 'amarillo', 'label': _('Pendientes'), 'color': '#D9A23B'},
+        ]),
+        'periodo':     periodo_info,
+        'textos': {
+            'aLas':       _('Actualizado a las {h}'),
+            'haceMin':    _('hace {n} min'),
+            'horas':      _('{h} h {m} min'),
+            'aceptSub':   _('{p}% de los paros'),
+            'paros':      [_('{n} paro'), _('{n} paros')],
+            'turno1':     _('Turno 1'),
+            'turno2':     _('Turno 2'),
+            'chip':       _('{p} · {v} min'),
+            'ariaTendencia': _('Minutos perdidos en el periodo'),
+            'ordenMin':   _('ordenado por minutos perdidos'),
+            'ordenCant':  _('ordenado por número de paros'),
+            'cuenta': {
+                'top_responsables': [_('{n} responsable'), _('{n} responsables')],
+                'top_fallas':       [_('{n} falla'), _('{n} fallas')],
+                'top_equipos':      [_('{n} equipo'), _('{n} equipos')],
+            },
+            'sinNombre': {'top_responsables': _('Sin asignar'), 'top_fallas': _('Sin falla'),
+                          'top_equipos': _('Sin equipo')},
+            'sinDatos':   _('Sin datos'),
+        },
+    }
 
 
 @login_required
 @permiso_requerido('ver_dashboard')
 def dashboard(request):
     # ── Filtros ───────────────────────────────────────────────────────────────
-    areas        = Area.objects.all()
-    primera_area = areas.first()
-    area_id      = request.GET.get('area', str(primera_area.id) if primera_area else '')
-    rango        = request.GET.get('rango', '7')
-    fecha_fin    = date.today()
-    año_actual   = fecha_fin.year
-    semana_num   = request.GET.get('semana_num', '')
-    semana_actual = date.today().isocalendar()[1]
-    mes_num      = request.GET.get('mes_num', '')
-    anio_mes     = request.GET.get('anio_mes', '')
-    anio_meses   = request.GET.get('anio_meses', '')
-
-    if rango == 'custom':
-        try:
-            fecha_ini = date.fromisoformat(request.GET.get('fecha_ini', ''))
-            fecha_fin = date.fromisoformat(request.GET.get('fecha_fin', str(fecha_fin)))
-        except ValueError:
-            fecha_ini = fecha_fin - timedelta(days=7)
-    elif rango == 'semana_num':
-        try:
-            sn = int(semana_num) if semana_num else semana_actual
-            fecha_ini = date.fromisocalendar(año_actual, sn, 1)
-            fecha_fin = date.fromisocalendar(año_actual, sn, 7)
-        except (ValueError, TypeError):
-            fecha_ini = fecha_fin - timedelta(days=7)
-    elif rango == 'semanas':
-        fecha_ini = date(año_actual, 1, 1)
-        fecha_fin = date(año_actual, 12, 31)
-    elif rango == 'mes':
-        try:
-            mn = int(mes_num) if mes_num else fecha_fin.month
-            an = int(anio_mes) if anio_mes else año_actual
-        except (ValueError, TypeError):
-            mn, an = fecha_fin.month, año_actual
-        ultimo_dia = calendar.monthrange(an, mn)[1]
-        fecha_ini  = date(an, mn, 1)
-        fecha_fin  = date(an, mn, ultimo_dia)
-    elif rango == 'meses':
-        try:
-            an = int(anio_meses) if anio_meses else año_actual
-        except (ValueError, TypeError):
-            an = año_actual
-        fecha_ini = date(an, 1, 1)
-        fecha_fin = date(an, 12, 31)
-    else:
-        dias = int(rango) if rango.isdigit() else 7
-        fecha_ini = fecha_fin - timedelta(days=dias - 1)
+    areas         = Area.objects.all()
+    primera_area  = areas.first()
+    area_id       = request.GET.get('area', str(primera_area.id) if primera_area else '')
+    hoy           = date.today()
+    rango, fecha_ini, fecha_fin = _rango_fechas(request.GET, hoy)
+    año_actual    = hoy.year
+    semana_num    = request.GET.get('semana_num', '')
+    semana_actual = hoy.isocalendar()[1]
+    mes_num       = request.GET.get('mes_num', '')
+    anio_mes      = request.GET.get('anio_mes', '')
+    anio_meses    = request.GET.get('anio_meses', '')
 
     responsable_filtro = request.GET.get('responsable', '')
     estatus_filtro = request.GET.get('estatus', 'verde')
-    qs = Paro.objects.select_related('area').filter(
-        fecha__gte=fecha_ini, fecha__lte=fecha_fin
-    )
-    if area_id:
-        qs = qs.filter(area_id=area_id)
-    if responsable_filtro:
-        qs = qs.filter(responsable=responsable_filtro)
-    if estatus_filtro in ('rojo', 'amarillo', 'verde'):
-        qs = qs.filter(estatus=estatus_filtro)
+    qs = _paros(request.GET, area_id, fecha_ini, fecha_fin).select_related('area')
 
     area_actual = None
     if area_id:
@@ -265,142 +480,21 @@ def dashboard(request):
         'max_tend':                 max_tend,
         'estatus_filtro':           estatus_filtro,
         'orden_top':                orden_top,
+        # Escritorio: barra de filtros y los mismos datos que devuelve dashboard/json
+        'dsh':                      _barra_dashboard(areas, area_id, responsables_disponibles, responsable_filtro, estatus_filtro,
+                                    _periodo_barra(rango, fecha_ini, fecha_fin, hoy)),
+        'dsh_datos':                _payload(qs, rango, fecha_ini, fecha_fin, orden_top),
     })
+
 
 @login_required
 @permiso_requerido('ver_dashboard')
 def dashboard_json(request):
-    from collections import defaultdict
-
-    areas        = Area.objects.all()
-    primera_area = areas.first()
+    primera_area = Area.objects.first()
     area_id      = request.GET.get('area', str(primera_area.id) if primera_area else '')
-    rango        = request.GET.get('rango', '7')
-    fecha_fin    = date.today()
-    año_actual   = fecha_fin.year
-    semana_num   = request.GET.get('semana_num', '')
-    semana_actual = date.today().isocalendar()[1]
-    mes_num      = request.GET.get('mes_num', '')
-    anio_mes     = request.GET.get('anio_mes', '')
-    anio_meses   = request.GET.get('anio_meses', '')
-
-    if rango == 'custom':
-        try:
-            fecha_ini = date.fromisoformat(request.GET.get('fecha_ini', ''))
-            fecha_fin = date.fromisoformat(request.GET.get('fecha_fin', str(fecha_fin)))
-        except ValueError:
-            fecha_ini = fecha_fin - timedelta(days=7)
-    elif rango == 'semana_num':
-        try:
-            sn = int(semana_num) if semana_num else semana_actual
-            fecha_ini = date.fromisocalendar(año_actual, sn, 1)
-            fecha_fin = date.fromisocalendar(año_actual, sn, 7)
-        except (ValueError, TypeError):
-            fecha_ini = fecha_fin - timedelta(days=7)
-    elif rango == 'semanas':
-        fecha_ini = date(año_actual, 1, 1)
-        fecha_fin = date(año_actual, 12, 31)
-    elif rango == 'mes':
-        try:
-            mn = int(mes_num) if mes_num else fecha_fin.month
-            an = int(anio_mes) if anio_mes else año_actual
-        except (ValueError, TypeError):
-            mn, an = fecha_fin.month, año_actual
-        ultimo_dia = calendar.monthrange(an, mn)[1]
-        fecha_ini  = date(an, mn, 1)
-        fecha_fin  = date(an, mn, ultimo_dia)
-    elif rango == 'meses':
-        try:
-            an = int(anio_meses) if anio_meses else año_actual
-        except (ValueError, TypeError):
-            an = año_actual
-        fecha_ini = date(an, 1, 1)
-        fecha_fin = date(an, 12, 31)
-    else:
-        dias = int(rango) if rango.isdigit() else 7
-        fecha_ini = fecha_fin - timedelta(days=dias - 1)
-
-    responsable_filtro = request.GET.get('responsable', '')
-    estatus_filtro     = request.GET.get('estatus', 'verde')
-
-    qs = Paro.objects.select_related('area').filter(fecha__gte=fecha_ini, fecha__lte=fecha_fin)
-    if area_id:
-        qs = qs.filter(area_id=area_id)
-    if responsable_filtro:
-        qs = qs.filter(responsable=responsable_filtro)
-    if estatus_filtro in ('rojo', 'amarillo', 'verde'):
-        qs = qs.filter(estatus=estatus_filtro)
-
-    total_paros   = qs.count()
-    total_minutos = qs.aggregate(t=Sum('tiempo_minutos'))['t'] or 0
-    promedio_min  = round(total_minutos / total_paros, 1) if total_paros else 0
-
-    orden_top   = request.GET.get('orden_top', 'minutos')
-    orden_top   = orden_top if orden_top in ('minutos', 'cantidad') else 'minutos'
-    campo_orden = '-minutos' if orden_top == 'minutos' else '-total'
-
-    top_responsables = list(qs.values('responsable').annotate(total=Count('id'), minutos=Sum('tiempo_minutos')).order_by(campo_orden)[:8])
-    top_fallas       = list(qs.values('falla').annotate(total=Count('id'), minutos=Sum('tiempo_minutos')).order_by(campo_orden)[:8])
-    top_equipos      = list(qs.values('equipo').annotate(total=Count('id'), minutos=Sum('tiempo_minutos')).order_by(campo_orden)[:8])
-
-    turno1 = qs.filter(turno=1).count()
-    turno2 = qs.filter(turno=2).count()
-
-    es_hoy     = (rango == '1')
-    es_semanas = (rango == 'semanas')
-    es_meses   = (rango == 'meses')
-
-    if es_hoy:
-        horas_dict = {i: 0 for i in range(24)}
-        for p in qs.values('hora', 'tiempo_minutos'):
-            h = p['hora'].hour if p['hora'] else 0
-            horas_dict[h] += p['tiempo_minutos'] or 0
-        chart_labels = [f'{i:02d}:00' for i in range(24)]
-        chart_data   = [horas_dict[i] for i in range(24)]
-    elif es_semanas:
-        semanas_dict = defaultdict(int)
-        for p in qs.values('fecha', 'tiempo_minutos'):
-            semanas_dict[p['fecha'].isocalendar()[1]] += p['tiempo_minutos'] or 0
-        ultima_semana = date(año_actual, 12, 28).isocalendar()[1]
-        chart_labels = [f'Sem {s:02d}' for s in range(1, ultima_semana + 1)]
-        chart_data   = [semanas_dict[s] for s in range(1, ultima_semana + 1)]
-    elif es_meses:
-        meses_dict = defaultdict(int)
-        for p in qs.values('fecha', 'tiempo_minutos'):
-            meses_dict[p['fecha'].month] += p['tiempo_minutos'] or 0
-        nombres_meses = [
-            str(_('Enero')), str(_('Febrero')), str(_('Marzo')), str(_('Abril')),
-            str(_('Mayo')), str(_('Junio')), str(_('Julio')), str(_('Agosto')),
-            str(_('Septiembre')), str(_('Octubre')), str(_('Noviembre')), str(_('Diciembre')),
-        ]
-        chart_labels = nombres_meses
-        chart_data   = [meses_dict[m] for m in range(1, 13)]
-    else:
-        tendencia_dict = defaultdict(int)
-        for p in qs.values('fecha', 'tiempo_minutos'):
-            tendencia_dict[str(p['fecha'])] += p['tiempo_minutos'] or 0
-        delta = (fecha_fin - fecha_ini).days + 1
-        chart_labels, chart_data = [], []
-        for i in range(delta):
-            d = fecha_ini + timedelta(days=i)
-            chart_labels.append(str(d)[5:])
-            chart_data.append(tendencia_dict[str(d)])
-
-    return JsonResponse({
-        'total_paros':      total_paros,
-        'total_minutos':    total_minutos,
-        'promedio_min':     promedio_min,
-        'rechazados':       qs.filter(estatus='rojo').count(),
-        'pendiente':        qs.filter(estatus='amarillo').count(),
-        'aceptados':        qs.filter(estatus='verde').count(),
-        'turno1':           turno1,
-        'turno2':           turno2,
-        'top_responsables': [{'nombre': r['responsable'] or '', 'total': r['total'], 'minutos': r['minutos'] or 0} for r in top_responsables],
-        'top_fallas':       [{'nombre': f['falla'] or '',       'total': f['total'], 'minutos': f['minutos'] or 0} for f in top_fallas],
-        'top_equipos':      [{'nombre': e['equipo'] or '',      'total': e['total'], 'minutos': e['minutos'] or 0} for e in top_equipos],
-        'max_resp':         max((r[campo_orden.lstrip('-')] for r in top_responsables), default=1),
-        'max_falla':        max((f[campo_orden.lstrip('-')] for f in top_fallas),       default=1),
-        'max_equipo':       max((e[campo_orden.lstrip('-')] for e in top_equipos),      default=1),
-        'chart_labels':     chart_labels,
-        'chart_data':       chart_data,
-    })
+    rango, fecha_ini, fecha_fin = _rango_fechas(request.GET, date.today())
+    orden_top    = request.GET.get('orden_top', 'minutos')
+    orden_top    = orden_top if orden_top in ('minutos', 'cantidad') else 'minutos'
+    qs = _paros(request.GET, area_id, fecha_ini, fecha_fin)
+    return JsonResponse(_payload(qs, rango, fecha_ini, fecha_fin, orden_top))
+    

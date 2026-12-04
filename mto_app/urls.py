@@ -18,6 +18,7 @@ urlpatterns = [
     path('equipos/<int:plan_pk>/registro/<int:semana>/<int:anio>/eliminar/', views.eliminar_registro,           name='eliminar_registro'),
     path('equipos/<int:plan_pk>/asignar/<int:semana>/<int:anio>/',           views.asignar_responsable,         name='asignar_responsable'),
     path('equipos/semanas/conteo/',                                          views.conteo_ots_semanas,          name='conteo_ots_semanas'),
+    path('equipos/cronograma/',                                              views.cronograma_plan,             name='cronograma_plan'),
     path('equipos/semanas/distribucion/',                                    views.distribucion_ots,            name='distribucion_ots'),
 
 
