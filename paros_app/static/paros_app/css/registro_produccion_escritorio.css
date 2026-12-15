@@ -239,9 +239,9 @@
 .rpe-campo-eq    { width: 220px; }
 .rpe-hora-campo  { width: 172px; }   /* cabe "11:14 p. m." (el navegador muestra a. m./p. m. si el sistema usa 12 h) */
 .rpe-hora-campo input, .rpe-campo-num input { font-family: 'DM Mono', monospace; }
-.rpe-campo-num   { width: 130px; }
+.rpe-campo-num   { width: 200px; }   /* etiqueta + ~14 caracteres del número */
 .rpe-campo-num input { color: var(--indigo); }
-.rpe-campo-molde { width: 200px; }
+.rpe-campo-molde { flex: 1 1 300px; max-width: 480px; }   /* crece con el espacio libre de la fila, hasta 480 px */
 .rpe-fijo { color: var(--text); font-size: 13px; }
 .rpe-nuevo .ae-btn-chico { height: 36px; }
 .rpe-enter { margin-left: auto; font-size: 12px; color: var(--rpe-gris); white-space: nowrap; }
