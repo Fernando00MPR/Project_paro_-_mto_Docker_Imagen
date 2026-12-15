@@ -248,6 +248,20 @@ def _parse_fecha(s):
         raise ValueError(f"Fecha '{s_original}' inválida — revisa que sea dd/mm/aaaa (día/mes/año)")
 
 
+# Los mismos límites que los campos de año de Hora x hora y Bitácora de AGVs (min="2018" max="2099")
+ANIO_MIN, ANIO_MAX = 2018, 2099
+
+
+def _entero_get(get_params, clave, defecto, minimo, maximo):
+    """Entero de la URL ajustado a [minimo, maximo]; si falta o no es número, `defecto`.
+    Evita el error 500 con ?anio=abc o ?mes=13 escritos a mano."""
+    try:
+        valor = int(get_params.get(clave, defecto))
+    except (TypeError, ValueError):
+        valor = defecto
+    return max(minimo, min(maximo, valor))
+
+
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from django.http import HttpResponse

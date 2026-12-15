@@ -2,8 +2,10 @@
 {% load i18n %}
 {% block extra_css %}
 {% load static %}
-<link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/paros.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/crear_paro_escritorio.css' %}">
 <style>
   /* "Hora" queda a la altura del selector de fecha (.dp-control = 42px,
      compartido con el resto del sitio) en vez de encoger la fecha — mismo
@@ -33,6 +35,435 @@
 {% block title %}{% trans "Edición e historial de paro" %}{% endblock %}
 
 {% block content %}
+
+{% comment %} ═══ Escritorio (≥1024 px): mismos componentes que «Registrar nuevo paro» (crear_paro_escritorio.js en modo
+   editar) + campos modificados, panel «Cambios sin guardar» e historial (editar_paro_escritorio.js) ═══ {% endcomment %}
+<div class="rp re" id="rp" data-modo="editar" data-fotos-guardadas="{{ paro.imagenes.count }}"
+     data-url-salir="{% if next_url %}{{ next_url }}{% else %}{% url 'paros:lista_paros_por_area' originales.area %}{% endif %}">
+
+    <header class="rp-head">
+        <button type="button" class="rp-volver" id="rp-volver" aria-label="{% trans 'Regresar a Paros' %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <div class="rp-head-textos">
+            <div class="rp-head-mod">{% trans "Paros" %}</div>
+            <div class="re-titulo-fila">
+                <h1 class="rp-titulo">{% blocktrans with id=paro.id %}Editar paro <span class="re-num">#{{ id }}</span>{% endblocktrans %}</h1>
+                <span class="re-chip re-est-{{ originales.estatus }}"><span class="re-punto" aria-hidden="true"></span>{% if originales.estatus == 'verde' %}{% trans "Aceptado" %}{% elif originales.estatus == 'amarillo' %}{% trans "Pendiente" %}{% else %}{% trans "Rechazado" %}{% endif %}</span>
+            </div>
+        </div>
+        <div class="rp-head-der">
+            <div class="re-meta">
+                {% if historial.creado %}<p>{% blocktrans with u=historial.creado.autor.nombre f=historial.creado.cuando %}Creado por <b>{{ u }}</b> · {{ f }}{% endblocktrans %}</p>{% endif %}
+                {% if historial.ultimo_cambio %}<p>{% blocktrans with f=historial.ultimo_cambio %}Último cambio {{ f }}{% endblocktrans %}</p>{% endif %}
+            </div>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    <form method="post" enctype="multipart/form-data" novalidate class="rp-grid" id="rp-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <div class="rp-secciones">
+
+            {% comment %} ── 1 · ¿Dónde y cuándo? ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s1">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">1</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s1">{% trans "¿Dónde y cuándo?" %}</h2>
+                        <p class="rp-card-desc">{% trans "Fecha y hora en que inició el paro" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo{% if form.area.errors %} rp-con-error{% endif %}" data-campo="area">
+                        <label class="rp-lbl" id="rp-area-lbl" for="rp-area-btn">{% trans "Área" %} <span class="rp-req">*</span></label>
+                        <select name="area" id="rp-area" class="rp-sr" tabindex="-1" aria-hidden="true">
+                            <option value="">{% trans "Selecciona un área" %}</option>
+                            {% for choice in form.area.field.choices %}{% if choice.0 %}
+                            <option value="{{ choice.0 }}"{% if form.area.value|stringformat:"s" == choice.0|stringformat:"s" %} selected{% endif %}>{{ choice.1 }}</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                        <div class="fs rp-fs" id="rp-fs-area" data-fs>
+                            <input type="hidden" value="">
+                            <div class="fs-ctl">
+                                <button type="button" class="fs-btn" id="rp-area-btn" aria-haspopup="listbox" aria-expanded="false"
+                                        aria-controls="rp-fs-area-lista" aria-labelledby="rp-area-lbl rp-area-valor">
+                                    <span class="fs-ico" aria-hidden="true">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/></svg>
+                                    </span>
+                                    <span class="fs-txt"><span class="fs-valor" id="rp-area-valor">{% trans "Selecciona un área" %}</span></span>
+                                    <svg class="fs-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                            </div>
+                            <div class="fs-capa" hidden>
+                                <div class="fs-menu">
+                                    {% if form.area.field.choices|length > 9 %}
+                                    <input type="search" class="fs-buscar" autocomplete="off" aria-controls="rp-fs-area-lista"
+                                           placeholder="{% trans 'Buscar área…' %}" aria-label="{% trans 'Buscar área…' %}">
+                                    {% endif %}
+                                    <ul class="fs-lista" id="rp-fs-area-lista" role="listbox" tabindex="-1" aria-labelledby="rp-area-lbl">
+                                        {% for choice in form.area.field.choices %}{% if choice.0 %}
+                                        <li class="fs-op" role="option" id="rp-fs-area-op-{{ forloop.counter }}" data-value="{{ choice.0 }}" aria-selected="false">
+                                            <span class="fs-nombre">{{ choice.1 }}</span>
+                                            <svg class="fs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+                                        </li>
+                                        {% endif %}{% endfor %}
+                                    </ul>
+                                    <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+                                </div>
+                            </div>
+                        </div>
+                        {% if form.area.errors %}<p class="rp-error">{{ form.area.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.turno.errors %} rp-con-error{% endif %}" data-campo="turno">
+                        <span class="rp-lbl" id="rp-turno-lbl">{% trans "Turno" %} <span class="rp-req">*</span></span>
+                        <input type="hidden" name="turno" id="rp-turno" value="{{ form.turno.value|default:'' }}">
+                        <div class="rp-seg" role="radiogroup" aria-labelledby="rp-turno-lbl">
+                            <button type="button" class="rp-seg-op" role="radio" aria-checked="false" tabindex="-1" data-valor="1">{% trans "Turno 1" %}</button>
+                            <button type="button" class="rp-seg-op" role="radio" aria-checked="false" tabindex="-1" data-valor="2">{% trans "Turno 2" %}</button>
+                        </div>
+                        {% if form.turno.errors %}<p class="rp-error">{{ form.turno.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.fecha.errors %} rp-con-error{% endif %}" data-campo="fecha">
+                        <span class="rp-lbl">{% trans "Fecha" %} <span class="rp-req">*</span></span>
+                        {% include 'menu_app/_date_picker.html' with name='rp_fecha_iso' dp_id='rp-dp-fecha' %}
+                        <input type="hidden" name="fecha" id="rp-fecha" value="{{ form.fecha.value|default:'' }}">
+                        {% if form.fecha.errors %}<p class="rp-error">{{ form.fecha.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.hora.errors %} rp-con-error{% endif %}" data-campo="hora">
+                        <span class="rp-lbl" id="rp-hora-lbl">{% trans "Hora de inicio" %} <span class="rp-req">*</span></span>
+                        <input type="hidden" name="hora" id="rp-hora" value="{{ form.hora.value|default:'' }}">
+                        <div class="rp-hora-caja">
+                            <button type="button" class="rp-ctl rp-hora-btn" id="rp-hora-btn" aria-haspopup="dialog" aria-expanded="false"
+                                    aria-controls="rp-hp" aria-labelledby="rp-hora-lbl rp-hora-txt">
+                                <span class="rp-hora-txt rp-mono" id="rp-hora-txt">--:--</span>
+                                <span class="rp-tag" id="rp-hora-ahora" hidden>{% trans "Ahora" %}</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                            </button>
+                            <div class="rp-hp" id="rp-hp" role="dialog" aria-label="{% trans 'Elegir hora de inicio' %}" hidden>
+                                <div class="rp-hp-cab">
+                                    <span class="rp-hp-tit">{% trans "Hora de inicio" %}</span>
+                                    <span class="rp-hp-valor rp-mono" id="rp-hp-valor">00:00</span>
+                                </div>
+                                <div class="rp-hp-cols">
+                                    <div class="rp-hp-col">
+                                        <div class="rp-hp-col-tit" id="rp-hp-h-tit">{% trans "HORA" %}</div>
+                                        <div class="rp-hp-rueda">
+                                            <span class="rp-hp-marco" aria-hidden="true"></span>
+                                            <ul class="rp-hp-lista" id="rp-hp-h" role="listbox" tabindex="0" aria-labelledby="rp-hp-h-tit"></ul>
+                                        </div>
+                                    </div>
+                                    <span class="rp-hp-dos rp-mono" aria-hidden="true">:</span>
+                                    <div class="rp-hp-col">
+                                        <div class="rp-hp-col-tit" id="rp-hp-m-tit">{% trans "MIN" %}</div>
+                                        <div class="rp-hp-rueda">
+                                            <span class="rp-hp-marco" aria-hidden="true"></span>
+                                            <ul class="rp-hp-lista" id="rp-hp-m" role="listbox" tabindex="0" aria-labelledby="rp-hp-m-tit"></ul>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p class="rp-hp-aviso" id="rp-hp-aviso" role="status" hidden>{% trans "No puede ser una hora futura" %}</p>
+                                <div class="rp-hp-pie">
+                                    <button type="button" class="rp-btn-sec" id="rp-hp-cancelar">{% trans "Cancelar" %}</button>
+                                    <button type="button" class="btn btn-primary rp-hp-ok" id="rp-hp-ok">{% trans "Aceptar" %}</button>
+                                </div>
+                            </div>
+                        </div>
+                        {% if form.hora.errors %}<p class="rp-error">{{ form.hora.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 2 · ¿Qué pasó? ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s2">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">2</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s2">{% trans "¿Qué pasó?" %}</h2>
+                        <p class="rp-card-desc">{% trans "Los catálogos se filtran por el área elegida" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo rp-ancho{% if form.falla.errors %} rp-con-error{% endif %}" data-campo="falla">
+                        <label class="rp-lbl" for="rp-falla">{% trans "Falla" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_fallas' %}" data-clave="nombre" data-ph="{% trans 'Buscar falla…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="falla" id="rp-falla" class="rp-combo-input" value="{{ form.falla.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-falla-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="falla_pk" id="rp-falla-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-falla-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.falla.errors %}<p class="rp-error">{{ form.falla.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.equipo.errors %} rp-con-error{% endif %}" data-campo="equipo">
+                        <label class="rp-lbl" for="rp-equipo">{% trans "Equipo" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_equipos' %}" data-clave="equipo" data-codigo="1" data-ph="{% trans 'Buscar equipo…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="equipo" id="rp-equipo" class="rp-combo-input" value="{{ form.equipo.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-equipo-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="equipo_pk" id="rp-equipo-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-equipo-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.equipo.errors %}<p class="rp-error">{{ form.equipo.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.responsable.errors %} rp-con-error{% endif %}" data-campo="responsable">
+                        <label class="rp-lbl" for="rp-responsable">{% trans "Responsable" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_responsables' %}" data-clave="responsable" data-ph="{% trans 'Buscar responsable…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="responsable" id="rp-responsable" class="rp-combo-input" value="{{ form.responsable.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-responsable-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="responsable_pk" id="rp-responsable-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-responsable-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.responsable.errors %}<p class="rp-error">{{ form.responsable.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 3 · Impacto ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s3">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">3</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s3">{% trans "Impacto" %}</h2>
+                        <p class="rp-card-desc">{% trans "Cuánto tiempo se perdió y quién atendió" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo{% if form.tiempo_minutos.errors %} rp-con-error{% endif %}" data-campo="tiempo">
+                        <label class="rp-lbl" for="rp-tiempo">{% trans "Tiempo perdido" %} <span class="rp-req">*</span></label>
+                        <div class="rp-paso">
+                            <button type="button" class="rp-paso-btn" id="rp-menos" aria-label="{% trans 'Restar 1 minuto' %}">−</button>
+                            <div class="rp-ctl rp-paso-campo">
+                                <input type="text" inputmode="numeric" name="tiempo_minutos" id="rp-tiempo" class="rp-mono" maxlength="5"
+                                       value="{{ form.tiempo_minutos.value|default:'' }}" autocomplete="off" aria-describedby="rp-tiempo-min">
+                                <span class="rp-paso-min" id="rp-tiempo-min">{% trans "min" %}</span>
+                            </div>
+                            <button type="button" class="rp-paso-btn" id="rp-mas" aria-label="{% trans 'Sumar 1 minuto' %}">+</button>
+                        </div>
+                        {% if form.tiempo_minutos.errors %}<p class="rp-error">{{ form.tiempo_minutos.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.atendio.errors %} rp-con-error{% endif %}" data-campo="atendio">
+                        <label class="rp-lbl" for="rp-atendio">{% trans "Atendió la falla" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></label>
+                        <div class="rp-combo" data-url="{% url 'mto:buscar_responsables_mto' %}" data-clave="nombre" data-libre="1">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="atendio" id="rp-atendio" class="rp-combo-input" value="{{ form.atendio.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-atendio-lista" aria-autocomplete="list"
+                                       aria-describedby="rp-atendio-ayuda" placeholder="{% trans 'Buscar técnico' %}">
+                            </div>
+                            <ul class="rp-combo-lista" id="rp-atendio-lista" role="listbox" hidden></ul>
+                        </div>
+                        <p class="rp-ayuda" id="rp-atendio-ayuda">{% trans "Persona que reparó o liberó el equipo" %}</p>
+                        {% if form.atendio.errors %}<p class="rp-error">{{ form.atendio.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 4 · Evidencia (las fotos guardadas se quitan al momento, con confirmación) ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s4">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">4</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s4">{% trans "Evidencia" %}</h2>
+                        <p class="rp-card-desc">{% trans "Comentarios y fotos ayudan a revisar el paro más rápido" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo rp-ancho{% if form.comentarios.errors %} rp-con-error{% endif %}" data-campo="comentarios">
+                        <label class="rp-lbl" for="rp-comentarios">{% trans "Comentarios" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></label>
+                        <textarea name="comentarios" id="rp-comentarios" class="rp-ctl rp-texto" maxlength="100" rows="2"
+                                  aria-describedby="rp-com-cuenta">{{ form.comentarios.value|default:'' }}</textarea>
+                        <p class="rp-ayuda rp-cuenta" id="rp-com-cuenta">0 / 100</p>
+                        {% if form.comentarios.errors %}<p class="rp-error">{{ form.comentarios.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo rp-ancho" data-campo="fotos">
+                        <span class="rp-lbl" id="rp-fotos-lbl">{% trans "Fotos" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></span>
+                        <div class="rp-fotos" id="rp-fotos">
+                            <div class="rp-fotos-mini" id="re-fotos-guardadas">
+                                {% for img in paro.imagenes.all %}
+                                <div class="rp-foto">
+                                    <a class="rp-foto-ver" href="{{ img.imagen.url }}" target="_blank" rel="noopener"
+                                       aria-label="{% blocktrans with n=forloop.counter %}Ver foto {{ n }}{% endblocktrans %}"><img src="{{ img.imagen.url }}" alt="" loading="lazy"></a>
+                                    <button type="button" class="rp-foto-quitar" data-url="{% url 'paros:eliminar_imagen_paro' img.id %}"
+                                            aria-label="{% blocktrans with n=forloop.counter %}Quitar foto {{ n }}{% endblocktrans %}">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                    </button>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <div class="rp-fotos-mini" id="rp-fotos-mini"></div>
+                            <button type="button" class="rp-fotos-add" id="rp-fotos-add" aria-describedby="rp-fotos-ayuda">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                                {% trans "Agregar" %}
+                            </button>
+                            <input type="file" id="rp-fotos-input" name="imagenes" multiple accept="image/jpeg,image/png" class="rp-sr" tabindex="-1" aria-hidden="true">
+                            <p class="rp-fotos-ayuda" id="rp-fotos-ayuda"><span class="re-sin-fotos" id="re-sin-fotos"{% if paro.imagenes.exists %} hidden{% endif %}>{% trans "Este paro aún no tiene fotos" %}<br></span>{% trans "JPG o PNG · máximo 4" %}<br>{% trans "Arrastra aquí o pega con Ctrl+V" %}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 5 · Revisión: el estatus con 3 tarjetas (reemplaza el select) ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s5">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">5</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s5">{% trans "Revisión" %}</h2>
+                        <p class="rp-card-desc">{% trans "Si cuenta o no en los indicadores" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campo" data-campo="estatus">
+                    <span class="rp-lbl" id="re-est-lbl">{% trans "Estatus" %}</span>
+                    <input type="hidden" name="estatus" id="re-estatus" value="{% firstof request.POST.estatus originales.estatus %}">
+                    <div class="re-est" role="radiogroup" aria-labelledby="re-est-lbl">
+                        <button type="button" class="re-est-op re-est-amarillo" role="radio" aria-checked="false" tabindex="-1" data-valor="amarillo">
+                            <span class="re-est-nom"><span class="re-punto" aria-hidden="true"></span>{% trans "Pendiente" %}<span class="re-est-guardado" hidden>{% trans "Guardado" %}</span></span>
+                            <span class="re-est-desc">{% trans "En espera de revisión" %}</span>
+                        </button>
+                        <button type="button" class="re-est-op re-est-verde" role="radio" aria-checked="false" tabindex="-1" data-valor="verde">
+                            <span class="re-est-nom"><span class="re-punto" aria-hidden="true"></span>{% trans "Aceptado" %}<span class="re-est-guardado" hidden>{% trans "Guardado" %}</span></span>
+                            <span class="re-est-desc">{% trans "Cuenta en indicadores" %}</span>
+                        </button>
+                        <button type="button" class="re-est-op re-est-rojo" role="radio" aria-checked="false" tabindex="-1" data-valor="rojo">
+                            <span class="re-est-nom"><span class="re-punto" aria-hidden="true"></span>{% trans "Rechazado" %}<span class="re-est-guardado" hidden>{% trans "Guardado" %}</span></span>
+                            <span class="re-est-desc">{% trans "No cuenta en indicadores" %}</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        {% comment %} ── Columna derecha: cambios sin guardar + historial ── {% endcomment %}
+        <aside class="re-lado">
+            <section class="rp-resumen re-cambios" aria-labelledby="re-cam-tit">
+                <div class="rp-res-cuerpo">
+                    <div class="rp-res-cab">
+                        <h2 class="rp-res-tit" id="re-cam-tit">{% trans "Cambios sin guardar" %}</h2>
+                        <span class="re-cuenta" id="re-cuenta">0</span>
+                    </div>
+                    <p class="re-sin-cambios" id="re-sin-cambios">{% trans "No has hecho cambios" %}</p>
+                    <ul class="re-cambios-lista" id="re-cambios-lista" hidden></ul>
+                </div>
+                <div class="rp-res-pie">
+                    <button type="submit" class="btn btn-primary rp-guardar" id="rp-guardar">
+                        <span class="rp-spin" aria-hidden="true"></span><span id="rp-guardar-txt">{% trans "Guardar cambios" %}</span>
+                    </button>
+                    <p class="rp-falta" id="rp-falta" aria-live="polite"></p>
+                    <button type="button" class="rp-btn-sec rp-cancelar" id="re-descartar">{% trans "Descartar cambios" %}</button>
+                </div>
+            </section>
+
+            <section class="re-hist" aria-labelledby="re-hist-tit">
+                <div class="re-hist-cab">
+                    <h2 class="rp-res-tit" id="re-hist-tit">{% trans "Historial" %}</h2>
+                    <span class="re-hist-n">{% blocktrans count n=historial.eventos|length %}{{ n }} evento{% plural %}{{ n }} eventos{% endblocktrans %}</span>
+                </div>
+                {% if historial.eventos %}
+                <div class="re-filtros" role="tablist" aria-label="{% trans 'Filtrar historial' %}">
+                    <button type="button" class="re-filtro" role="tab" aria-selected="true" data-filtro="">{% trans "Todos" %} <span class="re-filtro-n">{{ historial.eventos|length }}</span></button>
+                    <button type="button" class="re-filtro" role="tab" aria-selected="false" data-filtro="estatus">{% trans "Estatus" %} <span class="re-filtro-n">{{ historial.n_estatus }}</span></button>
+                    <button type="button" class="re-filtro" role="tab" aria-selected="false" data-filtro="datos">{% trans "Datos" %} <span class="re-filtro-n">{{ historial.n_datos }}</span></button>
+                </div>
+                <ol class="re-eventos" id="re-eventos">
+                    {% for ev in historial.eventos %}
+                    <li class="re-ev" data-tipos="{{ ev.tipos }}" data-dia="{{ ev.dia }}">
+                        <span class="re-avatar" style="background:{{ ev.autor.color }};" aria-hidden="true">{{ ev.autor.iniciales }}</span>
+                        <div class="re-ev-cuerpo">
+                            <p class="re-ev-cab"><b>{{ ev.autor.nombre }}</b> · <span class="rp-mono">{{ ev.hora }}</span>{% if ev.cambios|length > 1 %} · {% blocktrans count n=ev.cambios|length %}{{ n }} cambio{% plural %}{{ n }} cambios{% endblocktrans %}{% endif %}</p>
+                            <div class="re-ev-caja">
+                                {% for c in ev.cambios %}
+                                <div class="re-ev-fila">
+                                    <span class="re-ev-campo">{{ c.etiqueta }}</span>
+                                    <span class="re-ev-valores">
+                                        {% if c.campo == 'estatus' %}
+                                        <span class="re-chip re-est-{{ c.antes.cod }}"><span class="re-punto" aria-hidden="true"></span>{{ c.antes.txt }}</span>
+                                        <span class="re-flecha" aria-hidden="true">→</span>
+                                        <span class="re-chip re-est-{{ c.despues.cod }}"><span class="re-punto" aria-hidden="true"></span>{{ c.despues.txt }}</span>
+                                        {% else %}
+                                        {% if c.antes.txt %}<s class="re-antes{% if c.mono %} rp-mono{% endif %}">{{ c.antes.txt }}</s>{% else %}<i class="re-vacio">{% trans "Vacío" %}</i>{% endif %}
+                                        <span class="re-flecha" aria-hidden="true">→</span>
+                                        {% if c.despues.txt %}<span class="re-despues{% if c.mono %} rp-mono{% endif %}">{{ c.despues.txt }}</span>{% else %}<i class="re-vacio">{% trans "Vacío" %}</i>{% endif %}
+                                        {% endif %}
+                                    </span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ol>
+                <button type="button" class="rp-btn-sec re-mas" id="re-mas" hidden></button>
+                {% else %}
+                <p class="re-hist-vacio">{% trans "Sin cambios registrados aún" %}</p>
+                {% endif %}
+                {% if historial.creado %}
+                <p class="re-creado">
+                    <span class="re-creado-ico" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+                    <span>{% blocktrans with u=historial.creado.autor.nombre f=historial.creado.cuando %}Creado por <b>{{ u }}</b> · {{ f }}{% endblocktrans %}</span>
+                </p>
+                {% endif %}
+            </section>
+        </aside>
+    </form>
+
+    {% comment %} Confirmación: salir sin guardar, descartar cambios o quitar una foto guardada (los textos los pone editar_paro_escritorio.js) {% endcomment %}
+    <div class="rp-conf-fondo" id="rp-conf" hidden>
+        <div class="rp-conf" role="alertdialog" aria-modal="true" aria-labelledby="rp-conf-tit" aria-describedby="rp-conf-txt">
+            <h2 class="rp-conf-tit" id="rp-conf-tit"></h2>
+            <p class="rp-conf-txt" id="rp-conf-txt"></p>
+            <div class="rp-conf-pie">
+                <button type="button" class="rp-btn-sec" id="rp-conf-no"></button>
+                <button type="button" class="btn rp-conf-si" id="rp-conf-si"></button>
+            </div>
+        </div>
+    </div>
+    {% comment %} Vista previa de las fotos nuevas (la usa crear_paro_escritorio.js) {% endcomment %}
+    <div class="rp-conf-fondo" id="rp-visor" hidden>
+        <div class="rp-visor" role="dialog" aria-modal="true" aria-labelledby="rp-visor-tit" aria-describedby="rp-visor-cuenta">
+            <div class="rp-visor-cab">
+                <div>
+                    <h2 class="rp-visor-tit" id="rp-visor-tit">{% trans "Vista previa" %}</h2>
+                    <p class="rp-visor-cuenta" id="rp-visor-cuenta"></p>
+                </div>
+                <button type="button" class="rp-visor-cerrar" id="rp-visor-cerrar" aria-label="{% trans 'Cerrar' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div class="rp-visor-marco">
+                <img id="rp-visor-img" alt="">
+                <button type="button" class="rp-visor-nav rp-visor-ant" id="rp-visor-ant" aria-label="{% trans 'Anterior' %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+                </button>
+                <button type="button" class="rp-visor-nav rp-visor-sig" id="rp-visor-sig" aria-label="{% trans 'Siguiente' %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{{ originales|json_script:"re-originales" }}
+
+{% comment %} ═══ Celular (<1024 px): sin cambios ═══ {% endcomment %}
+<div class="rp-movil">
 
 <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:flex-start;">
     <div>
@@ -158,30 +589,30 @@
 
                 <!-- Imágenes existentes -->
                 {% if paro.imagenes.exists %}
-                <div class="form-field full">
-                    <label>{% trans "Imágenes actuales" %}</label>
-                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
-                        {% for img in paro.imagenes.all %}
-                        <div data-img-container class="img-loading-wrap" style="position:relative; width:80px; height:80px;">
-                            <div class="img-skeleton"></div>
-                            <a href="{{ img.imagen.url }}" target="_blank">
-                                <img src="{{ img.imagen.url }}"
-                                     loading="lazy"
-                                     class="img-fade-in"
-                                     onload="this.classList.add('loaded'); this.closest('[data-img-container]').querySelector('.img-skeleton').style.display='none';"
-                                     style="width:80px; height:80px; object-fit:cover;
-                                            border-radius:8px; border:1px solid var(--border);
-                                            cursor:pointer;">
-                            </a>
-                            <button type="button" onclick="confirmarEliminarImagen('{% url 'paros:eliminar_imagen_paro' img.id %}', this)"
-                                style="position:absolute; top:-6px; right:-6px; width:18px; height:18px;
-                                    background:var(--red); color:#fff; border-radius:50%; font-size:11px;
-                                    display:flex; align-items:center; justify-content:center;
-                                    border:none; cursor:pointer; font-weight:700;">✕</button>
+                    <div class="form-field full">
+                        <label>{% trans "Imágenes actuales" %}</label>
+                        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                            {% for img in paro.imagenes.all %}
+                            <div data-img-container class="img-loading-wrap" style="position:relative; width:80px; height:80px;">
+                                <div class="img-skeleton"></div>
+                                <a href="{{ img.imagen.url }}" target="_blank">
+                                    <img src="{{ img.imagen.url }}"
+                                        loading="lazy"
+                                        class="img-fade-in"
+                                        onload="this.classList.add('loaded'); this.closest('[data-img-container]').querySelector('.img-skeleton').style.display='none';"
+                                        style="width:80px; height:80px; object-fit:cover;
+                                                border-radius:8px; border:1px solid var(--border);
+                                                cursor:pointer;">
+                                </a>
+                                <button type="button" onclick="confirmarEliminarImagen('{% url 'paros:eliminar_imagen_paro' img.id %}', this)"
+                                    style="position:absolute; top:-6px; right:-6px; width:18px; height:18px;
+                                        background:var(--red); color:#fff; border-radius:50%; font-size:11px;
+                                        display:flex; align-items:center; justify-content:center;
+                                        border:none; cursor:pointer; font-weight:700;">✕</button>
+                            </div>
+                            {% endfor %}
                         </div>
-                        {% endfor %}
                     </div>
-                </div>
                 {% endif %}
 
                 <!-- Agregar nuevas imágenes -->
@@ -274,68 +705,69 @@
         </div>
 
         {% if bitacora %}
-        <div style="display:flex; flex-direction:column;">
-            {% for b in bitacora %}
-            {% with es_ultimo=forloop.last color=b.estatus_color %}
-            <div style="display:flex; gap:10px; padding-bottom:{% if not es_ultimo %}14px{% else %}0{% endif %};">
-                <!-- Dot + línea -->
-                <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0; width:10px;">
-                    <div style="width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:3px;
-                        background:{% if color == 'green' %}#10B981{% elif color == 'amber' %}#F59E0B{% elif color == 'red' %}#EF4444{% elif color == 'gray' %}#D1D5DB{% else %}var(--indigo){% endif %};"></div>
-                    {% if not es_ultimo %}
-                    <div style="width:1.5px; background:var(--border); flex:1; margin-top:3px;"></div>
-                    {% endif %}
-                </div>
-                <!-- Contenido -->
-                <div style="flex:1; padding-bottom:2px;">
-                    <div style="font-size:11px; font-weight:600; color:var(--text);">
-                        {% if b.usuario %}{{ b.usuario.get_full_name|default:b.usuario.username }}{% else %}{% trans "Sistema" %}{% endif %}
-                    </div>
-                    <div style="font-size:10px; color:var(--text-3); margin-bottom:5px;">
-                        {{ b.fecha_hora|date:"d/m/Y" }} · {{ b.fecha_hora|time:"H:i" }}
-                    </div>
-
-                    {% if b.campo == 'creado' %}
-                    <div style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 10px;">
-                        <div style="font-size:11px; color:var(--text-3);">{% trans "Paro creado" %}</div>
-                    </div>
-                    {% elif b.campo == 'estatus' %}
-                    <div style="font-size:11px; color:var(--text-2); margin-bottom:3px; font-weight:500;">{% trans "Estatus" %}</div>
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                        <span style="padding:2px 7px; border-radius:20px; font-size:10px; font-weight:500;
-                            background:{% if b.valor_anterior == 'Rechazado' or b.valor_anterior == 'rojo' %}#FEE2E2; color:#991B1B{% elif b.valor_anterior == 'Pendiente' or b.valor_anterior == 'amarillo' %}#FEF3C7; color:#92400E{% else %}#D1FAE5; color:#065F46{% endif %};">
-                            {{ b.valor_anterior_display }}
-                        </span>
-                        <span style="color:var(--text-3); font-size:10px;">→</span>
-                        <span style="padding:2px 7px; border-radius:20px; font-size:10px; font-weight:500;
-                            background:{% if b.valor_nuevo == 'Rechazado' or b.valor_nuevo == 'rojo' %}#FEE2E2; color:#991B1B{% elif b.valor_nuevo == 'Pendiente' or b.valor_nuevo == 'amarillo' %}#FEF3C7; color:#92400E{% else %}#D1FAE5; color:#065F46{% endif %};">
-                            {{ b.valor_nuevo_display }}
-                        </span>
-                    </div>
-                    {% else %}
-                    <div style="font-size:11px; color:var(--text-2); margin-bottom:2px; font-weight:500;">{{ b.campo_label }}</div>
-                    <div style="font-size:11px; color:var(--text-3);">
-                        {% if b.valor_anterior %}
-                            <span style="font-weight:100; color:var(--text);">"{{ b.valor_anterior_display }}"</span>
-                            <span style="color:var(--text-3);">→</span>
+            <div style="display:flex; flex-direction:column;">
+                {% for b in bitacora %}
+                {% with es_ultimo=forloop.last color=b.estatus_color %}
+                <div style="display:flex; gap:10px; padding-bottom:{% if not es_ultimo %}14px{% else %}0{% endif %};">
+                    <!-- Dot + línea -->
+                    <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0; width:10px;">
+                        <div style="width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:3px;
+                            background:{% if color == 'green' %}#10B981{% elif color == 'amber' %}#F59E0B{% elif color == 'red' %}#EF4444{% elif color == 'gray' %}#D1D5DB{% else %}var(--indigo){% endif %};"></div>
+                        {% if not es_ultimo %}
+                        <div style="width:1.5px; background:var(--border); flex:1; margin-top:3px;"></div>
                         {% endif %}
-                        
-                        <span style="font-weight:600; color:var(--text);">"{{ b.valor_nuevo_display }}"</span>
                     </div>
-                    {% endif %}
+                    <!-- Contenido -->
+                    <div style="flex:1; padding-bottom:2px;">
+                        <div style="font-size:11px; font-weight:600; color:var(--text);">
+                            {% if b.usuario %}{{ b.usuario.get_full_name|default:b.usuario.username }}{% else %}{% trans "Sistema" %}{% endif %}
+                        </div>
+                        <div style="font-size:10px; color:var(--text-3); margin-bottom:5px;">
+                            {{ b.fecha_hora|date:"d/m/Y" }} · {{ b.fecha_hora|time:"H:i" }}
+                        </div>
+
+                        {% if b.campo == 'creado' %}
+                            <div style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 10px;">
+                                <div style="font-size:11px; color:var(--text-3);">{% trans "Paro creado" %}</div>
+                            </div>
+                        {% elif b.campo == 'estatus' %}
+                            <div style="font-size:11px; color:var(--text-2); margin-bottom:3px; font-weight:500;">{% trans "Estatus" %}</div>
+                            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                <span style="padding:2px 7px; border-radius:20px; font-size:10px; font-weight:500;
+                                    background:{% if b.valor_anterior == 'Rechazado' or b.valor_anterior == 'rojo' %}#FEE2E2; color:#991B1B{% elif b.valor_anterior == 'Pendiente' or b.valor_anterior == 'amarillo' %}#FEF3C7; color:#92400E{% else %}#D1FAE5; color:#065F46{% endif %};">
+                                    {{ b.valor_anterior_display }}
+                                </span>
+                                <span style="color:var(--text-3); font-size:10px;">→</span>
+                                <span style="padding:2px 7px; border-radius:20px; font-size:10px; font-weight:500;
+                                    background:{% if b.valor_nuevo == 'Rechazado' or b.valor_nuevo == 'rojo' %}#FEE2E2; color:#991B1B{% elif b.valor_nuevo == 'Pendiente' or b.valor_nuevo == 'amarillo' %}#FEF3C7; color:#92400E{% else %}#D1FAE5; color:#065F46{% endif %};">
+                                    {{ b.valor_nuevo_display }}
+                                </span>
+                            </div>
+                        {% else %}
+                            <div style="font-size:11px; color:var(--text-2); margin-bottom:2px; font-weight:500;">{{ b.campo_label }}</div>
+                            <div style="font-size:11px; color:var(--text-3);">
+                                {% if b.valor_anterior %}
+                                    <span style="font-weight:100; color:var(--text);">"{{ b.valor_anterior_display }}"</span>
+                                    <span style="color:var(--text-3);">→</span>
+                                {% endif %}
+                                
+                                <span style="font-weight:600; color:var(--text);">"{{ b.valor_nuevo_display }}"</span>
+                            </div>
+                        {% endif %}
+                    </div>
                 </div>
+                {% endwith %}
+                {% endfor %}
             </div>
-            {% endwith %}
-            {% endfor %}
-        </div>
         {% else %}
-        <div style="text-align:center; padding:20px 0; color:var(--text-3); font-size:12px;">
-            {% trans "Sin cambios registrados aún" %}
-        </div>
+            <div style="text-align:center; padding:20px 0; color:var(--text-3); font-size:12px;">
+                {% trans "Sin cambios registrados aún" %}
+            </div>
         {% endif %}
     </div>
-
 </div>
+
+</div>{% comment %} /.rp-movil {% endcomment %}
 
 <!-- Modal confirmar eliminar imagen -->
 <div id="modal-eliminar-imagen" style="display:none; position:fixed; inset:0;
@@ -413,8 +845,59 @@ document.addEventListener('keydown', function(e) {
 {% block extra_js %}
 
 {% load static %}
+<script>
+window.RP_CFG = {
+    i18n: {
+        hoy:              "{% trans 'Hoy' %}",
+        falta:            "{% trans 'Falta' %}",
+        faltaLista:       "{% blocktrans with c='{campos}' %}Falta: {{ c }}{% endblocktrans %}",
+        minutos:          "{% blocktrans with n='{n}' %}{{ n }} min{% endblocktrans %}",
+        eligeArea:        "{% trans 'Elige un área primero' %}",
+        guardar:          "{% trans 'Guardar cambios' %}",
+        guardando:        "{% trans 'Guardando' %}",
+        sinCoincidencias: "{% trans 'Sin coincidencias' %}",
+        areaCambioTit:    "{% trans 'Cambió el área' %}",
+        areaCambio:       "{% blocktrans with c='{campos}' a='{area}' %}{{ c }}: no están en el catálogo de {{ a }}{% endblocktrans %}",
+        verFoto:          "{% blocktrans with n='{n}' %}Ver foto {{ n }}{% endblocktrans %}",
+        quitarFoto:       "{% blocktrans with n='{n}' %}Quitar foto {{ n }}{% endblocktrans %}",
+        imagenDe:         "{% trans 'Imagen {n} de {total}' %}",
+        limiteTit:        "{% trans 'Límite de fotos' %}",
+        limite:           "{% blocktrans with max='{max}' %}Máximo {{ max }} fotos por paro{% endblocktrans %}",
+        ignoradosTit:     "{% trans 'Archivos ignorados' %}",
+        soloJpgPng:       "{% trans 'Solo se aceptan fotos JPG o PNG' %}",
+        modificado:       "{% trans 'Modificado' %}",
+        antes:            "{% trans 'Antes:' %}",
+        deshacer:         "{% trans 'Deshacer' %}",
+        vacio:            "{% trans 'Vacío' %}",
+        fotoNueva:        "{% trans '1 foto nueva' %}",
+        fotosNuevas:      "{% blocktrans with n='{n}' %}{{ n }} fotos nuevas{% endblocktrans %}",
+        seguir:           "{% trans 'Seguir editando' %}",
+        cancelar:         "{% trans 'Cancelar' %}",
+        salirTit:         "{% trans '¿Salir sin guardar?' %}",
+        salirTxt1:        "{% trans 'Perderás 1 cambio.' %}",
+        salirTxt:         "{% blocktrans with n='{n}' %}Perderás {{ n }} cambios.{% endblocktrans %}",
+        salirSi:          "{% trans 'Salir sin guardar' %}",
+        descartarTit:     "{% trans '¿Descartar cambios?' %}",
+        descartarTxt:     "{% blocktrans with n='{n}' %}Los {{ n }} cambios regresan a lo guardado.{% endblocktrans %}",
+        descartar:        "{% trans 'Descartar cambios' %}",
+        fotoTit:          "{% trans '¿Quitar esta foto?' %}",
+        fotoTxt:          "{% trans 'Se borra del paro en este momento y no se puede deshacer.' %}",
+        fotoSi:           "{% trans 'Quitar foto' %}",
+        fotoQuitadaTit:   "{% trans 'Foto quitada' %}",
+        fotoQuitada:      "{% trans 'Se borró del paro' %}",
+        fotoErrorTit:     "{% trans 'No se pudo quitar la foto' %}",
+        fotoError:        "{% trans 'Revisa tu conexión e intenta de nuevo' %}",
+        verMas1:          "{% trans 'Ver 1 evento anterior' %}",
+        verMas:           "{% blocktrans with n='{n}' %}Ver {{ n }} eventos anteriores{% endblocktrans %}",
+        sinEventos:       "{% trans 'No hay eventos de este tipo' %}"
+    }
+};
+</script>
 <script src="{% static 'paros_app/js/paros/autocomplete.js' %}" defer></script>
 <script src="{% static 'paros_app/js/paros/editar_paro.js' %}" defer></script>
-<script src="{% static 'menu_app/js/date_picker.js' %}" defer></script>
+<script src="{% static 'menu_app/js/date_picker.js' %}"></script>
 <script src="{% static 'paros_app/js/paros/crear_paro.js' %}" defer></script>
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
+<script src="{% static 'paros_app/js/paros/crear_paro_escritorio.js' %}"></script>
+<script src="{% static 'paros_app/js/paros/editar_paro_escritorio.js' %}"></script>
 {% endblock %}

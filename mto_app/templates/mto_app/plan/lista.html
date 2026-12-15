@@ -4,20 +4,23 @@
 {% block title %}{% trans "Plan de mantenimiento" %}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/plan_movil.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/plan_movil.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'mto_app/css/qr/escaner_qr.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/row_action_button.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/plan_escritorio.css' %}?v=1">
-<link rel="stylesheet" href="{% static 'mto_app/css/plan_cronograma.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/historial_acciones.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/plan_escritorio.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/plan_cronograma.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/historial_acciones.css' %}">
 <link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_range_picker.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/responsables_modal.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/rutinas_modal.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/seguimientos_escritorio.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/distribucion_ots.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/plan_tarea.css' %}">
-<link rel="stylesheet" href="{% static 'mto_app/css/plan_importar.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/responsables_modal.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/rutinas_modal.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/seguimientos/seguimientos_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/distribucion_ots.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/plan_tarea.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/plan/plan_importar.css' %}">
+{% comment %} Solo por el estado vacío de la tabla (.ae-vacio*, compartido con Paros); el resto de sus reglas son .ae-* y no aplican aquí {% endcomment %}
+<link rel="stylesheet" href="{% static 'paros_app/css/analisis_escritorio.css' %}">
 <script>
 /* Celular: siempre se trabaja sobre una semana y un estado (Pendientes por defecto). Si faltan en la
    URL se redirige aquí, antes de pintar; antes lo hacía plan_movil.js al final y la página parpadeaba. */
@@ -61,20 +64,23 @@
 
     <!-- ── Encabezado ── -->
     <header class="pe-head">
-        <div class="pe-titulos">
-            <h1 class="pe-h1">{% trans "Plan de mantenimiento" %}<span class="pm-error" id="pm-seg-err-general" hidden></span></h1>
-            <p class="pe-sub">
-                {% if area_nombre %}
-                    {{ area_nombre }} · 
-                {% endif %}
-                {% if vista == 'cronograma' %}
-                    {% blocktrans with n=total_activos_area %}{{ n }} planes · cuándo toca cada tarea en el año{% endblocktrans %}
-                {% else %}
-                    {% trans "planes registrados por semana" %}
-                {% endif %}
-            </p>
+        <div class="pe-titulos pe-head-titulo">
+            <span class="pe-head-ico" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
+            </span>
+            <div class="pe-head-txt">
+                <h1 class="pe-h1">
+                    <span>{% trans "Plan de mantenimiento" %}</span>{% if area_nombre %}<span class="pe-sr">, </span><span class="pe-titulo-sep" aria-hidden="true"></span><span class="pe-titulo-area">{{ area_nombre }}</span>{% endif %}<span class="pm-error" id="pm-seg-err-general" hidden></span>
+                </h1>
+                <p class="pe-sub">
+                    {% if vista == 'cronograma' %}
+                        {% blocktrans with n=total_activos_area %}{{ n }} planes · cuándo toca cada tarea en el año{% endblocktrans %}
+                    {% else %}
+                        {% trans "planes registrados por semana" %}
+                    {% endif %}
+                </p>
+            </div>
         </div>
-
         <div class="pe-acciones">
 
             <nav class="pe-vistas" aria-label="{% trans 'Vista del plan' %}">
@@ -121,6 +127,10 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
                         <span>{% trans "Exportar plan" %}</span>
                     </button>
+                    <a role="menuitem" class="pe-opc-it" id="pe-opc-qr" href="{% url 'mto:qr_imprimir' %}{% if filtro_area %}?area={{ filtro_area }}{% endif %}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17 20h3v-3"/></svg>
+                        {% trans "Imprimir etiquetas QR" %}
+                    </a>
                     <button type="button" role="menuitem" class="pe-opc-it" data-abrir-distribucion>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M9 20V4M14 20v-7M19 20V8"/></svg>
                         {% trans "Distribución de OTs por semana" %}
@@ -418,7 +428,7 @@
                     </tr>
                     {% empty %}
                     <tr class="pe-vacia">
-                        <td colspan="16">{% trans "No hay tareas registradas." %}{% if puede_editar_plan %} <a href="{% url 'mto:nuevo_plan' %}" data-abrir-tarea>{% trans "Agregar primera tarea" %}</a>{% endif %}</td>
+                        <td colspan="16">{% include 'mto_app/plan/_vacio_plan.html' %}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -448,147 +458,160 @@
         La pinta plan_cronograma.js con el JSON de mto:cronograma_plan (un año ISO). Aquí solo va el esqueleto;
         filtros, semana, paginación y tarjeta viven en el JS. Los cambios se hacen desde la vista Lista.
     {% endcomment %}
-        <div class="pg" id="pg" data-url="{% url 'mto:cronograma_plan' %}" data-anio="{{ filtro_anio }}" data-semana="{{ filtro_semana }}">
+            {% comment %} pg-sin-tareas: el área no tiene ninguna tarea; la tarjeta del diagrama muestra el estado vacío de la
+               Lista (_vacio_plan.html) en vez de las filas. Si no, pg-cargando (esqueleto hasta que llega el año). {% endcomment %}
+            <div class="pg {% if filtro_area and not total_planes_area %}pg-sin-tareas{% else %}pg-cargando{% endif %}" id="pg" data-url="{% url 'mto:cronograma_plan' %}" data-anio="{{ filtro_anio }}" data-semana="{{ filtro_semana }}">
 
-            <!-- ── Controles: semana (solo resalta), frecuencia, estatus y búsqueda ── -->
-            <section class="pe-card pg-controles" aria-label="{% trans 'Controles del cronograma' %}">
-                <div class="pg-sem">
-                    <button type="button" class="pg-sem-flecha" id="pg-sem-prev" aria-label="{% trans 'Semana anterior' %}">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
-                    </button>
-                    <button type="button" class="pg-sem-centro" id="pg-sem-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-sem-pop">
-                        <span class="pg-sem-t1" id="pg-sem-t1"></span>
-                        <span class="pg-sem-t2" id="pg-sem-t2"></span>
-                    </button>
-                    <button type="button" class="pg-sem-flecha" id="pg-sem-next" aria-label="{% trans 'Semana siguiente' %}">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                    </button>
-                    <div class="pg-pop pg-sem-pop" id="pg-sem-pop" role="dialog" aria-label="{% trans 'Elegir semana' %}" hidden>
-                        <div class="pg-sem-anio">
-                            <button type="button" class="pg-sem-a" id="pg-anio-prev" aria-label="{% trans 'Año anterior' %}">‹</button>
-                            <b id="pg-anio-t"></b>
-                            <button type="button" class="pg-sem-a" id="pg-anio-next" aria-label="{% trans 'Año siguiente' %}">›</button>
-                        </div>
-                        <div class="pg-sem-grid" id="pg-sem-grid"></div>
-                        <div class="pg-sem-pie">
-                            <span class="pg-globo-ley" aria-hidden="true"></span>{% trans "OTs programadas en la semana" %}
-                            <button type="button" class="pg-chico" id="pg-esta-semana">{% trans "Esta semana" %}</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pg-filtro" id="pg-frec">
-                    <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-frec-menu">
-                        <span class="pg-filtro-l">{% trans "Frecuencia" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
-                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    <ul class="pg-pop pg-menu" id="pg-frec-menu" role="listbox" aria-label="{% trans 'Frecuencia' %}" hidden></ul>
-                </div>
-
-                <div class="pg-filtro" id="pg-est">
-                    <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-est-menu">
-                        <span class="pg-filtro-l">{% trans "Estatus" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
-                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    <ul class="pg-pop pg-menu" id="pg-est-menu" role="listbox" aria-label="{% trans 'Estatus' %}" hidden></ul>
-                </div>
-
-                <div class="pg-filtro" id="pg-cols">
-                    <button type="button" class="pg-filtro-btn" id="pg-cols-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-cols-pop">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
-                        <span class="pg-filtro-l">{% trans "Columnas" %}</span><span class="pg-filtro-n" id="pg-cols-n" hidden></span>
-                        <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    <div class="pg-pop pg-cols-pop" id="pg-cols-pop" role="dialog" aria-label="{% trans 'Mostrar columnas' %}" hidden>
-                        <div class="pe-cols-cab"><b>{% trans "Mostrar columnas" %}</b><span id="pg-cols-de"></span></div>
-                        <div class="pe-cols-cuerpo">
-                            <label class="pe-col-op" data-col="cod"><input type="checkbox"> {% trans "Código" %}</label>
-                            <label class="pe-col-op" data-col="rut"><input type="checkbox"> {% trans "Rutina" %}</label>
-                            <label class="pe-col-op" data-col="act"><input type="checkbox"> {% trans "Actividad" %}</label>
-                            <label class="pe-col-op" data-col="dur"><input type="checkbox"> {% trans "Duración" %}</label>
-                            <label class="pe-col-op" data-col="frec"><input type="checkbox"> {% trans "Frecuencia" %}</label>
-                            <div class="pe-cols-grupo">{% trans "Ancho de la actividad" %}</div>
-                            <div class="pg-ancho" id="pg-ancho" role="radiogroup" aria-label="{% trans 'Ancho de la actividad' %}">
-                                <button type="button" role="radio" data-ancho="normal" aria-checked="false">{% trans "Normal" %}</button>
-                                <button type="button" role="radio" data-ancho="amplio" aria-checked="true">{% trans "Amplio" %}</button>
+                <!-- ── Controles: semana (solo resalta), frecuencia, estatus y búsqueda ── -->
+                <section class="pe-card pg-controles" aria-label="{% trans 'Controles del cronograma' %}">
+                    <div class="pg-sem">
+                        <button type="button" class="pg-sem-flecha" id="pg-sem-prev" aria-label="{% trans 'Semana anterior' %}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                        </button>
+                        <button type="button" class="pg-sem-centro" id="pg-sem-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-sem-pop">
+                            <span class="pg-sem-t1" id="pg-sem-t1"></span>
+                            <span class="pg-sem-t2" id="pg-sem-t2"></span>
+                        </button>
+                        <button type="button" class="pg-sem-flecha" id="pg-sem-next" aria-label="{% trans 'Semana siguiente' %}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        </button>
+                        <div class="pg-pop pg-sem-pop" id="pg-sem-pop" role="dialog" aria-label="{% trans 'Elegir semana' %}" hidden>
+                            <div class="pg-sem-anio">
+                                <button type="button" class="pg-sem-a" id="pg-anio-prev" aria-label="{% trans 'Año anterior' %}">‹</button>
+                                <b id="pg-anio-t"></b>
+                                <button type="button" class="pg-sem-a" id="pg-anio-next" aria-label="{% trans 'Año siguiente' %}">›</button>
+                            </div>
+                            <div class="pg-sem-grid" id="pg-sem-grid"></div>
+                            <div class="pg-sem-pie">
+                                <span class="pg-globo-ley" aria-hidden="true"></span>{% trans "OTs programadas en la semana" %}
+                                <button type="button" class="pg-chico" id="pg-esta-semana">{% trans "Esta semana" %}</button>
                             </div>
                         </div>
-                        <div class="pe-cols-pie">
-                            <button type="button" class="pe-link" id="pg-cols-reset">{% trans "Restablecer" %}</button>
-                            <button type="button" class="pe-btn pe-btn-primario pe-btn-chico" id="pg-cols-listo">{% trans "Listo" %}</button>
+                    </div>
+
+                    <div class="pg-filtro" id="pg-frec">
+                        <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-frec-menu">
+                            <span class="pg-filtro-l">{% trans "Frecuencia" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
+                            <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <ul class="pg-pop pg-menu" id="pg-frec-menu" role="listbox" aria-label="{% trans 'Frecuencia' %}" hidden></ul>
+                    </div>
+
+                    <div class="pg-filtro" id="pg-est">
+                        <button type="button" class="pg-filtro-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="pg-est-menu">
+                            <span class="pg-filtro-l">{% trans "Estatus" %}</span><b class="pg-filtro-v"></b><span class="pg-filtro-n"></span>
+                            <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <ul class="pg-pop pg-menu" id="pg-est-menu" role="listbox" aria-label="{% trans 'Estatus' %}" hidden></ul>
+                    </div>
+
+                    <div class="pg-filtro" id="pg-cols">
+                        <button type="button" class="pg-filtro-btn" id="pg-cols-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-cols-pop">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                            <span class="pg-filtro-l">{% trans "Columnas" %}</span><span class="pg-filtro-n" id="pg-cols-n" hidden></span>
+                            <svg class="pg-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div class="pg-pop pg-cols-pop" id="pg-cols-pop" role="dialog" aria-label="{% trans 'Mostrar columnas' %}" hidden>
+                            <div class="pe-cols-cab"><b>{% trans "Mostrar columnas" %}</b><span id="pg-cols-de"></span></div>
+                            <div class="pe-cols-cuerpo">
+                                <label class="pe-col-op" data-col="cod"><input type="checkbox"> {% trans "Código" %}</label>
+                                <label class="pe-col-op" data-col="rut"><input type="checkbox"> {% trans "Rutina" %}</label>
+                                <label class="pe-col-op" data-col="act"><input type="checkbox"> {% trans "Actividad" %}</label>
+                                <label class="pe-col-op" data-col="dur"><input type="checkbox"> {% trans "Duración" %}</label>
+                                <label class="pe-col-op" data-col="frec"><input type="checkbox"> {% trans "Frecuencia" %}</label>
+                                <div class="pe-cols-grupo">{% trans "Ancho de la actividad" %}</div>
+                                <div class="pg-ancho" id="pg-ancho" role="radiogroup" aria-label="{% trans 'Ancho de la actividad' %}">
+                                    <button type="button" role="radio" data-ancho="normal" aria-checked="false">{% trans "Normal" %}</button>
+                                    <button type="button" role="radio" data-ancho="amplio" aria-checked="true">{% trans "Amplio" %}</button>
+                                </div>
+                            </div>
+                            <div class="pe-cols-pie">
+                                <button type="button" class="pe-link" id="pg-cols-reset">{% trans "Restablecer" %}</button>
+                                <button type="button" class="pe-btn pe-btn-primario pe-btn-chico" id="pg-cols-listo">{% trans "Listo" %}</button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="pg-fsem" id="pg-fsem" hidden>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-                    <span id="pg-fsem-t"></span>
-                    <span class="pg-fsem-r" id="pg-fsem-r"></span>
-                    <button type="button" class="pg-fsem-x" id="pg-fsem-x" aria-label="{% trans 'Quitar filtro de semana' %}" title="{% trans 'Quitar filtro de semana' %}">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                    <div class="pg-fsem" id="pg-fsem" hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                        <span id="pg-fsem-t"></span>
+                        <span class="pg-fsem-r" id="pg-fsem-r"></span>
+                        <button type="button" class="pg-fsem-x" id="pg-fsem-x" aria-label="{% trans 'Quitar filtro de semana' %}" title="{% trans 'Quitar filtro de semana' %}">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                        </button>
+                    </div>
+
+                    <label class="pg-buscar">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                        <input type="search" id="pg-buscar" autocomplete="off" placeholder="{% trans 'Código, equipo o rutina' %}" aria-label="{% trans 'Código, equipo o rutina' %}">
+                    </label>
+                </section>
+
+                <!-- ── Diagrama: columna fija de tareas + semanas con scroll horizontal ── -->
+                <section class="pe-card pg-card" aria-labelledby="pg-titulo">
+                    <div class="pg-top">
+                        <h2 class="pg-titulo" id="pg-titulo"></h2>
+                        <span class="pg-subt" id="pg-subt"></span>
+                        <button type="button" class="pg-chico" id="pg-ir-hoy"></button>
+                        <ul class="pg-ley" aria-label="{% trans 'Leyenda' %}">
+                            <li><i class="pg-b pg-b-done" aria-hidden="true"></i>{% trans "Cerrada" %}</li>
+                            <li><i class="pg-b pg-b-pend" aria-hidden="true"></i>{% trans "Pendiente" %}</li>
+                            <li><i class="pg-b pg-b-miss" aria-hidden="true"></i>{% trans "No realizada" %}</li>
+                            <li><i class="pg-b pg-b-canc" aria-hidden="true"></i>{% trans "Cancelada" %}</li>
+                            <li><i class="pg-b pg-b-open" aria-hidden="true"></i>{% trans "Abierta · esta semana" %}</li>
+                            <li><i class="pg-b pg-b-plan" aria-hidden="true"></i>{% trans "Programada" %}</li>
+                        </ul>
+                    </div>
+                    <div class="pg-cuerpo" id="pg-cuerpo">
+                        <div class="pg-fijo" id="pg-fijo"></div>
+                        <div class="pg-scroll" id="pg-scroll" role="region" tabindex="0" aria-label="{% trans 'Semanas: desplázate horizontalmente' %}">
+                            <div class="pg-grid" id="pg-grid"></div>
+                        </div>
+                    </div>
+                    {% comment %} Esqueleto mientras llega el año: se ve con .pg-cargando en #pg (puesta arriba; plan_cronograma.js
+                    la quita al pintar). Solo decorativo: a los lectores de pantalla les avisa #pg-estado. {% endcomment %}
+                    <div class="pg-esq" aria-hidden="true">
+                        <div class="pg-esq-enc"></div>
+                        {% for i in "12345678" %}
+                        <div class="pg-esq-fila"><span class="pg-esq-txt"></span><span class="pg-esq-blks"><i></i><i></i><i></i><i></i></span></div>
+                        {% endfor %}
+                    </div>
+                    {% if filtro_area and not total_planes_area %}
+                        <div class="pg-vacio">{% include 'mto_app/plan/_vacio_plan.html' %}</div>
+                    {% endif %}
+                    <p class="pg-estado" id="pg-estado" role="status"></p>
+                    <footer class="pg-pie">
+                        <span class="pg-mostrando" id="pg-mostrando"></span>
+                        <div class="pg-porpag">
+                            <span id="pg-porpag-l">{% trans "Por página" %}</span>
+                            <div class="pg-seg" id="pg-porpag" role="radiogroup" aria-labelledby="pg-porpag-l">
+                                <button type="button" role="radio" data-n="10" aria-checked="true">10</button>
+                                <button type="button" role="radio" data-n="25" aria-checked="false">25</button>
+                                <button type="button" role="radio" data-n="50" aria-checked="false">50</button>
+                            </div>
+                        </div>
+                        <nav class="pg-pag" id="pg-pag" aria-label="{% trans 'Paginación' %}"></nav>
+                    </footer>
+                </section>
+                <p class="pg-nota">{% trans "Selecciona un bloque para ver el plan, la semana, la duración y la frecuencia, o abrir su registro." %}</p>
+
+                <!-- ── Tarjeta de detalle de la OT (una sola; la coloca el JS junto al bloque) ── -->
+                <div class="pg-tarjeta" id="pg-tarjeta" role="dialog" aria-labelledby="pg-t-codigo" hidden>
+                    <div class="pg-t-head">
+                        <div class="pg-t-tit">
+                            <p class="pg-t-codigo" id="pg-t-codigo"></p>
+                            <p class="pg-t-act" id="pg-t-act"></p>
+                        </div>
+                        <button type="button" class="pg-t-x" id="pg-t-x" aria-label="{% trans 'Cerrar' %}">✕</button>
+                    </div>
+                    <span class="pg-t-st" id="pg-t-st"></span>
+                    <dl class="pg-t-datos" id="pg-t-datos"></dl>
+                    <button type="button" class="pg-t-abrir" id="pg-t-abrir">
+                        {% trans "Abrir registro" %}
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
                     </button>
                 </div>
-
-                <label class="pg-buscar">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input type="search" id="pg-buscar" autocomplete="off" placeholder="{% trans 'Código, equipo o rutina' %}" aria-label="{% trans 'Código, equipo o rutina' %}">
-                </label>
-            </section>
-
-            <!-- ── Diagrama: columna fija de tareas + semanas con scroll horizontal ── -->
-            <section class="pe-card pg-card" aria-labelledby="pg-titulo">
-                <div class="pg-top">
-                    <h2 class="pg-titulo" id="pg-titulo"></h2>
-                    <span class="pg-subt" id="pg-subt"></span>
-                    <button type="button" class="pg-chico" id="pg-ir-hoy"></button>
-                    <ul class="pg-ley" aria-label="{% trans 'Leyenda' %}">
-                        <li><i class="pg-b pg-b-done" aria-hidden="true"></i>{% trans "Cerrada" %}</li>
-                        <li><i class="pg-b pg-b-pend" aria-hidden="true"></i>{% trans "Pendiente" %}</li>
-                        <li><i class="pg-b pg-b-miss" aria-hidden="true"></i>{% trans "No realizada" %}</li>
-                        <li><i class="pg-b pg-b-canc" aria-hidden="true"></i>{% trans "Cancelada" %}</li>
-                        <li><i class="pg-b pg-b-open" aria-hidden="true"></i>{% trans "Abierta · esta semana" %}</li>
-                        <li><i class="pg-b pg-b-plan" aria-hidden="true"></i>{% trans "Programada" %}</li>
-                    </ul>
-                </div>
-                <div class="pg-cuerpo" id="pg-cuerpo">
-                    <div class="pg-fijo" id="pg-fijo"></div>
-                    <div class="pg-scroll" id="pg-scroll" role="region" tabindex="0" aria-label="{% trans 'Semanas: desplázate horizontalmente' %}">
-                        <div class="pg-grid" id="pg-grid"></div>
-                    </div>
-                </div>
-                <p class="pg-estado" id="pg-estado" role="status"></p>
-                <footer class="pg-pie">
-                    <span class="pg-mostrando" id="pg-mostrando"></span>
-                    <div class="pg-porpag">
-                        <span id="pg-porpag-l">{% trans "Por página" %}</span>
-                        <div class="pg-seg" id="pg-porpag" role="radiogroup" aria-labelledby="pg-porpag-l">
-                            <button type="button" role="radio" data-n="10" aria-checked="true">10</button>
-                            <button type="button" role="radio" data-n="25" aria-checked="false">25</button>
-                            <button type="button" role="radio" data-n="50" aria-checked="false">50</button>
-                        </div>
-                    </div>
-                    <nav class="pg-pag" id="pg-pag" aria-label="{% trans 'Paginación' %}"></nav>
-                </footer>
-            </section>
-            <p class="pg-nota">{% trans "Selecciona un bloque para ver el plan, la semana, la duración y la frecuencia, o abrir su registro." %}</p>
-
-            <!-- ── Tarjeta de detalle de la OT (una sola; la coloca el JS junto al bloque) ── -->
-            <div class="pg-tarjeta" id="pg-tarjeta" role="dialog" aria-labelledby="pg-t-codigo" hidden>
-                <div class="pg-t-head">
-                    <div class="pg-t-tit">
-                        <p class="pg-t-codigo" id="pg-t-codigo"></p>
-                        <p class="pg-t-act" id="pg-t-act"></p>
-                    </div>
-                    <button type="button" class="pg-t-x" id="pg-t-x" aria-label="{% trans 'Cerrar' %}">✕</button>
-                </div>
-                <span class="pg-t-st" id="pg-t-st"></span>
-                <dl class="pg-t-datos" id="pg-t-datos"></dl>
-                <button type="button" class="pg-t-abrir" id="pg-t-abrir">
-                    {% trans "Abrir registro" %}
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
-                </button>
             </div>
-        </div>
     {% endif %}
 
 </div>
@@ -622,11 +645,17 @@
         </a>
     </div>
 
-    <label class="pm-buscar">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" id="pm-buscar" value="{{ busqueda }}" enterkeyhint="search"
-                placeholder="{% trans 'Código, actividad, rutina o responsable' %}" aria-label="{% trans 'Buscar' %}">
-    </label>
+    <div class="pm-buscar-fila">
+        <label class="pm-buscar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="pm-buscar" value="{{ busqueda }}" enterkeyhint="search"
+                    placeholder="{% trans 'Código, actividad, rutina o responsable' %}" aria-label="{% trans 'Buscar' %}">
+        </label>
+        {% comment %} Lee la etiqueta QR de una tarea con la cámara (escaner_qr.js) {% endcomment %}
+        <button type="button" class="pm-btn-icono" id="pm-escanear" data-abrir-escaner aria-label="{% trans 'Escanear etiqueta QR' %}" aria-haspopup="dialog">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="8" width="3" height="3"/><rect x="13" y="8" width="3" height="3"/><rect x="8" y="13" width="3" height="3"/><path d="M13 13h3v3"/></svg>
+        </button>
+    </div>
     <div class="pm-pildoras">
         <button type="button" id="pm-btn-persona" class="pm-pildora pm-pildora-persona" onclick="pmAbrirHoja('pm-sheet-persona', event)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
@@ -740,8 +769,8 @@
     {% endif %}
 </div>
 
-<!-- Hoja "⋯": Excel de la semana e idioma (Nueva tarea, Importar/Exportar Excel
-     y Eliminar todos los planes solo están en escritorio) -->
+{% comment %} Hoja "⋯": Excel de la semana e idioma (Nueva tarea, Importar/Exportar Excel, Responsables
+   y Eliminar todos los planes solo están en escritorio) {% endcomment %}
 <div id="pm-sheet-mas" class="modal-backdrop movil-only pm-hoja" style="display:none;">
     <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-labelledby="pm-mas-titulo">
         <div class="pm-asa"><span></span></div>
@@ -770,14 +799,6 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             </span>
             {% trans "Historial de acciones" %}
-        </button>
-        {% endif %}
-        {% if puede_ver_responsables %}
-        <button type="button" class="pm-accion" data-abrir-responsables onclick="pmCerrarHoja('pm-sheet-mas', false)">
-            <span class="pm-accion-icono">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.3 2.3 3.7 4.7"/></svg>
-            </span>
-            {% trans "Responsables" %}
         </button>
         {% endif %}
         <div class="pm-idioma">
@@ -1158,6 +1179,9 @@
     <div class="pm-visor-pie" id="pm-visor-pie"></div>
 </div>
 
+<!-- Escáner de etiquetas QR (celular): cámara + lector del navegador -->
+{% include 'mto_app/qr/_escaner_qr.html' %}
+
 <!-- Hoja "⋯" del detalle: idioma (editar/eliminar tareas solo en escritorio) -->
 <div id="pm-sheet-tarea" class="modal-backdrop movil-only pm-hoja" style="display:none;">
     <div class="modal-box sheet-movil" role="dialog" aria-modal="true" aria-labelledby="pm-tarea-titulo">
@@ -1237,6 +1261,16 @@
                 <button type="submit" class="pe-btn pe-btn-rojo" id="pe-elim-ok" disabled>{% blocktrans with n=total_planes_area %}Eliminar {{ n }} planes{% endblocktrans %}</button>
             </div>
         </form>
+    </div>
+</div>
+
+{% comment %} Cargando: lo muestra plan_escritorio.js (sección 12) al elegir Opciones › Imprimir etiquetas QR. Esa
+   página genera un QR por tarea y la primera vez tarda unos segundos en llegar. {% endcomment %}
+<div class="pe-fondo" id="pe-cargando-qr" hidden>
+    <div class="pe-dlg pe-dlg-cargando" role="status" aria-live="polite">
+        <span class="pe-giro" aria-hidden="true"></span>
+        <p>{% trans "Preparando las etiquetas QR" %}</p>
+        <small>{% trans "La primera vez puede tardar unos segundos." %}</small>
     </div>
 </div>
 
@@ -1684,7 +1718,7 @@
     const CSRF_MTO = '{{ csrf_token }}';
 </script>
 <script src="{% static 'menu_app/js/date_picker.js' %}"></script>
-<script src="{% static 'mto_app/js/plan_lista.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/plan_lista.js' %}"></script>
 <script>
 window.PSF_I18N = {
     sinResultados:     "{% trans 'Sin resultados' %}",
@@ -1719,8 +1753,8 @@ window.PSF_I18N = {
     errorEliminar:     "{% trans 'No se pudo eliminar. Intenta de nuevo.' %}"
 };
 </script>
-<script src="{% static 'mto_app/js/plan_seguimiento_form.js' %}?v=3"></script>
-<script src="{% static 'mto_app/js/overlay_exportar.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/plan_seguimiento_form.js' %}?v=3"></script>
+<script src="{% static 'mto_app/js/plan/overlay_exportar.js' %}"></script>
 {{ carga_persona|json_script:"pe-carga" }}
 <script>
 window.PE_I18N = {
@@ -1845,14 +1879,14 @@ window.PG_I18N = {
     wfSub1:      "{% blocktrans with w='{w}' %}1 tarea con OT en S{{ w }} · clic en la semana para quitar el filtro{% endblocktrans %}"
 };
 </script>
-<script src="{% static 'mto_app/js/plan_cronograma.js' %}" defer></script>
+<script src="{% static 'mto_app/js/plan/plan_cronograma.js' %}" defer></script>
 {% endif %}
 <script src="{% static 'menu_app/js/page_size_toggle.js' %}"></script>
-<script src="{% static 'mto_app/js/plan_tarea.js' %}"></script>
-<script src="{% static 'mto_app/js/plan_escritorio.js' %}?v=1"></script>
-<script src="{% static 'mto_app/js/distribucion_ots.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/plan_tarea.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/plan_escritorio.js' %}?v=1"></script>
+<script src="{% static 'mto_app/js/plan/distribucion_ots.js' %}"></script>
 <script src="{% static 'mto_app/js/filter_select.js' %}"></script>
-<script src="{% static 'mto_app/js/plan_importar.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/plan_importar.js' %}"></script>
 {% if puede_ver_historial %}
 <script>
 window.HA_CFG = { url: "{% url 'mto:historial_acciones' %}", area: "{{ filtro_area }}" };
@@ -1862,7 +1896,7 @@ window.HA_I18N = {
 };
 </script>
 <script src="{% static 'menu_app/js/date_range_picker.js' %}"></script>
-<script src="{% static 'mto_app/js/historial_acciones.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/historial_acciones.js' %}"></script>
 {% endif %}
 
 {% if puede_ver_responsables %}
@@ -1917,7 +1951,7 @@ window.RS_I18N = {
     toastRecuperado:  "{% trans '{nombre} se recuperó con su historial' %}"
 };
 </script>
-<script src="{% static 'mto_app/js/responsables_modal.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/responsables_modal.js' %}"></script>
 {% endif %}
 
 {% if puede_ver_historial %}
@@ -1991,7 +2025,7 @@ window.RT_I18N = {
  
 };
 </script>
-<script src="{% static 'mto_app/js/rutinas_modal.js' %}"></script>
+<script src="{% static 'mto_app/js/plan/rutinas_modal.js' %}"></script>
 {% endif %}
 
 
@@ -2141,5 +2175,6 @@ window.PLAN_MOVIL_DET = {
 };
 </script>
 
-<script src="{% static 'mto_app/js/plan_movil.js' %}?v=2"></script>
+<script src="{% static 'mto_app/js/plan/plan_movil.js' %}?v=2"></script>
+<script src="{% static 'mto_app/js/qr/escaner_qr.js' %}" defer></script>
 {% endblock %}

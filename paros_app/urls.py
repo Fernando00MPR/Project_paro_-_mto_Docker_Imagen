@@ -14,8 +14,11 @@ urlpatterns = [
     path('paros/nuevo/',                        views.crear_paro,              name='crear_paro'),
     path('paros/editar/<int:paro_id>/',         views.editar_paro,             name='editar_paro'),
     path('paros/eliminar/<int:paro_id>/',       views.eliminar_paro,           name='eliminar_paro'),
+    path('paros/duplicar/<int:paro_id>/',       views.duplicar_paro,           name='duplicar_paro'),
     path('paros/actualizar/<int:paro_id>/',     views.actualizar_campo_paro,   name='actualizar_campo_paro'),
     path('paros/estatus/<int:paro_id>/',        views.cambiar_estatus_paro,    name='cambiar_estatus_paro'),
+    path('paros/grupo/',                        views.paros_en_grupo,          name='paros_en_grupo'),
+    path('paros/grupo/resumen/',                views.paros_grupo_resumen,     name='paros_grupo_resumen'),
 
     # ── Exportación ────────────────────────────────────────────────────────
     path('paros/importar/',                     views.importar_paros,            name='importar_paros'),
@@ -103,6 +106,7 @@ urlpatterns = [
     path('agv/cumplimiento/',             views.cumplimiento_agv_data,    name='cumplimiento_agv_data'),
     path('agv/target/guardar/',           views.guardar_target_agv,       name='guardar_target_agv'),
     path('agv/target/get/',               views.get_target_agv,           name='get_target_agv'),
+    path('agv/exportar/',                 views.exportar_agv_excel,       name='exportar_agv_excel'),
     
     path('paros/<int:paro_id>/imagenes/',          views.imagenes_paro,         name='imagenes_paro'),
     path('paros/imagen/eliminar/<int:imagen_id>/', views.eliminar_imagen_paro,  name='eliminar_imagen_paro'),

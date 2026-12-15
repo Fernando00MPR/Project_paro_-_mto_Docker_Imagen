@@ -17,6 +17,13 @@ class ParoForm(forms.ModelForm):
         fields = ['area', 'fecha', 'turno', 'falla', 'responsable',
             'equipo', 'hora', 'tiempo_minutos', 'atendio', 'comentarios']
 
+    def __init__(self, *args, areas=None, **kwargs):
+        """areas: las áreas que el usuario puede usar (None = todas). Limita la lista desplegable
+        y rechaza un área ajena aunque se envíe a mano."""
+        super().__init__(*args, **kwargs)
+        if areas is not None:
+            self.fields['area'].queryset = areas
+
     def clean_fecha(self):
         fecha_str = self.cleaned_data['fecha']
         try:

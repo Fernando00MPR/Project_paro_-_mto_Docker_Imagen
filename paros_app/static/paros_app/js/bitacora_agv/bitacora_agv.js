@@ -28,26 +28,30 @@ const INTERNAS    = cfgAgv.internas || [];
 
 let celdaAgvActual     = null;
 let targetInternaId    = null;
-let targetMensual      = {};
+let targetMensual      = Object.assign({}, cfgAgv.targets || {});   // viene de la vista; cargarTargets() lo refresca
 let chartCumplimiento  = null;
 let vistaEfAgv         = 'dia';
 
 // ── Cargar datos iniciales ─────────────────────────────────────────────────────
 function cargarDatosAgv() {
-    document.querySelectorAll('.celda-agv').forEach(td => {
-        const interna = td.dataset.interna;
-        const turno   = td.dataset.turno;
-        const dia     = parseInt(td.dataset.dia);
-        const reg     = DATOS_AGV[interna]?.[turno]?.[dia];
-        const val     = reg?.cantidad;
-        if (val !== undefined && val > 0) {
-            td.querySelector('.valor-celda').textContent = val;
-            td.style.background = turno === 'dia' ? '#E6F1FB' : '#EEEDFE';
-            td.style.color      = turno === 'dia' ? '#185FA5' : '#3C3489';
-            td.style.fontWeight = '600';
-        }
-        mostrarFlagComentario(td, reg?.comentario);
-    });
+    document.querySelectorAll('.celda-agv').forEach(pintarCeldaAgv);
+}
+
+// ── Pintar una celda desde DATOS_AGV ──────────────────────────────────────────
+// Chip verde ≥ target, rojo < target (incluido 0), neutro sin target; "–" sin
+// captura y vacío en días futuros. Los colores están en bitacora_agv_escritorio.css.
+function pintarCeldaAgv(td) {
+    const reg  = DATOS_AGV[td.dataset.interna]?.[td.dataset.turno]?.[parseInt(td.dataset.dia)];
+    const span = td.querySelector('.valor-celda');
+    const t    = targetMensual[td.dataset.interna];
+    if (!reg) {
+        span.textContent = td.classList.contains('futuro') ? '' : '–';
+        span.className   = 'valor-celda vacio';
+    } else {
+        span.textContent = reg.cantidad;
+        span.className   = 'valor-celda ' + ((t === null || t === undefined) ? 'neutro' : (reg.cantidad >= t ? 'ok' : 'bajo'));
+    }
+    mostrarFlagComentario(td, reg?.comentario);
 }
 
 // ── Franja indicadora de comentario (esquina inferior derecha de la celda) ────
@@ -63,15 +67,6 @@ function mostrarFlagComentario(td, comentario) {
     } 
 }
 
-// ── Colapsar / expandir área interna ───────────────────────────────────────────
-function toggleAreaInterna(clave) {
-    const el  = document.getElementById('interna-' + clave);
-    const chv = document.getElementById('chevron-' + clave);
-    const open = el.style.display === 'none';
-    el.style.display    = open ? 'block' : 'none';
-    chv.style.transform = open ? 'rotate(180deg)' : '';
-}
-
 // ── Modal edición de celda ─────────────────────────────────────────────────────
 function editarCelda(td) {
     celdaAgvActual = td;
@@ -79,13 +74,13 @@ function editarCelda(td) {
     const anio    = parseInt(td.dataset.anio);
     const interna = td.dataset.interna;
     const turno   = td.dataset.turno;
-    const valActual = td.querySelector('.valor-celda').textContent.trim();
+    const valActual = DATOS_AGV[interna]?.[turno]?.[dia]?.cantidad ?? '';
     const comentarioActual = DATOS_AGV[interna]?.[turno]?.[dia]?.comentario || '';
     const i18n  = cfgAgv.i18n || {};
 
     document.getElementById('modal-agv-titulo').textContent    = `${i18n.dia || 'Día'} ${dia}`;
     document.getElementById('modal-agv-subtitulo').textContent = `${cfgAgv.mesNombre} ${anio} · ${i18n.turno || 'Turno'} ${turno === 'dia' ? (i18n.turnoDia || 'día') : (i18n.turnoNoche || 'noche')}`;
-    document.getElementById('modal-agv-input').value = valActual || '';
+    document.getElementById('modal-agv-input').value = valActual;
     document.getElementById('modal-agv-comentario').value = comentarioActual;
     document.getElementById('modal-agv-comentario-count').textContent = comentarioActual.length;
     document.getElementById('modal-agv').style.display = 'flex';
@@ -139,33 +134,16 @@ function enviarValorAgv(td, valor, comentario) {
     .then(r => r.json())
     .then(data => {
         if (data.ok) {
-            const span = td.querySelector('.valor-celda');
+            if (!DATOS_AGV[interna]) DATOS_AGV[interna] = {};
+            if (!DATOS_AGV[interna][turno]) DATOS_AGV[interna][turno] = {};
             if (data.eliminado || !valor) {
-                span.textContent    = '';
-                td.style.background = '';
-                td.style.color      = '';
-                td.style.fontWeight = '';
-                if (!DATOS_AGV[interna]) DATOS_AGV[interna] = {};
-                if (!DATOS_AGV[interna][turno]) DATOS_AGV[interna][turno] = {};
                 delete DATOS_AGV[interna][turno][dia];
-                mostrarFlagComentario(td, '');
             } else {
-                span.textContent = data.cantidad;
-                const t = targetMensual[interna];
-                const v = parseInt(data.cantidad);
-                if (t !== null && t !== undefined) {
-                    td.style.background = v >= t ? '#EAF3DE' : '#FCEBEB';
-                    td.style.color      = v >= t ? '#3B6D11' : '#A32D2D';
-                } else {
-                    td.style.background = turno === 'dia' ? '#E6F1FB' : '#EEEDFE';
-                    td.style.color      = turno === 'dia' ? '#185FA5' : '#3C3489';
-                }
-                td.style.fontWeight = '600';
-                if (!DATOS_AGV[interna]) DATOS_AGV[interna] = {};
-                if (!DATOS_AGV[interna][turno]) DATOS_AGV[interna][turno] = {};
                 DATOS_AGV[interna][turno][dia] = { cantidad: data.cantidad, comentario: data.comentario };
-                mostrarFlagComentario(td, data.comentario);
             }
+            pintarCeldaAgv(td);
+            // Totales del día, encabezado del área y KPIs sin recargar (bitacora_agv_escritorio.js)
+            if (window.agveRecalcular) window.agveRecalcular();
             if (document.getElementById('chartCumplimiento')) cargarCumplimiento();
             return true;
         } else {
@@ -225,16 +203,23 @@ function limitarRangoEf(dpIdCambiado) {
     return true;
 }
 
-function setVistaEf(vista, btn) {
+// La llama el segmentado Día · Mes · Año (y la vista de celular, sin botón)
+function setVistaEf(vista) {
     vistaEfAgv = vista;
-    ['dia', 'mes', 'anio'].forEach(v => {
-        const b = document.getElementById('pill-' + v);
-        b.style.background = v === vista ? 'var(--indigo)' : 'var(--white)';
-        b.style.color      = v === vista ? '#fff'        : 'var(--text-2)';
+    document.querySelectorAll('#agve-vista [role="radio"]').forEach(b => {
+        const on = b.dataset.vista === vista;
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
     });
-    document.getElementById('ef-rango-dia').style.display  = vista === 'dia'  ? 'flex' : 'none';
-    document.getElementById('ef-rango-mes').style.display  = vista === 'mes'  ? 'flex' : 'none';
-    document.getElementById('ef-rango-anio').style.display = vista === 'anio' ? 'flex' : 'none';
+    ['dia', 'mes', 'anio'].forEach(v => {
+        const el = document.getElementById('ef-rango-' + v);
+        if (el) el.hidden = v !== vista;
+    });
+    const sub = document.getElementById('agve-ef-sub');
+    const tx  = cfgAgv.i18n || {};
+    if (sub) sub.textContent = vista === 'dia' ? (tx.porDia || 'AGVs reales vs target · por día')
+                             : vista === 'mes' ? (tx.porMes || 'AGVs reales vs target · por mes')
+                             : (tx.porAnio || 'AGVs reales vs target · por año');
     cargarCumplimiento();
 }
 
@@ -251,23 +236,6 @@ function cargarCumplimiento() {
         url += `&anio_desde=${document.getElementById('ef-anio-desde').value}&anio_hasta=${document.getElementById('ef-anio-hasta').value}`;
     }
     fetch(url).then(r => r.json()).then(data => { if (data.ok) renderizarCumplimiento(data.datos); }).catch(() => {});
-}
-
-// ── Descargar gráfico de cumplimiento como PNG ─────────────────
-function descargarGraficaCumplimiento() {
-    const canvas = document.getElementById('chartCumplimiento');
-    if (!canvas) return;
-    const tmp    = document.createElement('canvas');
-    tmp.width    = canvas.width;
-    tmp.height   = canvas.height;
-    const ctx    = tmp.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, tmp.width, tmp.height);
-    ctx.drawImage(canvas, 0, 0);
-    const link    = document.createElement('a');
-    link.download = `Cumplimiento_AGV_${document.getElementById('ef-interna').value}.png`;
-    link.href     = tmp.toDataURL('image/png');
-    link.click();
 }
 
 function renderizarCumplimiento(datos) {
@@ -421,26 +389,7 @@ function guardarTargetAgv() {
 }
 
 function aplicarColoresCeldas(interna) {
-    const t = targetMensual[interna];
-    document.querySelectorAll(`.celda-agv[data-interna="${interna}"]`).forEach(td => {
-        const span = td.querySelector('.valor-celda');
-        if (!span.textContent.trim()) {
-            td.style.background = '';
-            td.style.color      = '';
-            td.style.fontWeight = '';
-            return;
-        }
-        const val = parseInt(span.textContent.trim());
-        if (t !== null && t !== undefined) {
-            td.style.background = val >= t ? '#EAF3DE' : '#FCEBEB';
-            td.style.color      = val >= t ? '#3B6D11' : '#A32D2D';
-        } else {
-            const turno = td.dataset.turno;
-            td.style.background = turno === 'dia' ? '#E6F1FB' : '#EEEDFE';
-            td.style.color      = turno === 'dia' ? '#185FA5' : '#3C3489';
-        }
-        td.style.fontWeight = '600';
-    });
+    document.querySelectorAll(`.celda-agv[data-interna="${interna}"]`).forEach(pintarCeldaAgv);
     actualizarBadgeTarget(interna);
 }
 
@@ -462,16 +411,10 @@ function cargarTargetsGrafico() {
     return cargarTargets();
 }
 
+// El texto "Target N / turno" del botón, los totales y los KPIs los pinta
+// bitacora_agv_escritorio.js con el targetMensual ya actualizado.
 function actualizarBadgeTarget(interna) {
-    const t = targetMensual[interna];
-    const badge = document.getElementById(`badge-target-${interna}`);
-    if (!badge) return;
-    if (t !== null && t !== undefined) {
-        badge.textContent   = `Target: ${t}`;
-        badge.style.display = 'inline-block';
-    } else {
-        badge.style.display = 'none';
-    }
+    if (window.agveRecalcular) window.agveRecalcular();
 }
 
 // ── Eventos y arranque ─────────────────────────────────────────────────────────
@@ -513,22 +456,4 @@ document.addEventListener('DOMContentLoaded', () => {
 // solos a un cambio de var(--indigo), así que hay que volver a cargarla.
 document.addEventListener('accentchange', () => {
     if (document.getElementById('ef-interna')) cargarCumplimiento();
-});
-
-// ── Sincronizar scroll horizontal entre las 2 tablas de cada área interna ──────
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[id^="interna-"]').forEach(internaDiv => {
-        const containers = internaDiv.querySelectorAll('.tabla-agv-scroll');
-        let syncing = false;
-        containers.forEach(c => {
-            c.addEventListener('scroll', () => {
-                if (syncing) return;
-                syncing = true;
-                containers.forEach(other => {
-                    if (other !== c) other.scrollLeft = c.scrollLeft;
-                });
-                syncing = false;
-            });
-        });
-    });
 });

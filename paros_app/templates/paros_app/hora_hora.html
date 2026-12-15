@@ -4,293 +4,254 @@
 {% block title %}{% trans "Hora x hora" %}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
-<link rel="stylesheet" href="{% static 'paros_app/css/hora_hora_movil.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/analisis_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/hora_hora/hora_hora_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/hora_hora/hora_hora_movil.css' %}">
 {% endblock %}
 {% block content %}
 
-<div class="hxh-desktop-only" style="margin-bottom:20px; display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
-    <div>
-        <div class="card-title">{% trans "Hora x hora" %}</div>
-        <div class="card-subtitle">{% trans "Registro de producción por hora, turno y día del mes" %}</div>
-    </div>
-</div>
+{% comment %}
+    Escritorio (≥1024 px), spec 9D. En celular .ae se oculta y queda #hxh-movil (sin cambios).
+    Estilos: analisis_escritorio.css (ae-*) + hora_hora_escritorio.css (hxe-*). Lógica: hora_hora.js.
+    hora_hora_movil.js también usa las celdas .celda-hora y los controles de la gráfica
+    (#ef-area, #dp-ef-desde/hasta, #ef-mes-anio/desde/hasta, #ef-anio-desde/hasta): no cambiar sus ids.
+{% endcomment %}
+<div class="ae hxe" id="hxe">
 
-<!-- Filtros -->
-<style>
-  /* Flecha nativa del select pegada al borde → chevron propio con espacio.
-     Mismo tono que el texto (--text): hex literal porque no se puede meter
-     var() dentro del data URI. */
-  .filter-group select {
-      padding-right: 34px !important;
-      appearance: none !important; -webkit-appearance: none !important;
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231E1B4B' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
-      background-repeat: no-repeat !important;
-      background-position: right 10px center !important;
-      background-size: 14px !important;
-  }
-  /* En modo oscuro, base_menu.html reasigna [data-theme="dark"] .filter-group
-     select { background: var(--white) !important; }, que borra el chevron de
-     arriba por especificidad. Se repite aquí con el mismo peso para ganar por
-     ir declarada después en el documento. */
-  [data-theme="dark"] .filter-group select {
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23E2E0FF' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
-      background-repeat: no-repeat !important;
-      background-position: right 10px center !important;
-      background-size: 14px !important;
-  }
-  /* El selector de fecha trae 42px por defecto (compartido con el resto del
-     sitio); se achica al mismo box-model que .filter-group input (padding
-     7px 10px, sin altura fija, radio 6px). */
-  .filter-group .dp-control {
-      height: auto;
-      padding: 7px 10px;
-      border-radius: 6px;
-  }
-</style>
-<div class="hxh-desktop-only" style="padding:14px; background:var(--white); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:20px;">
-    <form method="get" id="form-filtros" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-        <div class="filter-group">
-            <label>Mes</label>
-            <select name="mes" onchange="document.getElementById('form-filtros').submit()">
-                {% for num, nombre in meses %}
-                <option value="{{ num }}" {% if mes == num %}selected{% endif %}>{{ nombre }}</option>
-                {% endfor %}
-            </select>
+    {% comment %} ── Encabezado: Área · Mes ‹ › · Target · idioma, todos a 40 px ── {% endcomment %}
+    <header class="ae-head">
+        <div class="ae-head-textos">
+            <h1 class="ae-titulo">{% trans "Hora x hora" %}</h1>
+            <p class="ae-subtitulo">{% trans "Registro de producción por hora, turno y día del mes" %}</p>
         </div>
-         <div class="filter-group">
-            <label>{% trans "Año" %}</label>
-            <input type="number" name="anio" value="{{ anio }}" min="2018" max="2099"
-                   style="width:90px;" onchange="document.getElementById('form-filtros').submit()">
+        <div class="ae-head-acciones">
+            {% if areas %}
+                <div class="ae-btn hxe-area"><span class="hxe-gris">{% trans "Área" %}</span><b>{{ areas.0.nombre }}</b></div>
+            {% endif %}
+            <nav class="hxe-mes" aria-label="{% trans 'Mes' %}">
+                <a href="?anio={{ anio_ant }}&amp;mes={{ mes_ant }}" aria-label="{% trans 'Mes anterior' %}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                </a>
+                <span>{{ mes_nombre }} {{ anio }}</span>
+                <a href="?anio={{ anio_sig }}&amp;mes={{ mes_sig }}" aria-label="{% trans 'Mes siguiente' %}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
+            </nav>
+            {% if areas %}
+                <button type="button" class="ae-btn hxe-target" onclick="abrirModalTarget(event, {{ areas.0.id }}, '{{ areas.0.nombre|escapejs }}')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>
+                    <span id="hxe-target-n"></span><span class="hxe-tenue" id="hxe-target-meta"></span>
+                </button>
+            {% endif %}
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    {% if areas %}
+    {% comment %} ── Resumen del mes (los dos turnos); lo llena recalcularArea() ── {% endcomment %}
+    <section class="hxe-kpis" aria-label="{% trans 'Resumen del mes' %}">
+        <div class="hxe-kpi">
+            <p class="hxe-kpi-label">{% trans "Eficiencia del mes" %}</p>
+            <p class="hxe-kpi-fila"><span class="hxe-kpi-valor" id="hxe-kpi-ef">–</span><span class="hxe-kpi-sub" id="hxe-kpi-meta"></span></p>
+        </div>
+        <div class="hxe-kpi">
+            <p class="hxe-kpi-label">{% trans "Skid corridos" %}</p>
+            <p class="hxe-kpi-fila"><span class="hxe-kpi-valor" id="hxe-kpi-corr">–</span></p>
+        </div>
+        <div class="hxe-kpi">
+            <p class="hxe-kpi-label">{% trans "Skid planeados" %}</p>
+            <p class="hxe-kpi-fila"><span class="hxe-kpi-valor" id="hxe-kpi-plan">–</span></p>
+        </div>
+        <div class="hxe-kpi">
+            <p class="hxe-kpi-label">{% trans "Días con registro" %}</p>
+            <p class="hxe-kpi-fila"><span class="hxe-kpi-valor" id="hxe-kpi-dias">–</span><span class="hxe-kpi-sub" id="hxe-kpi-dias-sub"></span></p>
+        </div>
+    </section>
+    {% endif %}
+
+    {% comment %} ── Tarjeta del área: turno de día → Indicador · día → turno de noche ── {% endcomment %}
+    {% for area in areas %}
+    <section class="ae-card hxe-area-card" style="--dias: {{ dias_mes }};" aria-labelledby="hxe-area-{{ area.id }}">
+        <div class="hxe-area-head">
+            <h2 id="hxe-area-{{ area.id }}">{{ area.nombre }}</h2>
+            <span class="hxe-chip-mes">{{ mes_nombre }} {{ anio }}</span>
+            <span class="hxe-leyenda">
+                <span><i class="hxe-sw ok" aria-hidden="true"></i>{% trans "≥ target" %}</span>
+                <span><i class="hxe-sw bajo" aria-hidden="true"></i>{% trans "Bajo target" %}</span>
+            </span>
         </div>
 
-    </form>
-</div>
-
-<!-- Áreas -->
-{% for area in areas %}
-<div class="card hxh-desktop-only" style="margin-bottom:16px; padding:0; overflow:hidden;">
-
-    <!-- Header colapsable -->
-    <div style="display:flex; justify-content:space-between; align-items:center;
-                padding:12px 16px; background:var(--surface);">
-        <div onclick="toggleArea({{ area.id }})" style="cursor:pointer; flex:1;">
-            <div style="font-size:14px; font-weight:600; color:var(--text);">
-                {{ area.nombre }}
-            </div>
-            <div style="margin-top:4px;">
-                <span style="display:inline-flex; align-items:center; gap:5px; padding:2px 10px;
-                            border-radius:20px; font-size:11px; font-weight:600;
-                            background:var(--indigo-lt); color:var(--indigo);">
-                    <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                        <line x1="16" y1="2" x2="16" y2="6"/>
-                        <line x1="8" y1="2" x2="8" y2="6"/>
-                        <line x1="3" y1="10" x2="21" y2="10"/>
-                    </svg>
-                    {% for num, nombre in meses %}{% if mes == num %}{{ nombre }}{% endif %}{% endfor %} {{ anio }}
-                </span>
-            </div>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-            <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-                <span id="badge-skid-{{ area.id }}"
-                    style="display:none; padding:2px 8px; border-radius:20px; font-size:11px;
-                            font-weight:600; background:var(--indigo-lt); color:var(--indigo);">
-                    Skid: —
-                </span>
-                <span id="badge-ef-{{ area.id }}"
-                    style="display:none; padding:2px 8px; border-radius:20px; font-size:11px;
-                            font-weight:600; background:var(--indigo-lt); color:var(--indigo);">
-                    Eficiencia: — %
-                </span>
-            </div>
-            <button type="button"
-                    onclick="abrirModalTarget(event, {{ area.id }}, '{{ area.nombre }}')"
-                    style="display:flex; align-items:center; gap:5px; padding:5px 12px;
-                        border:1px solid var(--border); border-radius:7px; font-size:12px;
-                        background:var(--white); color:var(--text-2); cursor:pointer;
-                        font-family:inherit;">
-                <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10"/>
-                    <circle cx="12" cy="12" r="6"/>
-                    <circle cx="12" cy="12" r="2"/>
-                </svg>
-                Target
-            </button>
-            <svg id="chevron-{{ area.id }}" width="16" height="16" fill="none" stroke="currentColor"
-                viewBox="0 0 24 24" style="transition:transform .2s; cursor:pointer;"
-                onclick="toggleArea({{ area.id }})">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-            </svg>
-        </div>
-    </div>
-
-    <!-- Contenido colapsable -->
-    <div id="area-{{ area.id }}" style="display:none;">
         {% if area.id in areas_con_tablas %}
-            <!-- Turno día -->
-            <div style="padding:12px 16px 0;">
-                <div style="font-size:12px; font-weight:600; color:#185FA5; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
-                        <line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/>
-                        <line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                    </svg>
-                    Turno de día — 06:00 a 17:00
-                </div>
-            </div>
-            <div style="overflow-x:auto; padding:0 16px 12px;" class="tabla-hxh-scroll">
-                <table style="border-collapse:collapse; font-size:11px; white-space:nowrap; width:max-content; min-width:100%;">
-                    <thead>
-                        <tr style="background:var(--surface);">
-                            <th style="padding:6px 10px; text-align:left; border:0.5px solid var(--border); min-width:94px; position:sticky; left:0; background:var(--surface); z-index:2;">Hora</th>
-                            {% for d in dias %}
-                            <th style="padding:6px 8px; text-align:center; border:0.5px solid var(--border); min-width:36px;">{{ d }}</th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for hora in horas_dia %}
-                        <tr>
-                            <td style="padding:5px 10px; border:0.5px solid var(--border); font-family:'DM Mono',monospace; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">{{ hora|stringformat:"02d" }}:00</td>
-                            {% for d in dias %}
-                            <td style="padding:0; border:0.5px solid var(--border); text-align:center;"
-                                data-area="{{ area.id }}"
-                                data-dia="{{ d }}"
-                                data-hora="{{ hora }}"
-                                data-turno="dia"
-                                data-anio="{{ anio }}"
-                                data-mes="{{ mes }}"
-                                class="celda-hora"
-                                onclick="editarCelda(this)">
-                                <span class="valor-celda"></span>
-                            </td>
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                        <!-- Total turno día -->
-                        <tr style="background:#E6F1FB;">
-                            <td style="padding:6px 10px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:#185FA5; position:sticky; left:0; background:#E6F1FB; z-index:1;">Total</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-weight:600; font-size:11px; color:#185FA5; font-family:'DM Mono',monospace;"
-                                id="total-dia-dia-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                        <tr style="background:#E6F1FB;">
-                            <td style="padding:6px 10px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:#185FA5; position:sticky; left:0; background:#E6F1FB; z-index:1;">Hrs</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-size:11px; color:#185FA5; font-family:'DM Mono',monospace;"
-                                id="hrs-dia-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            {% for t in turnos %}
+            <div class="hxe-turno{% if t.clave == 'noche' %} cerrado{% endif %}">
+                {% comment %} Todo el encabezado abre o cierra la tabla; el estado se recuerda por usuario (localStorage). {% endcomment %}
+                <button type="button" class="hxe-turno-btn" data-turno="{{ t.clave }}"
+                        aria-expanded="{% if t.clave == 'dia' %}true{% else %}false{% endif %}"
+                        aria-controls="hxe-tabla-{{ t.clave }}-{{ area.id }}">
+                    <span class="hxe-turno-ico {{ t.clave }}" aria-hidden="true">
+                        {% if t.clave == 'dia' %}
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
+                        {% else %}
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+                        {% endif %}
+                    </span>
+                    <span class="hxe-turno-nombre">{{ t.nombre }}</span>
+                    <span class="hxe-turno-rango">{{ t.rango }}</span>
+                    <span class="hxe-oculta">{% trans "Tabla oculta" %}</span>
+                    <span class="hxe-turno-tot" id="hxe-tot-{{ t.clave }}-{{ area.id }}"></span>
+                    <span class="hxe-chev" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </span>
+                </button>
 
-            <!-- Tabla resumen diario -->
-            <div style="overflow-x:auto; padding:0 16px 12px;" class="tabla-hxh-scroll">
-                <table style="border-collapse:collapse; font-size:11px; white-space:nowrap; width:max-content; min-width:100%;">
-                    <thead>
-                        <tr style="background:var(--surface);">
-                            <th style="padding:6px 10px; text-align:left; border:0.5px solid var(--border); min-width:100px; position:sticky; left:0; background:var(--surface); z-index:2;">Indicador</th>
-                            {% for d in dias %}
-                            <th style="padding:6px 8px; text-align:center; border:0.5px solid var(--border); min-width:36px;">{{ d }}</th>
+                <div class="hxe-tabla-wrap" id="hxe-tabla-{{ t.clave }}-{{ area.id }}"{% if t.clave == 'noche' %} hidden{% endif %}>
+                    <table class="hxe-tabla">
+                        <thead>
+                            <tr>
+                                <th scope="col" style="width:150px;">{% trans "Hora" %}</th>
+                                {% for di in dias_info %}
+                                <th scope="col" class="{{ di.clase }}"><span class="hxe-dn">{{ di.n }}</span><span class="hxe-di">{% if di.hoy %}{% trans "HOY" %}{% else %}{{ di.ini }}{% endif %}</span></th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for hora in t.horas %}
+                            <tr>
+                                <th scope="row" class="hxe-hora">{{ hora|stringformat:"02d" }}:00</th>
+                                {% for di in dias_info %}
+                                <td class="celda-hora {{ di.clase }}"
+                                    data-area="{{ area.id }}"
+                                    data-dia="{{ di.n }}"
+                                    data-hora="{{ hora }}"
+                                    data-turno="{{ t.clave }}"
+                                    data-anio="{{ anio }}"
+                                    data-mes="{{ mes }}"
+                                    onclick="editarCelda(this)"><span class="valor-celda"></span></td>
+                                {% endfor %}
+                            </tr>
                             {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td style="padding:5px 10px; border:0.5px solid var(--border); font-weight:500; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">Skid corridos</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-family:'DM Mono',monospace; font-size:11px;"
-                                id="skid-corridos-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                        <tr>
-                            <td style="padding:5px 10px; border:0.5px solid var(--border); font-weight:500; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">Skid planeados</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-family:'DM Mono',monospace; font-size:11px;"
-                                id="skid-planeados-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                        <tr>
-                            <td style="padding:5px 10px; border:0.5px solid var(--border); font-weight:500; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">Eficiencia</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-family:'DM Mono',monospace; font-size:11px; font-weight:600;"
-                                id="skid-eficiencia-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Turno noche -->
-            <div style="padding:12px 16px 0;">
-                <div style="font-size:12px; font-weight:600; color:#185FA5; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
-                    </svg>
-                    Turno de noche — 18:00 a 05:00
+                            <tr class="hxe-suma hxe-suma-total">
+                                <th scope="row">{% trans "Total" %}</th>
+                                {% for di in dias_info %}<td class="{{ di.clase }}" id="total-{{ t.clave }}-dia-{{ area.id }}-{{ di.n }}">–</td>{% endfor %}
+                            </tr>
+                            <tr class="hxe-suma">
+                                <th scope="row">{% trans "Hrs" %}</th>
+                                {% for di in dias_info %}<td class="{{ di.clase }}" id="hrs-{{ t.clave }}-{{ area.id }}-{{ di.n }}">–</td>{% endfor %}
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
+
+                {% if t.clave == 'dia' %}
+                {% comment %} Indicador del día: una sola tabla, siempre visible, que suma los dos turnos. {% endcomment %}
+                <div class="hxe-tabla-wrap hxe-ind-wrap">
+                    <table class="hxe-tabla hxe-ind">
+                        <thead>
+                            <tr>
+                                <th scope="col" style="width:150px;">{% trans "Indicador" %} <span class="hxe-th-sub">· {% trans "día" %}</span></th>
+                                {% for di in dias_info %}
+                                <th scope="col" class="{{ di.clase }}"><span class="hxe-dn">{{ di.n }}</span><span class="hxe-di">{% if di.hoy %}{% trans "HOY" %}{% else %}{{ di.ini }}{% endif %}</span></th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">{% trans "Skid corridos" %}</th>
+                                {% for di in dias_info %}<td class="{{ di.clase }}" id="skid-corridos-{{ area.id }}-{{ di.n }}">–</td>{% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row">{% trans "Skid planeados" %}</th>
+                                {% for di in dias_info %}<td class="{{ di.clase }}" id="skid-planeados-{{ area.id }}-{{ di.n }}">–</td>{% endfor %}
+                            </tr>
+                            <tr>
+                                <th scope="row">{% trans "Eficiencia %" %}</th>
+                                {% for di in dias_info %}<td class="{{ di.clase }}" id="skid-eficiencia-{{ area.id }}-{{ di.n }}">–</td>{% endfor %}
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
             </div>
-            <div style="overflow-x:auto; padding:0 16px 16px;" class="tabla-hxh-scroll">
-                <table style="border-collapse:collapse; font-size:11px; white-space:nowrap; width:max-content; min-width:100%;">
-                    <thead>
-                        <tr style="background:var(--surface);">
-                            <th style="padding:6px 10px; text-align:left; border:0.5px solid var(--border); min-width:94px; position:sticky; left:0; background:var(--surface); z-index:2;">Hora</th>
-                            {% for d in dias %}
-                            <th style="padding:6px 8px; text-align:center; border:0.5px solid var(--border); min-width:36px;">{{ d }}</th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for hora in horas_noche %}
-                        <tr>
-                            <td style="padding:5px 10px; border:0.5px solid var(--border); font-family:'DM Mono',monospace; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">{{ hora|stringformat:"02d" }}:00</td>
-                            {% for d in dias %}
-                            <td style="padding:0; border:0.5px solid var(--border); text-align:center;"
-                                data-area="{{ area.id }}"
-                                data-dia="{{ d }}"
-                                data-hora="{{ hora }}"
-                                data-turno="noche"
-                                data-anio="{{ anio }}"
-                                data-mes="{{ mes }}"
-                                class="celda-hora"
-                                onclick="editarCelda(this)">
-                                <span class="valor-celda"></span>
-                            </td>
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                        <!-- Total turno noche -->
-                        <tr style="background:#E6F1FB;">
-                            <td style="padding:6px 10px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:#3C3489; position:sticky; left:0; background:#E6F1FB; z-index:1;">Total</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-weight:600; font-size:11px; color:#3C3489; font-family:'DM Mono',monospace;"
-                                id="total-noche-dia-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                        <tr style="background:#E6F1FB;">
-                            <td style="padding:6px 10px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:#3C3489; position:sticky; left:0; background:#E6F1FB; z-index:1;">Hrs</td>
-                            {% for d in dias %}
-                            <td style="padding:5px 8px; border:0.5px solid var(--border); text-align:center; font-size:11px; color:#3C3489; font-family:'DM Mono',monospace;"
-                                id="hrs-noche-{{ area.id }}-{{ d }}">—</td>
-                            {% endfor %}
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            {% endfor %}
         {% else %}
-            <div style="padding:20px 16px; text-align:center; color:var(--text-3); font-size:13px;">
-                {% trans "No tienes acceso a los registros de esta área." %}
-            </div>
+            <p class="hxe-sin-acceso">{% trans "No tienes acceso a los registros de esta área." %}</p>
         {% endif %}
-    </div>
+    </section>
+    {% endfor %}
+
+    {% comment %} ── Eficiencia de producción: rango propio (independiente del mes de arriba), barras HTML y su tabla ── {% endcomment %}
+    {% if areas_grafico %}
+    <section class="ae-card hxe-ef" aria-labelledby="hxe-ef-titulo">
+        <input type="hidden" id="ef-area" value="{{ areas_grafico.0.id }}">
+        <div class="hxe-ef-head">
+            <div class="hxe-ef-textos">
+                <h2 id="hxe-ef-titulo">{% trans "Eficiencia de producción" %}</h2>
+                <p id="hxe-ef-sub">{% trans "Skid corridos vs planeados · por día" %}</p>
+            </div>
+            <div class="hxe-rango">
+                <div class="hxe-rango-grupo" id="ef-rango-dia">
+                    <span>{% trans "Desde" %}</span>
+                    {% include 'menu_app/_date_picker.html' with name='ef_desde_iso' dp_id='dp-ef-desde' %}
+                    <span>{% trans "hasta" %}</span>
+                    {% include 'menu_app/_date_picker.html' with name='ef_hasta_iso' dp_id='dp-ef-hasta' %}
+                </div>
+                <div class="hxe-rango-grupo" id="ef-rango-mes" hidden>
+                    <span>{% trans "Desde" %}</span>
+                    <select id="ef-mes-desde" class="hxe-rsel" aria-label="{% trans 'Mes inicio' %}" onchange="cargarEficiencia()">
+                        {% for num, nombre in meses %}<option value="{{ num }}">{{ nombre }}</option>{% endfor %}
+                    </select>
+                    <span>{% trans "hasta" %}</span>
+                    <select id="ef-mes-hasta" class="hxe-rsel" aria-label="{% trans 'Mes fin' %}" onchange="cargarEficiencia()">
+                        {% for num, nombre in meses %}<option value="{{ num }}" {% if num == 12 %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+                    </select>
+                    <input type="number" id="ef-mes-anio" class="hxe-rsel hxe-rsel-anio" value="{{ anio }}" min="2018" max="2099"
+                           aria-label="{% trans 'Año' %}" onchange="cargarEficiencia()">
+                </div>
+                <div class="hxe-rango-grupo" id="ef-rango-anio" hidden>
+                    <span>{% trans "Desde" %}</span>
+                    <input type="number" id="ef-anio-desde" class="hxe-rsel hxe-rsel-anio" value="{{ anio|add:'-2' }}" min="2018" max="2099"
+                           aria-label="{% trans 'Año inicio' %}" onchange="cargarEficiencia()">
+                    <span>{% trans "hasta" %}</span>
+                    <input type="number" id="ef-anio-hasta" class="hxe-rsel hxe-rsel-anio" value="{{ anio }}" min="2018" max="2099"
+                           aria-label="{% trans 'Año fin' %}" onchange="cargarEficiencia()">
+                </div>
+            </div>
+            <span class="hxe-sep" aria-hidden="true"></span>
+            <span class="hxe-meta-ley"><i aria-hidden="true"></i><span id="hxe-ef-meta"></span></span>
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Agrupar por' %}" id="hxe-vista">
+                <button type="button" role="radio" data-vista="dia" aria-checked="true" onclick="setVistaEf('dia')">{% trans "Día" %}</button>
+                <button type="button" role="radio" data-vista="mes" aria-checked="false" tabindex="-1" onclick="setVistaEf('mes')">{% trans "Mes" %}</button>
+                <button type="button" role="radio" data-vista="anio" aria-checked="false" tabindex="-1" onclick="setVistaEf('anio')">{% trans "Año" %}</button>
+            </div>
+        </div>
+
+        {% comment %} Gráfica y tabla comparten el ancho (150 px + una columna por periodo): cada barra queda sobre su columna. {% endcomment %}
+        <div class="hxe-ef-scroll">
+            <div class="hxe-ef-lienzo" id="hxe-ef-lienzo">
+                <div class="hxe-graf" aria-hidden="true">
+                    <div class="hxe-graf-y" id="hxe-graf-y"></div>
+                    <div class="hxe-graf-area">
+                        <div id="hxe-graf-guias"></div>
+                        <span class="hxe-graf-meta" id="hxe-graf-meta"></span>
+                        <div class="hxe-graf-cols" id="hxe-graf-cols"></div>
+                    </div>
+                </div>
+                <table class="hxe-tabla hxe-ind" id="ef-tabla" aria-labelledby="hxe-ef-titulo">
+                    <thead><tr><th scope="col" style="width:150px;">{% trans "Indicador" %}</th></tr></thead>
+                    <tbody>
+                        <tr><th scope="row">{% trans "Skid corridos" %}</th></tr>
+                        <tr><th scope="row">{% trans "Skid planeados" %}</th></tr>
+                        <tr><th scope="row">{% trans "Eficiencia %" %}</th></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+    {% endif %}
 </div>
-{% empty %}
+
+{% comment %} Sin área asignada: igual que antes, se ve en escritorio y en celular. {% endcomment %}
+{% if not areas %}
 <div class="card" style="text-align:center; padding:40px; color:var(--text-3);">
     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="1.5" style="margin-bottom:10px; opacity:.4;">
@@ -301,7 +262,14 @@
     <div style="font-size:13px; font-weight:600; margin-bottom:4px;">{% trans "Sin acceso" %}</div>
     <div style="font-size:12px;">{% trans "No tienes permisos para ver ninguna área en hora x hora." %}</div>
 </div>
-{% endfor %}
+{% endif %}
+{% if not areas_grafico %}
+<div class="card" style="margin-top:20px; padding:40px 20px; text-align:center;">
+    <p style="color:var(--text-3); font-size:14px;">
+        {% trans "No tienes ninguna área asignada para Hora x Hora. Contacta a un administrador para que te asigne acceso." %}
+    </p>
+</div>
+{% endif %}
 
 <!-- ═══ Vista de celular (≤767px) — ver hora_hora_movil.css / .js ═══ -->
 {% if areas %}{% with area=areas.0 %}
@@ -493,144 +461,25 @@
 {% endif %}
 {% endwith %}{% endif %}
 
-<!-- Modal edición -->
+{% comment %} Captura de una hora (escritorio). Enter guarda y abre la hora siguiente; Esc cancela. {% endcomment %}
 <div id="modal-hora" style="display:none; position:fixed; inset:0; background:rgba(30,27,75,.45);
      z-index:2000; align-items:center; justify-content:center;">
-    <div style="background:var(--white); border-radius:14px; padding:24px 28px;
-                min-width:280px; box-shadow:0 8px 40px rgba(0,0,0,.18);">
-        <div style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;" id="modal-titulo">Registrar valor</div>
+    <div role="dialog" aria-modal="true" aria-labelledby="modal-titulo"
+         style="background:var(--white); border-radius:14px; padding:24px 28px; min-width:300px; box-shadow:0 8px 40px rgba(0,0,0,.18);">
+        <div style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;" id="modal-titulo"></div>
         <div style="font-size:12px; color:var(--text-2); margin-bottom:16px;" id="modal-subtitulo"></div>
         <div class="filter-group" style="margin-bottom:16px;">
-            <label>Valor (minutos)</label>
+            <label for="modal-input">{% trans "Skid en esta hora" %}</label>
             <input type="number" id="modal-input" min="0" max="99" placeholder="0 - 99"
-                   style="width:100%;" onkeydown="if(event.key==='Enter') guardarModal()">
+                   style="width:100%;" onkeydown="if (event.key === 'Enter') { event.preventDefault(); guardarModal(true); }">
         </div>
         <div style="display:flex; gap:8px; justify-content:flex-end;">
-            <button onclick="borrarModal()" class="btn btn-ghost btn-sm" style="color:#DC2626; border-color:#DC2626;">Borrar</button>
-            <button onclick="cerrarModal()" class="btn btn-ghost btn-sm">Cancelar</button>
-            <button onclick="guardarModal()" class="btn btn-primary btn-sm">Guardar</button>
+            <button type="button" onclick="borrarModal()" class="btn btn-ghost btn-sm" style="color:#DC2626; border-color:#DC2626;">{% trans "Borrar" %}</button>
+            <button type="button" onclick="cerrarModal()" class="btn btn-ghost btn-sm">{% trans "Cancelar" %}</button>
+            <button type="button" onclick="guardarModal(false)" class="btn btn-primary btn-sm">{% trans "Guardar" %}</button>
         </div>
     </div>
 </div>
-
-<!-- Gráfico de eficiencia -->
- {% if areas_grafico %}
-<div class="card hxh-desktop-only" style="margin-top:20px; padding:0; overflow:hidden;">
-    <div style="padding:14px 16px; background:var(--surface); border-bottom:1px solid var(--border);">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-                <div style="font-size:14px; font-weight:600; color:var(--text);">{% trans "Eficiencia de producción" %}</div>
-                <div style="font-size:11px; color:var(--text-3); margin-top:2px;">{% trans "Skid corridos vs planeados" %}</div>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <!-- Área (fija) -->
-                {% for area in areas_grafico %}
-                    <span style="height:30px; display:inline-flex; align-items:center; padding:0 10px; font-size:12px; font-weight:500; color:var(--text);">{{ area.nombre }}</span>
-                    <input type="hidden" id="ef-area" value="{{ area.id }}">
-                {% endfor %}
-                <!-- Pills vista -->
-                <div style="display:flex; border:1px solid var(--border); border-radius:7px; overflow:hidden; height:30px;">
-                    <button onclick="setVistaEf('dia', this)" id="pill-dia"
-                            style="padding:0 12px; font-size:11px; font-weight:500; cursor:pointer; border:none; font-family:inherit; background:var(--indigo); color:#fff;">
-                        {% trans "Día" %}
-                    </button>
-                    <button onclick="setVistaEf('mes', this)" id="pill-mes"
-                            style="padding:0 12px; font-size:11px; font-weight:500; cursor:pointer; border:none; border-left:1px solid var(--border); font-family:inherit; background:var(--white); color:var(--text-2);">
-                        {% trans "Mes" %}
-                    </button>
-                    <button onclick="setVistaEf('anio', this)" id="pill-anio"
-                            style="padding:0 12px; font-size:11px; font-weight:500; cursor:pointer; border:none; border-left:1px solid var(--border); font-family:inherit; background:var(--white); color:var(--text-2);">
-                        {% trans "Año" %}
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Selector rango días -->
-        <div id="ef-rango" style="display:flex; gap:10px; align-items:flex-end; margin-top:12px; flex-wrap:wrap;">
-            <!-- Rango días -->
-            <div id="ef-rango-dia" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-                <div class="filter-group">
-                    <label>{% trans "Desde" %}</label>
-                    {% include 'menu_app/_date_picker.html' with name='ef_desde_iso' dp_id='dp-ef-desde' %}
-                </div>
-                <div class="filter-group">
-                    <label>{% trans "Hasta" %}</label>
-                    {% include 'menu_app/_date_picker.html' with name='ef_hasta_iso' dp_id='dp-ef-hasta' %}
-                </div>
-            </div>
-            <!-- Rango meses -->
-            <div id="ef-rango-mes" style="display:none; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-                <div class="filter-group">
-                    <label>{% trans "Año" %}</label>
-                    <input type="number" id="ef-mes-anio" value="{{ anio }}" min="2018" max="2099"
-                           style="width:90px;" onchange="cargarEficiencia()">
-                </div>
-                <div class="filter-group">
-                    <label>{% trans "Mes inicio" %}</label>
-                    <select id="ef-mes-desde" onchange="cargarEficiencia()">
-                        {% for num, nombre in meses %}<option value="{{ num }}">{{ nombre }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div class="filter-group">
-                    <label>{% trans "Mes fin" %}</label>
-                    <select id="ef-mes-hasta" onchange="cargarEficiencia()">
-                        {% for num, nombre in meses %}<option value="{{ num }}" {% if mes == num %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
-                    </select>
-                </div>
-            </div>
-            <!-- Rango años -->
-            <div id="ef-rango-anio" style="display:none; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-                <div class="filter-group">
-                    <label>{% trans "Año inicio" %}</label>
-                    <input type="number" id="ef-anio-desde" value="2018" min="2018" max="2099"
-                           style="width:90px;" onchange="cargarEficiencia()">
-                </div>
-                <div class="filter-group">
-                    <label>{% trans "Año fin" %}</label>
-                    <input type="number" id="ef-anio-hasta" value="{{ anio }}" min="2018" max="2099"
-                           style="width:90px;" onchange="cargarEficiencia()">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div style="padding:16px;">
-        <!-- Gráfico -->
-        <div style="position:relative; width:100%; height:240px; margin-bottom:16px;">
-            <canvas id="chartEficiencia" role="img" aria-label="Gráfico de eficiencia de producción">{% trans "Eficiencia de producción." %}</canvas>
-        </div>
-
-        <!-- Tabla horizontal -->
-        <div style="overflow-x:auto; border:0.5px solid var(--border); border-radius:8px;">
-            <table id="ef-tabla" style="border-collapse:collapse; font-size:11px; white-space:nowrap; width:max-content; min-width:100%;">
-                <thead>
-                    <tr style="background:var(--surface);">
-                        <th style="padding:6px 12px; text-align:left; border:0.5px solid var(--border); min-width:120px; position:sticky; left:0; background:var(--surface); z-index:2;">{% trans "Indicador" %}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td style="padding:6px 12px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">{% trans "Skid corridos" %}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding:6px 12px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">{% trans "Skid planeados" %}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding:6px 12px; border:0.5px solid var(--border); font-weight:600; font-size:11px; color:var(--text-2); position:sticky; left:0; background:var(--white); z-index:1;">{% trans "Eficiencia" %}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-{% else %}
-<div class="card" style="margin-top:20px; padding:40px 20px; text-align:center;">
-    <p style="color:var(--text-3); font-size:14px;">
-        {% trans "No tienes ninguna área asignada para Hora x Hora. Contacta a un administrador para que te asigne acceso." %}
-    </p>
-</div>
-{% endif %}
 
 <!-- Modal target hora x hora -->
 <div id="modal-target-hxh" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:rgba(30,27,75,.45);
@@ -638,45 +487,44 @@
     <div class="modal-box" style="background:var(--white); border-radius:14px; padding:24px 28px;
                 min-width:320px; box-shadow:0 8px 40px rgba(0,0,0,.18); text-align:left;">
         <div style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;">
-            Configurar targets
+            {% trans "Configurar targets" %}
         </div>
         <div style="font-size:12px; color:var(--text-2); margin-bottom:16px;" id="modal-target-subtitulo"></div>
 
         <div class="filter-group modal-row" style="margin-bottom:12px;">
-            <label>Target skid por hora</label>
-            <input type="number" id="modal-target-skid" min="0" max="999" placeholder="Ej. 65"
+            <label for="modal-target-skid">{% trans "Target skid por hora" %}</label>
+            <input type="number" id="modal-target-skid" min="0" max="999" placeholder="{% trans 'Ej. 65' %}"
                    style="width:100%;">
         </div>
         <div class="filter-group modal-row" style="margin-bottom:12px;">
-            <label>Target eficiencia mensual (%)</label>
-            <input type="number" id="modal-target-ef" min="0" max="100" step="0.1" placeholder="Ej. 91"
+            <label for="modal-target-ef">{% trans "Target eficiencia mensual (%)" %}</label>
+            <input type="number" id="modal-target-ef" min="0" max="100" step="0.1" placeholder="{% trans 'Ej. 91' %}"
                    style="width:100%;">
         </div>
         <div class="modal-row" style="border-top:1px solid var(--border); padding-top:12px; margin-bottom:12px;">
-            <div style="font-size:11px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.05em; margin-bottom:10px;">Target anual</div>
+            <div style="font-size:11px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.05em; margin-bottom:10px;">{% trans "Target anual" %}</div>
             <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
                 <div class="filter-group" style="flex:1;">
-                    <label>Año</label>
+                    <label for="modal-target-anio">{% trans "Año" %}</label>
                     <input type="number" id="modal-target-anio" value="{{ anio }}" min="2020" max="2099" style="width:100%;" onchange="cargarTargetAnual()">
                 </div>
                 <div class="filter-group" style="flex:2;">
-                    <label>Target eficiencia anual (%)</label>
-                    <input type="number" id="modal-target-ef-anio" min="0" max="100" step="0.1" placeholder="Ej. 91"
+                    <label for="modal-target-ef-anio">{% trans "Target eficiencia anual (%)" %}</label>
+                    <input type="number" id="modal-target-ef-anio" min="0" max="100" step="0.1" placeholder="{% trans 'Ej. 91' %}"
                            style="width:100%;">
                 </div>
             </div>
         </div>
 
         <div style="display:flex; gap:8px; justify-content:flex-end;">
-            <button onclick="cerrarModalTarget()" class="btn btn-ghost btn-sm">Cancelar</button>
-            <button onclick="guardarTarget()" class="btn btn-primary btn-sm">Guardar</button>
+            <button type="button" onclick="cerrarModalTarget()" class="btn btn-ghost btn-sm">{% trans "Cancelar" %}</button>
+            <button type="button" onclick="guardarTarget()" class="btn btn-primary btn-sm">{% trans "Guardar" %}</button>
         </div>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="{% static 'menu_app/js/date_picker.js' %}"></script>
 <script>
     // El widget no acepta value="" con texto interpolado (Desde/Hasta
@@ -700,12 +548,33 @@ window.HORA_HORA_CFG = {
     areasIds:              [{% for area in areas %}'{{ area.id }}'{% if not forloop.last %},{% endif %}{% endfor %}],
     anio:                  {{ anio }},
     mes:                   {{ mes }},
-    mesNombre:             "{% for num, nombre in meses %}{% if mes == num %}{{ nombre }}{% endif %}{% endfor %}",
+    diasMes:               {{ dias_mes }},
+    mesNombre:             "{{ mes_nombre|escapejs }}",
+    hoy:                   "{{ hoy_iso }}",
+    iniciales:             {{ iniciales_json|safe }},
+    usuario:               "{{ request.user.id }}",
+    lang:                  "{{ LANGUAGE_CODE|default:'es' }}",
     i18n: {
         rangoAjustado:  "{% trans 'Rango ajustado' %}",
         noSeGuardo:     "{% trans 'No se pudo guardar' %}",
         noSeGuardoMeta: "{% trans 'No se pudo guardar la meta' %}",
         rangoMaxDias:   "{% trans 'El máximo es de {dias} días' %}",
+        sinCaptura:     "{% trans 'sin captura' %}",
+        nSkid:          "{% trans '{n} skid' %}",
+        sinRegistro:    "{% trans 'sin registro' %}",
+        hoy:            "{% trans 'HOY' %}",
+        targetN:        "{% trans 'Target {n} / h' %}",
+        metaPct:        "{% trans 'meta {m} %' %}",
+        meta:           "{% trans 'Meta {x}%' %}",
+        totalTurno:     "{% trans 'Total del turno {n} skid · {d} de {t} días con registro' %}",
+        diasSub:        "{% trans 'de {n} · {m} en meta' %}",
+        mostrarTabla:   "{% trans 'Mostrar tabla del turno' %}",
+        ocultarTabla:   "{% trans 'Ocultar tabla del turno' %}",
+        turnoDia:       "{% trans 'Turno de día' %}",
+        turnoNoche:     "{% trans 'Turno de noche' %}",
+        porDia:         "{% trans 'Skid corridos vs planeados · por día' %}",
+        porMes:         "{% trans 'Skid corridos vs planeados · por mes' %}",
+        porAnio:        "{% trans 'Skid corridos vs planeados · por año' %}",
     },
 };
 </script>

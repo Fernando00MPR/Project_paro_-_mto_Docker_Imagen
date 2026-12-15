@@ -1,0 +1,66 @@
+{% load i18n paros_extras %}
+{% comment %}
+    Modal «Qué puedo hacer en la app» (spec 37-b). Se abre encima del perfil (#modal-usuario) desde la fila
+    #pu-fila-funciones. Es informativo e igual para todos: el contenido sale de menu_app/funciones_app.py
+    (módulos → funciones → acciones). Estilos: menu_app/css/perfil_funciones.css · lógica: menu_app/js/perfil_funciones.js.
+{% endcomment %}
+{% funciones_app as modulos %}
+<div id="modal-funciones" class="fa-fondo" hidden>
+    <div class="fa-caja" role="dialog" aria-modal="true" aria-labelledby="fa-titulo" aria-describedby="fa-sub">
+        <header class="fa-head">
+            <button type="button" class="fa-volver" data-fa-cerrar aria-label="{% trans 'Volver al perfil' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <div class="fa-head-txt">
+                <h2 id="fa-titulo">{% trans "Qué puedo hacer en la app" %}</h2>
+                <p id="fa-sub">{% trans "Funciones disponibles por módulo" %}</p>
+            </div>
+            <button type="button" class="fa-x" data-fa-cerrar aria-label="{% trans 'Cerrar' %}">✕</button>
+        </header>
+
+        <div class="fa-cuerpo">
+            {% for m in modulos %}
+            <section class="fa-mod">
+                <h3 class="fa-mod-h">
+                    <button type="button" class="fa-mod-btn" aria-expanded="true" aria-controls="fa-lista-{{ m.clave }}">
+                        <span class="fa-ico {{ m.icono }}" aria-hidden="true">
+                            {% if m.icono == 'alerta' %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>
+                            {% elif m.icono == 'llave' %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>
+                            {% else %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                            {% endif %}
+                        </span>
+                        <span class="fa-mod-nombre">{{ m.nombre }}</span>
+                        <span class="fa-mod-n">{% blocktrans count n=m.n %}{{ n }} función{% plural %}{{ n }} funciones{% endblocktrans %}</span>
+                        <svg class="fa-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                </h3>
+                <ul class="fa-lista" id="fa-lista-{{ m.clave }}">
+                    {% for f in m.funciones %}
+                    <li class="fa-fn">
+                        <span class="fa-check" aria-hidden="true">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+                        </span>
+                        <div class="fa-fn-txt">
+                            <p class="fa-fn-t">{{ f.titulo }}</p>
+                            <p class="fa-fn-d">{{ f.descripcion }}</p>
+                            {% if f.acciones %}
+                            <ul class="fa-acc">
+                                {% for a in f.acciones %}<li>{{ a }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endfor %}
+        </div>
+
+        <footer class="fa-pie">
+            <button type="button" class="fa-cerrar-btn" data-fa-cerrar>{% trans "Cerrar" %}</button>
+        </footer>
+    </div>
+</div>

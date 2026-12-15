@@ -15,7 +15,17 @@ logger = logging.getLogger(__name__)
 
 # Areas
 class Area(models.Model):
+    MODO_PRODUCCION_CHOICES = [
+        ('equipo',   _('Por equipo')),
+        ('sub_area', _('Por sub área')),
+        ('linea',    _('Por línea')),
+    ]
+    
     nombre = models.CharField(max_length=50, unique=True, verbose_name=_("Nombre del área"))
+    modo_produccion = models.CharField(
+        max_length=10, choices=MODO_PRODUCCION_CHOICES, default='equipo',
+        verbose_name=_("Captura de tiempo de producción"),
+        help_text=_("Cómo se registra el tiempo de producción del área: por equipo, por sub área o por línea del catálogo de equipos."))
 
     def __str__(self):
         return self.nombre
@@ -84,7 +94,8 @@ class CatalogoEquipo(models.Model):
     area   = models.ForeignKey(Area, on_delete=models.CASCADE, related_name='catalogo_equipos', verbose_name=_("Área"))
     codigo = models.CharField(max_length=30, verbose_name=_("Código"))
     equipo = models.CharField(max_length=100, verbose_name=_("Equipo"))
-    sub_area = models.CharField(max_length=50, blank=True, verbose_name=_("Sub área")) 
+    sub_area   = models.CharField(max_length=50, blank=True, verbose_name=_("Sub área")) 
+    linea      = models.CharField(max_length=50, blank=True, verbose_name=_("Línea"))
     criticidad = models.CharField(max_length=10, choices=CRITICIDAD_CHOICES, default='no_critico', verbose_name=_("Criticidad"))
     
     def __str__(self):
@@ -109,7 +120,6 @@ class CatalogoResponsable(models.Model):
         verbose_name_plural = _("Catálogo de responsables")
         ordering = ['area', 'codigo']
         unique_together = [('area', 'codigo')]
-
 
 class CatalogoMolde(models.Model):
     area         = models.ForeignKey(Area, on_delete=models.CASCADE, related_name='catalogo_moldes', verbose_name=_("Área"))
@@ -262,11 +272,16 @@ class AccionDia(models.Model):
     def __str__(self):
         return f"{self.area} — {self.fecha}"
     
+# Registro de Tiempo de Producción
 class RegistroProduccion(models.Model):
     TURNO_CHOICES = [(1, 'Turno 1'), (2, 'Turno 2')]
+    NIVEL_CHOICES = [('equipo', _('Equipo')), ('sub_area', _('Sub área')), ('linea', _('Línea'))]
 
     area         = models.ForeignKey(Area, on_delete=models.CASCADE, related_name='registros_produccion', verbose_name='Área')
+    # Con qué modo se capturó: el nombre (equipo, sub área o línea) va en `equipo`. Los registros viejos son "equipo".
+    nivel        = models.CharField(max_length=10, choices=NIVEL_CHOICES, default='equipo', verbose_name='Nivel')
     equipo       = models.CharField(max_length=100, blank=True, verbose_name='Equipo')
+    
     fecha        = models.DateField(verbose_name='Fecha', db_index=True)
     turno        = models.IntegerField(choices=TURNO_CHOICES, verbose_name='Turno')
     hora_inicio  = models.TimeField(verbose_name='Hora inicio')
@@ -298,10 +313,11 @@ class RegistroProduccion(models.Model):
 
 class TargetIndicador(models.Model):
     INDICADOR_CHOICES = [
-        ('downtime',       'Downtime %'),
-        ('disponibilidad', 'Disponibilidad %'),
-        ('mttr',           'MTTR (min)'),
-        ('mtbf',           'MTBF (h)'),
+        ('downtime',         'Downtime %'),
+        ('disponibilidad',   'Disponibilidad %'),
+        ('mttr',             'MTTR (min)'),
+        ('mtbf',             'MTBF (h)'),
+        ('eficiencia_skids', 'Eficiencia de skids %'),
     ]
 
     area      = models.ForeignKey(Area, on_delete=models.CASCADE, related_name='targets', verbose_name='Área')

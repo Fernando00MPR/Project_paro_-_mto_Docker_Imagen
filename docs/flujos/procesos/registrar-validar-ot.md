@@ -6,7 +6,7 @@ fotos) y cómo se valida o rechaza. Un registro = una tarea en una semana (`Regi
 `validar_plan_mantenimiento`, `eliminar_plan_mantenimiento`; la fecha de validación solo la corrige superusuario o
 administrador (`es_admin`).
 **Archivos:** `mto_app/views/registro_ejecucion.py`, `templates/mto_app/plan/registro_form.html` (página dentro de un
-`<iframe>` del detalle del plan), `static/mto_app/js/registro_form.js`; en celular `static/mto_app/js/plan_movil.js`
+`<iframe>` del detalle del plan), `static/mto_app/js/plan/registro_form.js`; en celular `static/mto_app/js/plan/plan_movil.js`
 manda el mismo POST.
 **Revisado:** 2026-11-08 — `registro_ejecucion.py` completo.
 

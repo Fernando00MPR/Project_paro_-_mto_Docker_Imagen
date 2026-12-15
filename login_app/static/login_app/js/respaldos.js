@@ -199,7 +199,6 @@
                 const cmd = document.getElementById('rsp-cmd-txt');
                 if (sec && cmd) {
                     cmd.textContent = 'pg_restore --clean --if-exists --no-owner -d ' + cmd.dataset.base + ' ' + nombre;
-                    sec.open = true;
                     sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             }

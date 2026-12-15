@@ -162,23 +162,22 @@
 
 /* ── Cómo restaurar ── */
 .rsp-restaurar { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; }
-.rsp-restaurar summary { cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
-.rsp-restaurar summary::-webkit-details-marker { display: none; }
-.rsp-chev { color: var(--rsp-gris); display: inline-block; transition: transform .15s; }
-.rsp-restaurar:not([open]) .rsp-chev { transform: rotate(-90deg); }
+.rsp-restaurar-tit { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
 .rsp-restaurar p { margin: 10px 0 0; font-size: 13px; color: var(--rsp-gris); line-height: 1.5; }
 .rsp-cmd {
     margin-top: 10px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
-    background: #1E2033; color: #E8EAF6;
+    background: var(--rsp-cab); border: 1px solid var(--rsp-linea); color: var(--text);
 }
 .rsp-cmd code { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
 .rsp-cmd button {
-    height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #4A4D6A; background: transparent; color: #fff;
+    height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text);
     font-size: 12px; cursor: pointer; white-space: nowrap;
+    transition: border-color .15s, color .15s;
 }
-.rsp-cmd button:hover { background: rgba(255,255,255,.08); }
+.rsp-cmd button:hover { border-color: var(--indigo); color: var(--indigo); }
+.rsp-cmd button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
     .rsp-spin, .rsp-barra i { animation: none; }
-    .rsp-barra i, .rsp-chev { transition: none; }
+    .rsp-barra i { transition: none; }
 }

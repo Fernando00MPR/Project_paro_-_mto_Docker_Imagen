@@ -13,8 +13,9 @@ from django.utils.translation import gettext as _
 
 # Sentido de la meta (igual que _fuera_de_target): Downtime y MTTR cumplen por debajo,
 # Disponibilidad y MTBF cumplen igual o arriba. Los demás no tienen meta.
-SENTIDO_META = {'downtime': '<', 'mttr': '<', 'disponibilidad': '≥', 'mtbf': '≥'}
-UNIDAD = {'downtime': '%', 'disponibilidad': '%', 'mttr': 'min', 'mtbf': 'h', 't_muerto_mant': 'min', 'planeado': 'min'}
+SENTIDO_META = {'downtime': '<', 'mttr': '<', 'disponibilidad': '≥', 'mtbf': '≥', 'eficiencia_skids': '≥'}
+UNIDAD = {'downtime': '%', 'disponibilidad': '%', 'mttr': 'min', 'mtbf': 'h', 't_muerto_mant': 'min', 'planeado': 'min',
+          'eficiencia_skids': '%'}
 
 
 def _num(v):
@@ -42,6 +43,8 @@ def formulas_indicadores(kpis, datos_dias, targets, es_area_hh, d_desde, d_hasta
         'mant':    _('Minutos de paro de mantenimiento'),
         'n_mant':  _('Número de paros de mantenimiento'),
         'equipos': _('Equipos'),
+        'skids':   _('Skids corridos'),
+        'horas':   _('Horas corridas'),
     }
     origen = {
         'muerto':  (_('minutos de todos los paros aceptados del área en cada día, sin filtrar por equipo ni horario') if es_area_hh else
@@ -51,6 +54,8 @@ def formulas_indicadores(kpis, datos_dias, targets, es_area_hh, d_desde, d_hasta
         'mant':    _('minutos de los paros aceptados con responsable Mantenimiento o Robótica'),
         'n_mant':  _('cuántos paros aceptados tuvieron responsable Mantenimiento o Robótica'),
         'equipos': _('equipos distintos con registro en el periodo'),
+        'skids':   _('suma de los skids capturados en Hora x hora (turnos día y noche)'),
+        'horas':   _('horas con producción capturada en Hora x hora (turnos día y noche)'),
     }
     valor = {
         'muerto':  kpis.get('muerto'),
@@ -58,8 +63,19 @@ def formulas_indicadores(kpis, datos_dias, targets, es_area_hh, d_desde, d_hasta
         'mant':    kpis.get('t_muerto_mant'),
         'n_mant':  kpis.get('n_paros_mant'),
         'equipos': kpis.get('equipos'),
+        'skids':   kpis.get('skids'),
+        'horas':   kpis.get('horas'),
     }
-    sufijo = {'muerto': ' min', 'plan': ' min', 'mant': ' min', 'n_mant': '', 'equipos': ''}
+    sufijo = {'muerto': ' min', 'plan': ' min', 'mant': ' min', 'n_mant': '', 'equipos': '', 'skids': '', 'horas': ' h'}
+
+    # Áreas que capturan por sub área o por línea: se cuentan sub áreas / líneas en lugar de equipos
+    unidad = kpis.get('unidad', 'equipo')
+    if unidad in ('sub_area', 'linea') and not es_area_hh:
+        nombre['equipos'] = _('Sub áreas') if unidad == 'sub_area' else _('Líneas')
+        origen['equipos'] = (_('sub áreas distintas con registro en el periodo') if unidad == 'sub_area'
+                             else _('líneas distintas con registro en el periodo'))
+        origen['muerto']  = _('minutos de los paros aceptados de los equipos de cada registro, del mismo turno y que empezaron dentro de su horario')
+
     hay_datos = valor['plan'] is not None
     n_mant = valor['n_mant'] or 0
 
@@ -180,26 +196,23 @@ def formulas_indicadores(kpis, datos_dias, targets, es_area_hh, d_desde, d_hasta
         nota_eq = _('El área de Hora x hora se cuenta como una sola línea, sin dividir entre equipos.')
     else:
         den_eq, den_eq_txt = [var('equipos'), op('×')], f"{_num(valor['equipos'])} × "
-        nota_eq = _('Se divide entre el número de equipos para que sea el promedio por equipo.')
+        nota_eq = {'sub_area': _('Se divide entre el número de sub áreas para que sea el promedio por sub área.'),
+                   'linea':    _('Se divide entre el número de líneas para que sea el promedio por línea.')}.get(
+                       unidad, _('Se divide entre el número de equipos para que sea el promedio por equipo.'))
     nota_60 = _('El 60 pasa los minutos a horas.')
-    if n_mant:
-        fichas.append(ficha(
-            'mtbf', _('MTBF (h)'), 'MTBF', 'MTBF',
-            desc_mtbf,
-            'frac', [var('plan', True), op('−'), var('mant', True)], [var('n_mant', True), op('×')] + den_eq + [k('60')],
-            num_txt=f'{p} − {mt}', den_txt=f'{_num(n_mant)} × {den_eq_txt}60',
-            variables=('plan', 'mant', 'n_mant') + (() if es_area_hh else ('equipos',)),
-            nota=f'{nota_60} {nota_eq}'))
-    else:
-        fichas.append(ficha(
-            'mtbf', _('MTBF (h)'), 'MTBF', 'MTBF',
-            desc_mtbf,
-            'frac', [var('plan', True)], den_eq + [k('60')],
-            num_txt=p, den_txt=f'{den_eq_txt}60',
-            variables=('plan',) + (() if es_area_hh else ('equipos',)),
-            nota=' '.join(x for x in (
-                nota_sin if hay_datos else '',
-                nota_60, nota_eq) if x)))
+    
+    # Siempre la fórmula completa; sin paros de mantenimiento no se enseña la cuenta (sería ÷ 0),
+    # solo el resultado (todo el tiempo ÷ 60) y la nota que lo explica, igual que el MTTR
+    fichas.append(ficha(
+        'mtbf', _('MTBF (h)'), 'MTBF', 'MTBF',
+        desc_mtbf,
+        'frac', [var('plan', True), op('−'), var('mant', True)], [var('n_mant', True), op('×')] + den_eq + [k('60')],
+        num_txt=f'{p} − {mt}' if n_mant else '', den_txt=f'{_num(n_mant)} × {den_eq_txt}60',
+        variables=('plan', 'mant', 'n_mant') + (() if es_area_hh else ('equipos',)),
+        nota=' '.join(x for x in (
+            nota_sin if (hay_datos and not n_mant) else '',
+            nota_60, nota_eq) if x)))
+    
 
     fichas += [
         ficha('t_muerto_mant', _('Tiempo perdido mantenimiento (min)'), _('Tiempo perdido mantenimiento'), _('T. perdido'),
@@ -211,6 +224,17 @@ def formulas_indicadores(kpis, datos_dias, targets, es_area_hh, d_desde, d_hasta
             'suma', [var('plan')], num_txt=sumandos('planeado'), variables=('plan',),
             nota=nota_plan),
     ]
+
+    # Eficiencia de skids: solo en el área de Hora x hora (skids corridos ÷ (horas corridas × 65) × 100)
+    if es_area_hh:
+        sph = str(kpis.get('skids_por_hora', 65))
+        fichas.append(ficha(
+            'eficiencia_skids', _('Eficiencia de skids %'), _('Eficiencia de skids'), _('Eficiencia'),
+            _('Qué porcentaje de los skids esperados se corrió: {n} skids por cada hora con producción capturada.').format(n=sph),
+            'frac', [var('skids', True)], [var('horas', True), op('×'), k(sph)], x100=True,
+            num_txt=_num(valor['skids']), den_txt=f"{_num(valor['horas'])} × {sph}",
+            variables=('skids', 'horas'),
+            nota=_('Se esperan {n} skids por hora corrida. La pantalla de Hora x hora calcula su propia eficiencia con su meta de skids.').format(n=sph)))
 
     if (d_desde.year, d_desde.month) == (d_hasta.year, d_hasta.month):
         periodo = date_format(d_desde, 'F Y')

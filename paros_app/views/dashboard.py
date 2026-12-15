@@ -437,7 +437,7 @@ def dashboard(request):
             .values_list('responsable', flat=True).distinct().order_by('responsable')
         )
 
-    return render(request, 'paros_app/dashboard.html', {
+    return render(request, 'paros_app/dashboard/dashboard.html', {
         'areas':                    areas,
         'area_actual':              area_actual,
         'area_id':                  area_id,

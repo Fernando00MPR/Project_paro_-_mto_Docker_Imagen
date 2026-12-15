@@ -8,10 +8,10 @@ administrador siempre). Ver el hallazgo 6: hoy no limita las áreas a las permit
 **Archivos:**
 - Vista: `paros_app/views/dashboard.py` → `dashboard` (la página) y `dashboard_json` (el refresco), con las funciones
   comunes `_rango_fechas`, `_paros`, `_serie_tendencia`, `_payload`, `_periodo_barra` y `_barra_dashboard`.
-- Plantillas: `paros_app/dashboard.html` (vista de celular + scripts) e `_dashboard_escritorio.html` (escritorio).
+- Plantillas: `paros_app/dashboard/dashboard.html` (vista de celular + scripts) e `_dashboard_escritorio.html` (escritorio).
 - JS (`static/paros_app/js/dashboard/`): `dashboard.js` (refresco cada 60 s y `cambiarOrdenTop`, compartido),
   `dashboard_escritorio.js` (≥1024 px) y `dashboard_movil.js` (≤1023 px).
-- CSS: `paros_app/css/dashboard_escritorio.css`; lo común con Análisis (encabezado, filtros, KPIs, segmented,
+- CSS: `paros_app/css/dashboard/dashboard_escritorio.css`; lo común con Análisis (encabezado, filtros, KPIs, segmented,
   tarjetas) sale de `paros_app/css/analisis_escritorio.css`.
 
 **Revisado:** 2026-11-24 — rediseño de escritorio (spec 6D) y `dashboard.py` completo (5 hallazgos corregidos y

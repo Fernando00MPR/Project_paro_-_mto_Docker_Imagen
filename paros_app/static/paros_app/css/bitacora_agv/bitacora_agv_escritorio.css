@@ -1,0 +1,139 @@
+/* bitacora_agv_escritorio.css — Bitácora de AGVs en escritorio (≥1024 px).
+   Se apoya en .ae-* (analisis_escritorio.css; .ae se oculta por debajo de 1024 px)
+   y en los tokens y piezas .hxe-* de hora_hora_escritorio.css (KPIs, chip del mes,
+   "Tabla oculta", chevron, tablas, leyenda, chips de cumplimiento).
+   Aquí solo va lo propio de AGVs. La vista de celular (bitacora_agv_movil.css) no se toca.
+
+   Índice: 1 Encabezado y popover del mes · 2 KPIs · 3 Tarjeta del área
+           4 Tabla de 4 filas · 5 Pie de la tabla */
+
+/* ── 1. Encabezado: Mes ‹ ›, Exportar e idioma a 40 px ── */
+.agve a.ae-btn { text-decoration: none; }
+.agve .hxe-mes { position: relative; border-radius: 11px; }
+.agve-mes-btn {
+    height: 38px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent;
+    font: inherit; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; cursor: pointer;
+}
+.agve-mes-btn:hover { color: var(--indigo); }
+.agve-mes-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+.agve-mes-off {                                       /* "mes siguiente" bloqueado: sería un mes futuro */
+    width: 36px; height: 38px; display: flex; align-items: center; justify-content: center;
+    color: var(--text-3); opacity: .4; cursor: not-allowed;
+}
+
+.agve-pop {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: 300px; box-sizing: border-box;
+    padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--white);
+    box-shadow: 0 12px 32px rgba(30, 32, 51, .14);
+}
+.agve-pop-anio { display: flex; align-items: center; gap: 8px; }
+.agve-pop-flecha {
+    width: 32px; height: 32px; padding: 0; flex: none; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--white); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.agve-pop-flecha:hover:not(:disabled) { background: var(--indigo-lt); color: var(--indigo); }
+.agve-pop-flecha:disabled { opacity: .4; cursor: not-allowed; }
+.agve-pop-anio-n { flex: 1; text-align: center; font-size: 15px; font-weight: 600; color: var(--text); }
+.agve-pop-meses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.agve-pop-mes {
+    height: 36px; padding: 0 4px; box-sizing: border-box; border: 1px solid transparent; border-radius: 9px;
+    background: var(--hx-b3); color: var(--text); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.agve-pop-mes:hover:not(:disabled) { border-color: var(--indigo); }
+.agve-pop-mes.act { border-color: var(--hx-contorno); }                 /* mes actual */
+.agve-pop-mes.sel { background: var(--indigo); border-color: var(--indigo); color: #fff; font-weight: 600; }
+.agve-pop-mes:disabled { background: transparent; border: 1px dashed var(--border); color: var(--text-3); cursor: not-allowed; }
+.agve-pop-flecha:focus-visible, .agve-pop-mes:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+
+/* ── 2. KPIs (estructura .hxe-kpi*) ── */
+.agve-falta { color: var(--hx-mal-fg); font-weight: 600; }
+
+/* ── 3. Tarjeta del área: encabezado que abre/cierra + botón de target ── */
+.agve-area { overflow: hidden; }
+.agve-area-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.agve-h2 { flex: 1; min-width: 0; margin: 0; font: inherit; }
+.agve-area-btn {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 6px 8px 6px 10px; border-radius: 12px; border: 1px solid transparent; background: transparent;
+    font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.agve-area-btn:hover { background: var(--hx-hover); border-color: var(--border); }
+.agve-area-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.agve-area-nombre { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.agve-area.cerrado .hxe-oculta { display: inline-block; border: 1px dashed var(--border); }
+.agve-area-tot { margin-left: auto; font-size: 12px; color: var(--text-2); text-align: right; white-space: nowrap; }
+.agve-area-tot b { font-size: 14px; font-weight: 600; color: var(--text); }
+.agve-area-tot b.ok   { color: var(--hx-ok-fg); }
+.agve-area-tot b.bajo { color: var(--hx-mal-fg); }
+
+.agve-area .hxe-chev { width: 32px; height: 32px; border-radius: 16px; box-sizing: border-box; background: var(--hx-b3); }
+.agve-area .hxe-chev svg { transform: rotate(180deg); }
+.agve-area.cerrado .hxe-chev { background: var(--white); border: 1px solid var(--border); }
+.agve-area.cerrado .hxe-chev svg { transform: none; }
+.agve-area-btn:hover .hxe-chev { background: var(--indigo-lt); color: var(--hx-oscuro); }
+
+.agve-target {
+    height: 34px; padding: 0 12px; box-sizing: border-box; flex: none; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--white); color: var(--text);
+    font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+}
+.agve-target svg { color: var(--hx-target); flex: none; }
+.agve-target:hover { border-color: var(--indigo); }
+.agve-target:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.agve-target.estatico { cursor: default; }
+.agve-target.estatico:hover { border-color: var(--border); }
+
+.agve-cuerpo { padding: 0 18px 16px; }
+
+/* ── 4. Tabla: 1.ª columna de 170 px, columnas de día de 34 px, chips de 26×22 ── */
+.agve-tabla { min-width: calc(170px + var(--dias, 31) * 34px); }
+.agve-tabla tr > :first-child { width: 170px; }
+.agve-tabla th, .agve-tabla td { height: 34px; }
+.agve-tabla thead th { height: 40px; }
+.agve-fila { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
+.agve-tabla .hxe-turno-ico { width: 22px; height: 22px; border-radius: 6px; }
+
+.celda-agv { position: relative; }
+.agve-tabla .valor-celda {
+    width: 26px; height: 22px; margin: 0 auto; padding: 0; box-sizing: border-box; border: 0;
+    font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 700;
+}
+.agve-tabla button.valor-celda { background: transparent; color: inherit; cursor: pointer; }
+.agve-tabla .valor-celda.vacio { color: var(--hx-vacio); font-weight: 400; }
+.celda-agv-editable { cursor: pointer; }
+.celda-agv-editable:hover .valor-celda { outline: 2px solid var(--hx-contorno); outline-offset: 0; }
+.agve-tabla button.valor-celda:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.celda-agv.futuro { cursor: default; }
+
+/* Total del día: negritas sobre fondo #FAFBFE */
+.agve-total > * { background: var(--hx-cab); border-top: 1px solid var(--border); font-weight: 700; color: var(--text); }
+.agve-tabla .agve-total > th:first-child { background: linear-gradient(var(--hx-cab), var(--hx-cab)), var(--white); }
+.agve-total td { font-family: 'DM Mono', monospace; font-size: 12px; }
+
+/* Cumplimiento %: chip de 26×22 (verde ≥ 100, rojo < 100) */
+.agve-cump > th { font-weight: 600; color: var(--text); }
+.agve-cump .hxe-chip-ef { width: 26px; height: 22px; margin: 0 auto; font-family: 'DM Mono', monospace; font-size: 11px; }
+.agve-tabla td.vacio { color: var(--hx-vacio); font-weight: 400; }
+
+/* ── 5. Pie de la tabla: leyenda + ayuda ── */
+.agve-pie { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+.agve-pie .hxe-leyenda { margin-left: 0; }
+.agve-sw-nota {
+    width: 0; height: 0; border-style: solid; border-width: 0 0 8px 8px;
+    border-color: transparent transparent #F59E0B transparent;
+}
+.agve-ayuda { margin-left: auto; font-size: 12px; color: var(--hx-tenue); }
+
+/* ── 6. Gráfica: tarjeta y controles (rango, Día · Mes · Año) como en Hora x hora (.hxe-ef-head) ── */
+.agve-ef { margin-top: 16px; }
+.agve-ef .hxe-rango { display: flex; align-items: center; }
+
+/* Selector de área (FilterSelect de mto_app, compacto: "Área Inyección" en una línea) */
+.agve-fs-graf { min-width: 180px; }
+.agve-fs-graf .fs-ctl { height: 32px; border-radius: 10px; }
+.agve-fs-graf .fs-btn { gap: 8px; padding: 0 10px 0 12px; border-radius: 9px; }
+.agve-fs-graf .fs-txt { flex-direction: row; align-items: baseline; gap: 6px; }
+.agve-fs-graf .fs-label { font-size: 12px; }
+.agve-fs-graf .fs-valor { font-size: 13px; overflow: visible; text-overflow: clip; }   /* sin "…" */
+.agve-fs-graf .fs-nombre { overflow: visible; text-overflow: clip; }
+.agve-fs-graf .fs-capa { width: max(100%, 220px); }

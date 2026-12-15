@@ -10,17 +10,14 @@
     --rpe-amb-bg: #FCEFD6; --rpe-amb: #8A5A08;
     --rpe-rojo-bg: #FBE4E2; --rpe-rojo: #A8322A; --rpe-rojo-barra: #D9534F;
     --rpe-azul-bg: #EBEFFD; --rpe-azul: #2C44A8; --rpe-sub-azul: #C9D2F5; --rpe-oscuro: #1E2033;
-    --rpe-vacio-borde: #C9D2F5; --rpe-vacio-banda: #E3E4EC; --rpe-vacio-linea: #E1E2EA; --rpe-vacio-sombra: #EDEEF4;
 }
 [data-theme="dark"] .rpe {
     --rpe-borde-2: rgba(255, 255, 255, .08); --rpe-gris: #7F8198; --rpe-futuro: #4B4F66;
     --rpe-cero-bg: rgba(255, 255, 255, .04); --rpe-tab-bg: rgba(255, 255, 255, .06); --rpe-cont-cero: rgba(255, 255, 255, .08);
-    --rpe-ok-bg: rgba(46, 139, 87, .18); --rpe-ok: #5FCB8C; --rpe-verde: #4FB97E;
-    --rpe-amb-bg: rgba(217, 162, 59, .18); --rpe-amb: #E8B65A;
-    --rpe-rojo-bg: rgba(217, 83, 79, .18); --rpe-rojo: #F08A85; --rpe-rojo-barra: #E5625D;
-    --rpe-azul-bg: rgba(99, 123, 230, .18); --rpe-azul: #9DB0F5; --rpe-sub-azul: rgba(99, 123, 230, .45); --rpe-oscuro: #E2E0FF;
-    --rpe-vacio-borde: rgba(129, 140, 248, .35); --rpe-vacio-banda: rgba(255, 255, 255, .07);
-    --rpe-vacio-linea: rgba(255, 255, 255, .12); --rpe-vacio-sombra: rgba(255, 255, 255, .03);
+    --rpe-ok-bg: rgba(46, 139, 87, .18);     --rpe-ok: #5FCB8C;   --rpe-verde: #4FB97E;
+    --rpe-amb-bg: rgba(217, 162, 59, .18);   --rpe-amb: #E8B65A;
+    --rpe-rojo-bg: rgba(217, 83, 79, .18);   --rpe-rojo: #F08A85; --rpe-rojo-barra: #E5625D;
+    --rpe-azul-bg: rgba(99, 123, 230, .18);  --rpe-azul: #9DB0F5; --rpe-sub-azul: rgba(99, 123, 230, .45); --rpe-oscuro: #E2E0FF;
 }
 .rpe button:focus-visible, .rpe a:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
 .rpe-etq { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
@@ -170,23 +167,7 @@
 .rpe-caja.cero { color: var(--rpe-gris); }
 .rpe-sin-datos { margin-left: auto; font-size: 13px; color: var(--text-2); }
 
-/* Estado vacío: ilustración (SVG con tokens, sirve en claro y oscuro), título y ayuda */
-.rpe-vacio { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 36px 18px 32px; }
-.rpe-vacio-ilus { display: block; margin-bottom: 18px; }
-.rpe-vacio-ilus .sombra      { fill: var(--rpe-vacio-sombra); }
-.rpe-vacio-ilus .banda       { fill: var(--rpe-vacio-banda); }
-.rpe-vacio-ilus .banda-linea { stroke: var(--rpe-gris); stroke-width: 2; stroke-dasharray: 6 5; opacity: .6; }
-.rpe-vacio-ilus .rueda       { fill: var(--white); stroke: var(--rpe-gris); stroke-width: 2; }
-.rpe-vacio-ilus .papel       { fill: var(--white); stroke: var(--rpe-vacio-borde); stroke-width: 2; }
-.rpe-vacio-ilus .clip        { fill: var(--indigo-lt); stroke: var(--rpe-vacio-borde); stroke-width: 2; }
-.rpe-vacio-ilus .linea       { fill: var(--rpe-vacio-linea); }
-.rpe-vacio-ilus .mas         { fill: var(--indigo); }
-.rpe-vacio-ilus .mas-cruz    { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
-.rpe-vacio-ilus .equis       { stroke: var(--rpe-gris); stroke-width: 1.6; stroke-linecap: round; }
-.rpe-vacio-ilus .punto-ambar { fill: #D9A23B; }
-.rpe-vacio-ilus .punto-verde { fill: var(--rpe-verde); }
-.rpe-vacio-t { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
-.rpe-vacio-sub { margin: 6px 0 0; max-width: 420px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+/* Estado vacío: usa .ae-vacio* de analisis_escritorio.css y la ilustración compartida paros_app/_ilus_vacio.html */
 
 /* ── Tabla ── */
 .rpe-tabla-wrap { overflow-x: auto; position: relative; }
@@ -210,6 +191,7 @@
 .rpe-eq-cel { display: flex; align-items: center; gap: 10px; }
 .rpe-eq-cel .drag-handle { color: var(--row-action-muted); cursor: grab; user-select: none; font-size: 13px; line-height: 1; }
 .rpe-eq-nombre { flex: 1; min-width: 0; font-weight: 500; cursor: pointer; }
+.rpe-nivel { flex: none; padding: 1px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600; background: var(--surface); color: var(--text-2); }
 .td-turno { cursor: pointer; }
 .rpe-turno-chip {
     height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -255,7 +237,7 @@
 }
 [data-theme="dark"] .rpe-campo input[type="time"] { color-scheme: dark; }
 .rpe-campo-eq    { width: 220px; }
-.rpe-hora-campo  { width: 128px; }
+.rpe-hora-campo  { width: 172px; }   /* cabe "11:14 p. m." (el navegador muestra a. m./p. m. si el sistema usa 12 h) */
 .rpe-hora-campo input, .rpe-campo-num input { font-family: 'DM Mono', monospace; }
 .rpe-campo-num   { width: 130px; }
 .rpe-campo-num input { color: var(--indigo); }

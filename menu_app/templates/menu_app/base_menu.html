@@ -13,9 +13,58 @@
     if (theme === 'dark') {
         document.documentElement.style.background = '#0F0F1A';
     }
+    // Color «Personalizado» del perfil: de un solo color salen los 3 tonos (--indigo, --indigo-dk, --indigo-lt) en claro
+    // y en oscuro, en una <style id="accent-perso-css">. La base se oscurece si hace falta para que el texto blanco de los
+    // botones se lea (contraste ≥ 3) y el tono oscuro, para que se lea como texto sobre blanco (≥ 4.5).
+    window.aplicarAccentPerso = function (hex) {
+        if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+
+        function rgb(h) { 
+            return [1, 3, 5].map(function (i) { 
+                return parseInt(h.substr(i, 2), 16); 
+            }); 
+        }
+        function mezcla(c, con, t) { 
+            return c.map(function (v, i) { 
+                return Math.round(v + (con[i] - v) * t); 
+            }); 
+        }
+        function hx(c) { 
+            return '#' + c.map(function (v) { 
+                return ('0' + v.toString(16)).slice(-2); 
+            }).join(''); 
+        }
+        function contraste(c) {   // contra el blanco
+            var l = c.map(function (v) { 
+                v /= 255; 
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); 
+            });
+            return 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05);
+        }
+        var negro = [0, 0, 0];
+        var blanco = [255, 255, 255];
+        var fondoOscuro = [26, 26, 46];
+        var b = rgb(hex), k;
+        for (k = 0; k < 12 && contraste(b) < 3; k++) b = mezcla(b, negro, 0.12);
+        
+        var dk = mezcla(b, negro, 0.3);
+        for (k = 0; k < 12 && contraste(dk) < 4.5; k++) dk = mezcla(dk, negro, 0.15);
+        
+        var st = document.getElementById('accent-perso-css');
+        if (!st) { 
+            st = document.createElement('style'); 
+            st.id = 'accent-perso-css'; 
+            document.head.appendChild(st); 
+        }
+        st.textContent =
+            'html[data-accent="perso"]{--indigo:' + hx(b) + ';--indigo-dk:' + hx(dk) + ';--indigo-lt:' + hx(mezcla(b, blanco, 0.9)) + '}' +
+            'html[data-theme="dark"][data-accent="perso"]{--indigo:' + hx(mezcla(b, blanco, 0.3)) + ';--indigo-dk:' +
+            hx(mezcla(b, blanco, 0.55)) + ';--indigo-lt:' + hx(mezcla(b, fondoOscuro, 0.78)) + '}';
+    };
     var accent = localStorage.getItem('app_accent');
     if (accent) {
         document.documentElement.setAttribute('data-accent', accent);
+        if (accent === 'perso') window.aplicarAccentPerso(localStorage.getItem('app_accent_perso'));
     }
     // Módulo del menú lateral (mismo criterio que aplicarModulo, más abajo): se decide antes de
     // pintar para que en Gestión de Mantenimiento no aparezca primero el menú de Paros.
@@ -936,6 +985,7 @@
 
 </style>
 <link rel="stylesheet" href="{% static 'menu_app/css/language_selector.css' %}">
+<link rel="stylesheet" href="{% static 'menu_app/css/perfil_funciones.css' %}">
 <script>
 /* Mensajes de Django de esta respuesta, leídos en el <head>: así una página que se reemplaza antes de pintarse
    (el Plan en celular, lista.html) puede pasarlos a la siguiente con avisarAlCargar. */
@@ -1449,54 +1499,92 @@ window.avisarAlCargar = function (avisos) {
                     min-width:320px; max-width:400px; width:90%;
                     box-shadow:0 8px 40px rgba(0,0,0,.18);">
 
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                <div style="font-size:15px; font-weight:600; color:var(--text);">
-                    {% if request.user.get_full_name %}{{ request.user.get_full_name }}{% else %}{{ request.user.username }}{% endif %}
+            {% area_unica_usuario as area_perfil %}
+            <div class="pu-head">
+                <div class="pu-avatar" aria-hidden="true">{{ request.user.username|slice:":1"|upper }}</div>
+                <div class="pu-head-txt">
+                    <div class="pu-nombre">
+                        {% if request.user.get_full_name %}{{ request.user.get_full_name }}{% else %}{{ request.user.username }}{% endif %}
+                    </div>
+                    <div class="pu-rol">
+                        {% if request.user.is_superuser %}{% trans "Superusuario" %}{% elif request.user.perfil.es_admin %}{% trans "Administrador" %}{% else %}{% trans "Rol Especifico" %}{% endif %}{% if area_perfil %} · {{ area_perfil }}{% endif %}
+                    </div>
                 </div>
                 <button type="button" onclick="cerrarModalUsuario()" aria-label="{% trans 'Cerrar' %}"
                         style="width:28px; height:28px; border-radius:6px; border:none; background:transparent; color:#8a8a96; cursor:pointer; font-size:15px; line-height:1; display:flex; align-items:center; justify-content:center; transition:background .15s, color .15s;"
                         onmouseover="this.style.background='#EF4444'; this.style.color='#fff';"
-                        onmouseout="this.style.background='transparent'; this.style.color='#8a8a96';">✕</button>
+                        onmouseout="this.style.background='transparent'; this.style.color='#8a8a96';">
+                        ✕
+                </button>
             </div>
 
             <!-- Vista menú -->
             <div id="modal-usuario-menu">
-                <button type="button" onclick="mostrarFormPassword()"
-                        style="display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px;
-                               border:1px solid var(--border); border-radius:8px; background:transparent;
-                               color:var(--text); font-family:inherit; font-size:13px; cursor:pointer;
-                               margin-bottom:8px; text-align:left;">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button type="button" onclick="mostrarFormPassword()" class="pu-fila">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                               d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
                     </svg>
-                    {% trans "Cambiar contraseña" %}
+                    <span class="pu-fila-txt">{% trans "Cambiar contraseña" %}</span>
+                    <span class="pu-fila-flecha" aria-hidden="true">›</span>
                 </button>
 
-                 <div style="padding:10px 12px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px;">
-                    <div style="font-size:12px; color:var(--text-2); margin-bottom:8px;">{% trans "Color" %}</div>
-                    <div id="accent-swatches" style="display:flex; gap:8px;">
-                        <button type="button" data-accent-value="indigo" onclick="seleccionarAccent('indigo')" title="Indigo"
-                                style="width:44px; height:22px; border-radius:6px; background:#4F46E5; cursor:pointer; padding:0;"></button>
-                        <button type="button" data-accent-value="azul" onclick="seleccionarAccent('azul')" title="{% trans 'Azul' %}"
-                                style="width:44px; height:22px; border-radius:6px; background:#3B82F6; cursor:pointer; padding:0;"></button>
-                        <button type="button" data-accent-value="verde" onclick="seleccionarAccent('verde')" title="{% trans 'Verde' %}"
-                                style="width:44px; height:22px; border-radius:6px; background:#059669; cursor:pointer; padding:0;"></button>
-                        <button type="button" data-accent-value="rosa" onclick="seleccionarAccent('rosa')" title="{% trans 'Rosa' %}"
-                                style="width:44px; height:22px; border-radius:6px; background:#EC4899; cursor:pointer; padding:0;"></button>
-                        <button type="button" data-accent-value="ambar" onclick="seleccionarAccent('ambar')" title="{% trans 'Ámbar' %}"
-                                style="width:44px; height:22px; border-radius:6px; background:#D97706; cursor:pointer; padding:0;"></button>
+                {% comment %} Abre el modal «Qué puedo hacer en la app» (menu_app/_funciones_app.html) encima del perfil {% endcomment %}
+                <button type="button" id="pu-fila-funciones" class="pu-fila" aria-haspopup="dialog" aria-expanded="false" aria-controls="modal-funciones">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m3 6 2 2 4-4M3 13l2 2 4-4M3 20l2 2 4-4M13 6h8M13 13h8M13 20h8"/>
+                    </svg>
+                    <span class="pu-fila-txt">{% trans "Qué puedo hacer en la app" %}</span>
+                    <span class="pu-fila-flecha" aria-hidden="true">›</span>
+                </button>
+
+                {% comment %} Color de la app (spec 37-c): se aplica al instante y se guarda en el navegador (seleccionarAccent, más abajo) {% endcomment %}
+                <div class="pu-color">
+                    <div class="pu-color-t" id="pu-color-t">{% trans "Color de la app" %}</div>
+                    <div class="pu-color-d">{% trans "Cambia botones, enlaces y elementos activos" %}</div>
+                    <div class="pu-colores" id="accent-swatches" role="radiogroup" aria-labelledby="pu-color-t">
+                        <div class="pu-colores-fila">
+                        <button type="button" class="pu-col" role="radio" aria-checked="false" tabindex="-1" data-accent-value="indigo" style="--c:#4F46E5;" aria-label="{% trans 'Índigo' %}">
+                            <span class="pu-col-circ"><svg class="pu-col-ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                            <span class="pu-col-n">{% trans "Índigo" %}</span>
+                        </button>
+                        <button type="button" class="pu-col" role="radio" aria-checked="false" tabindex="-1" data-accent-value="azul" style="--c:#3B82F6;" aria-label="{% trans 'Azul' %}">
+                            <span class="pu-col-circ"><svg class="pu-col-ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                            <span class="pu-col-n">{% trans "Azul" %}</span>
+                        </button>
+                        <button type="button" class="pu-col" role="radio" aria-checked="false" tabindex="-1" data-accent-value="verde" style="--c:#059669;" aria-label="{% trans 'Verde' %}">
+                            <span class="pu-col-circ"><svg class="pu-col-ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                            <span class="pu-col-n">{% trans "Verde" %}</span>
+                        </button>
+                        <button type="button" class="pu-col" role="radio" aria-checked="false" tabindex="-1" data-accent-value="rosa" style="--c:#EC4899;" aria-label="{% trans 'Rosa' %}">
+                            <span class="pu-col-circ"><svg class="pu-col-ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                            <span class="pu-col-n">{% trans "Rosa" %}</span>
+                        </button>
+                        <button type="button" class="pu-col" role="radio" aria-checked="false" tabindex="-1" data-accent-value="ambar" style="--c:#D97706;" aria-label="{% trans 'Naranja' %}">
+                            <span class="pu-col-circ"><svg class="pu-col-ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                            <span class="pu-col-n">{% trans "Naranja" %}</span>
+                        </button>
+                        </div>
+                        {% comment %} Personalizado: abre el selector de color del navegador (#pu-perso-input) {% endcomment %}
+                        <div class="pu-perso-fila">
+                            <button type="button" class="pu-perso" id="pu-perso" role="radio" aria-checked="false" tabindex="-1" data-accent-value="perso"
+                                    aria-label="{% trans 'Personalizado' %}" data-txt-elige="{% trans 'Elige cualquier color' %}">
+                                <span class="pu-col-circ"><svg class="pu-col-ok" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                                <span class="pu-perso-txt">
+                                    <span class="pu-perso-n">{% trans "Personalizado" %}</span>
+                                    <span class="pu-perso-hex" id="pu-perso-hex"></span>
+                                </span>
+                                <svg class="pu-perso-lapiz" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                            </button>
+                            <input type="color" class="pu-perso-input" id="pu-perso-input" tabindex="-1" aria-hidden="true">
+                        </div>
                     </div>
                 </div>
 
                 <form method="post" action="{% url 'logout' %}" style="margin:0;">
                     {% csrf_token %}
-                    <button type="submit" onclick="localStorage.removeItem('app_modulo')"
-                            style="display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px;
-                                   border:1px solid var(--border); border-radius:8px; background:transparent;
-                                   color:var(--red); font-family:inherit; font-size:13px; cursor:pointer;
-                                   text-align:left;">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <button type="submit" onclick="localStorage.removeItem('app_modulo')" class="pu-fila salir">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                   d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
                         </svg>
@@ -1592,6 +1680,8 @@ window.avisarAlCargar = function (avisos) {
 
         </div>
     </div>
+
+    {% include 'menu_app/_funciones_app.html' %}
 
     <!-- Contenido -->
     <main class="main">
@@ -1840,19 +1930,41 @@ btnTheme.addEventListener('click', () => {
     localStorage.setItem('app_theme', next);
 });
 
-/* ── Color de acento ── */
+/* ── Color de la app (perfil, spec 37-c): radiogroup; ← / → (y Inicio / Fin) cambian el color ── */
 function marcarAccentActivo(accent) {
-    document.querySelectorAll('#accent-swatches button').forEach(btn => {
+    document.querySelectorAll('#accent-swatches [role="radio"]').forEach(btn => {
         const activo = btn.dataset.accentValue === accent;
-        btn.style.boxShadow = activo ? '0 0 0 2px var(--white), 0 0 0 4px var(--text)' : 'none';
+        btn.setAttribute('aria-checked', String(activo));
+        btn.tabIndex = activo ? 0 : -1;          // solo el elegido entra con Tab, como un radiogroup nativo
     });
 }
 
-function seleccionarAccent(accent) {
+/* «Personalizado»: el color elegido se guarda aparte (app_accent_perso) y se conserva aunque se cambie a otro */
+const PERSO_INICIAL = '#7C3AED';
+function hexPerso() {
+    const h = localStorage.getItem('app_accent_perso');
+    return /^#[0-9a-f]{6}$/i.test(h || '') ? h : null;
+}
+function pintarPerso() {
+    const btn = document.getElementById('pu-perso');
+    if (!btn) return;
+    const h = hexPerso();
+    btn.style.setProperty('--c', h || PERSO_INICIAL);
+    btn.classList.toggle('con-color', !!h);
+    document.getElementById('pu-perso-hex').textContent = h ? h.toUpperCase() : btn.dataset.txtElige;
+}
+
+// avisar = false mientras se arrastra en el selector de color: las gráficas se vuelven a dibujar solo al soltar
+function seleccionarAccent(accent, avisar = true) {
     if (accent === 'indigo') {
         html.removeAttribute('data-accent');
         localStorage.removeItem('app_accent');
     } else {
+        if (accent === 'perso') {
+            if (!hexPerso()) localStorage.setItem('app_accent_perso', PERSO_INICIAL);
+            aplicarAccentPerso(hexPerso());
+            pintarPerso();
+        }
         html.setAttribute('data-accent', accent);
         localStorage.setItem('app_accent', accent);
     }
@@ -1861,11 +1973,58 @@ function seleccionarAccent(accent) {
     // Los estilos CSS (var(--indigo)) se actualizan solos; las gráficas Chart.js
     // no, porque pintan colores resueltos en píxeles. Cada página con gráficas
     // escucha este evento para volver a dibujarlas con el color nuevo.
-    document.dispatchEvent(new CustomEvent('accentchange'));
+    if (avisar) document.dispatchEvent(new CustomEvent('accentchange'));
 }
 
 marcarAccentActivo(localStorage.getItem('app_accent') || 'indigo');
+pintarPerso();
 
+const inputPerso = document.getElementById('pu-perso-input');
+function abrirSelectorPerso() {
+    if (!inputPerso) return;
+    inputPerso.value = hexPerso() || PERSO_INICIAL;
+    try { 
+        inputPerso.showPicker(); 
+    } catch (e) { 
+        inputPerso.click(); 
+    }
+}
+if (inputPerso) {
+    inputPerso.addEventListener('input', () => {             // en vivo mientras se elige
+        localStorage.setItem('app_accent_perso', inputPerso.value);
+        seleccionarAccent('perso', false);
+    });
+    inputPerso.addEventListener('change', () => document.dispatchEvent(new CustomEvent('accentchange')));
+}
+
+const grupoColor = document.getElementById('accent-swatches');
+if (grupoColor) {
+    grupoColor.addEventListener('click', e => {
+        const btn = e.target.closest('[role="radio"]');
+        if (!btn) return;
+        seleccionarAccent(btn.dataset.accentValue);
+        if (btn.dataset.accentValue === 'perso') abrirSelectorPerso();   // con ← / → solo se elige, sin abrir el selector
+    });
+    grupoColor.addEventListener('keydown', e => {
+        const radios = Array.from(grupoColor.querySelectorAll('[role="radio"]'));
+        const i = radios.indexOf(document.activeElement);
+        if (i < 0) return;
+        
+        const n = radios.length;
+        const j = { 
+            ArrowRight: (i + 1) % n, 
+            ArrowDown:  (i + 1) % n, 
+            ArrowLeft:  (i - 1 + n) % n, 
+            ArrowUp:    (i - 1 + n) % n,
+            Home:       0, 
+            End:        n - 1 
+        }[e.key];
+        if (j === undefined) return;
+        e.preventDefault();
+        seleccionarAccent(radios[j].dataset.accentValue);
+        radios[j].focus();
+    });
+}
 </script>
 
 <script>
@@ -1910,10 +2069,12 @@ function cambiarAreaMto(areaId) {
     document.cookie = 'mto_area_actual=' + encodeURIComponent(areaId) + '; path=/; max-age=31536000; SameSite=Lax';
     actualizarLinksArea(areaId);
 
-    // Si la página actual corresponde a una de las 6 vistas dinámicas, navega automáticamente
-    const linkActivo = document.querySelector('.link-area-dinamico.active');
-    if (linkActivo) {
-        window.location.href = `${linkActivo.dataset.baseUrl}?area=${areaId}`;
+    // En una de las 6 vistas por área se queda en la misma vista con la nueva área; en cualquier otra
+    // página de Mantenimiento (Dashboard, Backlog, Documentos…) va al Plan de mantenimiento de esa área.
+    // Si el usuario no puede ver el Plan, el enlace no existe y no se mueve (como antes).
+    const destino = document.querySelector('.link-area-dinamico.active') || document.getElementById('link-plan-mantenimiento');
+    if (destino) {
+        window.location.href = `${destino.dataset.baseUrl}?area=${encodeURIComponent(areaId)}`;
     }
 }
 
@@ -2210,5 +2371,6 @@ document.addEventListener('animationend', function (e) {
 }, true);
 </script>
 <script src="{% static 'menu_app/js/language_selector.js' %}"></script>
+<script src="{% static 'menu_app/js/perfil_funciones.js' %}"></script>
 </body>
 </html>

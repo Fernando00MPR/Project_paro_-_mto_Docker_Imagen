@@ -1,0 +1,121 @@
+{% load i18n %}
+{% comment %}
+  Panel «Cómo se calcula» de Indicadores de producción (escritorio · spec 38D-b).
+  Va dentro de la franja .ipe-ind. Las fichas (fx) las arma paros_app/views/indicadores_formulas.py
+  con los totales del periodo; indicadores_formulas.js abre/cierra el panel y cambia de ficha o de
+  vista sin recargar. Cada pieza de fórmula (variable, operador o número) es _indicadores_formulas_token.html.
+{% endcomment %}
+<button type="button" class="ipf-btn" id="ipf-btn" aria-expanded="false" aria-controls="ipf-panel"
+        {% if not fx %}disabled title="{% trans 'Sin datos en el periodo' %}"{% endif %}>
+    <span class="ipf-fx" aria-hidden="true">ƒx</span>{% trans "Cómo se calcula" %}
+</button>
+
+{% if fx %}
+<div class="ipf-panel" id="ipf-panel" role="dialog" aria-labelledby="ipf-t-{{ indicador }}" tabindex="-1"
+     data-activo="{{ indicador }}" hidden>
+
+    <div class="ipf-barra">
+        <div class="ae-seg ipf-vistas" role="radiogroup" aria-label="{% trans 'Vista' %}">
+            <button type="button" role="radio" aria-checked="true" data-ipf-tab="ficha">{% trans "Fórmula" %}</button>
+            <button type="button" role="radio" aria-checked="false" data-ipf-tab="todas">{% trans "Todas las fórmulas" %}</button>
+        </div>
+        <button type="button" class="ipf-cerrar" data-ipf-cerrar aria-label="{% trans 'Cerrar' %}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+    </div>
+
+    {% comment %} Vista 1: la ficha de un indicador (se ve la del indicador de la gráfica) {% endcomment %}
+    <div data-ipf-vista="ficha">
+        {% for f in fx.fichas %}
+        <section class="ipf-card" data-fx="{{ f.clave }}" aria-labelledby="ipf-t-{{ f.clave }}"{% if f.clave != indicador %} hidden{% endif %}>
+            <div class="ipf-head">
+                <span class="ipf-ico" aria-hidden="true">ƒx</span>
+                <div>
+                    <h2 class="ipf-nombre" id="ipf-t-{{ f.clave }}">{{ f.nombre }}</h2>
+                    <p class="ipf-desc">{{ f.desc }}</p>
+                </div>
+            </div>
+
+            <div class="ipf-cuerpo">
+                <div>
+                    <div class="ipf-lbl">{% trans "Fórmula" %}</div>
+                    <div class="ipf-formula" role="img" aria-label="{{ f.aria }}">
+                        <span class="ipf-corto">{{ f.corto }}</span><span class="ipf-op">=</span>
+                        {% if f.tipo == 'frac' %}
+                        <span class="ipf-frac">
+                            <span class="ipf-fila">{% for t in f.num %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}</span>
+                            <span class="ipf-raya"></span>
+                            <span class="ipf-fila">{% for t in f.den %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}</span>
+                        </span>
+                        {% else %}
+                        <span class="ipf-sigma">Σ</span>{% for t in f.num %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}
+                        {% endif %}
+                        {% if f.x100 %}<span class="ipf-op">×</span><span class="ipf-k">100</span>{% endif %}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="ipf-lbl">{% blocktrans with p=fx.periodo %}Con los datos de {{ p }}{% endblocktrans %}</div>
+                    <div class="ipf-cuenta">
+                        {% if f.num_txt %}
+                            {% if f.tipo == 'frac' %}
+                            <span class="ipf-frac"><span class="ipf-num">{{ f.num_txt }}</span><span class="ipf-raya ipf-raya-fina"></span><span class="ipf-num">{{ f.den_txt }}</span></span>
+                            {% else %}
+                            <span class="ipf-num">{{ f.num_txt }}</span>
+                            {% endif %}
+                            {% if f.x100 %}<span class="ipf-op">×</span><span class="ipf-num">100</span>{% endif %}
+                            <span class="ipf-op">=</span>
+                        {% endif %}
+                        <span class="ipf-res ipf-res-{{ f.estado }}">{{ f.resultado }}</span>
+                    </div>
+                    <p class="ipf-meta ipf-txt-{{ f.estado }}">{{ f.meta_txt }}</p>
+                </div>
+
+                <div>
+                    <div class="ipf-lbl">{% trans "De dónde sale cada dato" %}</div>
+                    <ul class="ipf-vars">
+                        {% for v in f.vars %}
+                        <li>
+                            <span class="ipf-cuadro ipf-c-{{ v.v }}" aria-hidden="true"></span>
+                            <span class="ipf-var-t"><b>{{ v.l }}</b> · {{ v.origen }}</span>
+                            <span class="ipf-var-n">{{ v.valor }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                {% if f.nota %}<p class="ipf-nota">{{ f.nota }}</p>{% endif %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+
+    {% comment %} Vista 2: las 6 fórmulas en compacto; al elegir una se ve su ficha (la gráfica no cambia) {% endcomment %}
+    <div class="ipf-todas" data-ipf-vista="todas" hidden>
+        <div class="ipf-grid">
+            {% for f in fx.fichas %}
+            <button type="button" class="ipf-mini{% if f.clave == indicador %} activo{% endif %}" data-ipf-ir="{{ f.clave }}"
+                    aria-label="{{ f.nombre }} · {{ f.resultado }}">
+                <span class="ipf-mini-top">
+                    <b>{{ f.nombre_seg }}</b><small>{{ f.unidad_seg }}</small>
+                    <span class="ipf-mini-res ipf-txt-{{ f.estado }}">{{ f.resultado }}</span>
+                </span>
+                <span class="ipf-mini-f" aria-hidden="true">
+                    {% if f.tipo == 'frac' %}
+                    <span class="ipf-frac">
+                        <span class="ipf-fila">{% for t in f.num %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}</span>
+                        <span class="ipf-raya"></span>
+                        <span class="ipf-fila">{% for t in f.den %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}</span>
+                    </span>
+                    {% else %}
+                    <span class="ipf-sigma">Σ</span>{% for t in f.num %}{% include 'paros_app/indicadores/_indicadores_formulas_token.html' %}{% endfor %}
+                    {% endif %}
+                    {% if f.x100 %}<span class="ipf-op">× 100</span>{% endif %}
+                </span>
+            </button>
+            {% endfor %}
+        </div>
+        <p class="ipf-reglas">{% trans "Cada variable tiene siempre el mismo color en todas las fórmulas. El resultado toma el color de la meta: verde si cumple, rojo si no." %}</p>
+    </div>
+</div>
+{% endif %}

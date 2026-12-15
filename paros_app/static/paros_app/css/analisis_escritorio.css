@@ -503,3 +503,30 @@
 [data-theme="dark"] .aer-ico { background: rgba(95, 203, 140, .16); color: #5FCB8C; }
 [data-theme="dark"] .aer-fmt[aria-checked="true"] { background: rgba(99, 123, 230, .12); }
 [data-theme="dark"] .aer-aviso { background: rgba(99, 123, 230, .16); color: #A9B8F5; }
+
+/* ── Estado vacío (ilustración paros_app/_ilus_vacio.html + título + texto). Lo usan la lista de paros
+   (escritorio y celular, paros/_vacio_paros.html) y Registro de producción. ── */
+.ae-vacio { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 36px 18px 32px; }
+.ae-vacio-ilus {
+    display: block; margin-bottom: 18px;
+    --vi-gris: #9A9CAE; --vi-verde: #2E8B57; --vi-borde: #C9D2F5; --vi-banda: #E3E4EC; --vi-linea: #E1E2EA; --vi-sombra: #EDEEF4;
+}
+[data-theme="dark"] .ae-vacio-ilus {
+    --vi-gris: #7F8198; --vi-verde: #4FB97E; --vi-borde: rgba(129, 140, 248, .35); --vi-banda: rgba(255, 255, 255, .07);
+    --vi-linea: rgba(255, 255, 255, .12); --vi-sombra: rgba(255, 255, 255, .03);
+}
+.ae-vacio-ilus .sombra      { fill: var(--vi-sombra); }
+.ae-vacio-ilus .banda       { fill: var(--vi-banda); }
+.ae-vacio-ilus .banda-linea { stroke: var(--vi-gris); stroke-width: 2; stroke-dasharray: 6 5; opacity: .6; }
+.ae-vacio-ilus .rueda       { fill: var(--white); stroke: var(--vi-gris); stroke-width: 2; }
+.ae-vacio-ilus .papel       { fill: var(--white); stroke: var(--vi-borde); stroke-width: 2; }
+.ae-vacio-ilus .clip        { fill: var(--indigo-lt); stroke: var(--vi-borde); stroke-width: 2; }
+.ae-vacio-ilus .linea       { fill: var(--vi-linea); }
+.ae-vacio-ilus .mas         { fill: var(--indigo); }
+.ae-vacio-ilus .mas-cruz    { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+.ae-vacio-ilus .equis       { stroke: var(--vi-gris); stroke-width: 1.6; stroke-linecap: round; }
+.ae-vacio-ilus .punto-ambar { fill: #D9A23B; }
+.ae-vacio-ilus .punto-verde { fill: var(--vi-verde); }
+.ae-vacio-t { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+.ae-vacio-sub { margin: 6px 0 0; max-width: 420px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.ae-vacio-btn { margin-top: 16px; height: 38px; text-decoration: none; }

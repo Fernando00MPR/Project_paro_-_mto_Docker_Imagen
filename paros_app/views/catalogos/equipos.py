@@ -69,8 +69,11 @@ def _extra_equipos(filas):
     validas = [f['valores'] for f in filas if f['estado'] != 'err']
     c = sum(1 for v in validas if v.get('criticidad') == 'critico')
     s = len({v['sub_es'].lower() for v in validas if v.get('sub_es')})
+    l = len({v['linea'].lower() for v in validas if v.get('linea')})
     return (ngettext("{n} crítico", "{n} críticos", c).format(n=c) + ' · '
-            + ngettext("{n} sub área", "{n} sub áreas", s).format(n=s))
+            + ngettext("{n} sub área", "{n} sub áreas", s).format(n=s) + ' · '
+            + ngettext("{n} línea", "{n} líneas", l).format(n=l))
+
 
 
 IMPORTAR_EQUIPOS = {
@@ -88,11 +91,14 @@ IMPORTAR_EQUIPOS = {
          'alias': ['sub_area_es', 'sub área (es)', 'sub area (es)', 'sub area es', 'sub_area', 'sub área'], 'max': 50, 'ancho_excel': 24},
         {'campo': 'sub_en',     'plantilla': 'Sub area (inglés)', 'etiqueta': gettext_lazy('Sub area (inglés)'),
          'alias': ['sub area (ingles)', 'sub_area_en', 'sub área (en)', 'sub area (en)', 'sub area en'], 'max': 50, 'ancho_excel': 24},
+        {'campo': 'linea',      'plantilla': 'Línea',             'etiqueta': gettext_lazy('Línea'),
+         'alias': ['linea', 'line'], 'max': 50, 'ancho_excel': 18},
         {'campo': 'criticidad', 'plantilla': 'Criticidad', 'etiqueta': gettext_lazy('Criticidad'),
          'alias': ['criticality'], 'ancho_excel': 16},
     ],
     'traducidos': {'equipo': ('equipo_es', 'equipo_en'), 'sub_area': ('sub_es', 'sub_en')},
-    'simples':    {'criticidad': ('criticidad', True)},     # vacía: no cambia la del equipo (uno nuevo queda "No crítico")
+    'simples':    {'criticidad': ('criticidad', True),     # vacía: no cambia la del equipo (uno nuevo queda "No crítico")
+                   'linea':      ('linea', False)},        # vacía: el equipo queda sin línea (como en el archivo)
     'validar':    _validar_equipo,
     'extra':      _extra_equipos,
 }
@@ -126,6 +132,10 @@ def catalogo_equipos_general(request):
         # Sub áreas del área con su número de equipos, para el filtro (usa los equipos del prefetch: sin consultas extra)
         conteo = Counter(eq.sub_area for eq in a.catalogo_equipos.all() if eq.sub_area)
         a.sub_areas = sorted(conteo.items(), key=lambda x: x[0].lower())
+        
+        # Líneas del área con su número de equipos (filtro "Línea"; también del prefetch)
+        conteo_l = Counter(eq.linea for eq in a.catalogo_equipos.all() if eq.linea)
+        a.lineas = sorted(conteo_l.items(), key=lambda x: x[0].lower())
     ids = [a.id for a in areas]
     try:
         area_sel = int(request.GET.get('area', ''))
@@ -178,7 +188,7 @@ def importar_equipos_por_area(request, area_id):
 @login_required
 @permiso_requerido('gestionar_catalogos')
 def plantilla_equipos(request):
-    """Excel vacío con los 6 encabezados para importar equipos."""
+    """Excel vacío con los 7 encabezados para importar equipos."""
     return importar.plantilla(IMPORTAR_EQUIPOS, 'Plantilla_Equipos.xlsx')
 
 
@@ -201,9 +211,9 @@ def exportar_equipos(request, area_id):
     ws = wb.active
     ws.title = 'Equipos'
 
-    _estilo_cabecera(ws, ['Código', 'Equipo (ES)', 'Equipo (EN)', 'Sub área (ES)', 'Sub área (EN)', 'Criticidad'], [14, 38, 38, 20, 20, 14])
+    _estilo_cabecera(ws, ['Código', 'Equipo (ES)', 'Equipo (EN)', 'Sub área (ES)', 'Sub área (EN)', 'Línea', 'Criticidad'], [14, 38, 38, 20, 20, 16, 14])
     for eq in qs:
-        ws.append([eq.codigo, eq.equipo_es or eq.equipo, eq.equipo_en or '', eq.sub_area_es or '', eq.sub_area_en or '', eq.get_criticidad_display()])
+        ws.append([eq.codigo, eq.equipo_es or eq.equipo, eq.equipo_en or '', eq.sub_area_es or '', eq.sub_area_en or '', eq.linea, eq.get_criticidad_display()])
         for cell in ws[ws.max_row]:
             cell.alignment = Alignment(horizontal='center', vertical='center')
 
@@ -275,6 +285,7 @@ def agregar_equipos(request, area_id):
         equipo_en   = request.POST.get('equipo_en', '').strip()
         sub_area_es = request.POST.get('sub_area_es', '').strip()
         sub_area_en = request.POST.get('sub_area_en', '').strip()
+        linea       = request.POST.get('linea', '').strip()[:50]
 
         criticidad  = request.POST.get('criticidad', '')
         if criticidad not in ('critico', 'no_critico'):
@@ -294,10 +305,12 @@ def agregar_equipos(request, area_id):
                 sub_area=sub_area_es, 
                 sub_area_es=sub_area_es, 
                 sub_area_en=sub_area_en,
+                linea=linea,
                 criticidad=criticidad,
             )
             messages.success(request, aviso(_("Equipo agregado"), _nombre_bilingue(equipo_es, equipo_en)))
     return redirect('paros:catalogo_equipos')
+
 
 @login_required
 @permiso_requerido('editar_catalogo_equipo')
@@ -309,6 +322,7 @@ def editar_equipo(request, equipo_id):
         equipo_en   = request.POST.get('equipo_en', '').strip()
         sub_area_es = request.POST.get('sub_area_es', '').strip()
         sub_area_en = request.POST.get('sub_area_en', '').strip()
+        linea       = request.POST.get('linea', '').strip()[:50]
 
         criticidad  = request.POST.get('criticidad', '')
         if criticidad not in ('critico', 'no_critico'):
@@ -326,6 +340,7 @@ def editar_equipo(request, equipo_id):
             equipo.sub_area    = sub_area_es
             equipo.sub_area_es = sub_area_es
             equipo.sub_area_en = sub_area_en
+            equipo.linea       = linea
             equipo.criticidad  = criticidad
             equipo.save()
             messages.success(request, aviso(_("Equipo actualizado"), _nombre_bilingue(equipo_es, equipo_en)))

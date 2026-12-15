@@ -102,16 +102,19 @@
             }
 
             var hoy = new Date();
+            // Opcional: data-max="YYYY-MM-DD" en .dp-wrap apaga los días posteriores (p. ej. sin fechas futuras)
+            var max = parseIso(wrap.dataset.max);
             gridEl.innerHTML = celdas.map(function (c) {
                 var fechaCelda = new Date(anio, c.mes, c.dia);
                 var esHoy = !c.fuera && mismoDia(fechaCelda, hoy);
                 var esSel = !c.fuera && mismoDia(fechaCelda, seleccion);
+                var bloq  = c.fuera || (max && fechaCelda > max);
                 var clases = ['dp-day'];
-                if (c.fuera) clases.push('dp-day--fuera');
+                if (bloq) clases.push('dp-day--fuera');
                 if (esSel) clases.push('dp-day--sel');
                 if (esHoy) clases.push('dp-day--hoy');
                 return '<button type="button" class="' + clases.join(' ') + '" ' +
-                    (c.fuera ? 'tabindex="-1" disabled' : '') +
+                    (bloq ? 'tabindex="-1" disabled' : '') +
                     ' data-y="' + anio + '" data-m="' + c.mes + '" data-d="' + c.dia + '">' + c.dia + '</button>';
             }).join('');
         }

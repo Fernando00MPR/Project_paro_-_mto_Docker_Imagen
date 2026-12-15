@@ -2,8 +2,10 @@
 {% load i18n %}
 {% block extra_css %}
 {% load static %}
-<link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/paros.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/crear_paro_escritorio.css' %}">
 <style>
   /* "Hora" queda a la altura del selector de fecha (.dp-control = 42px,
      compartido con el resto del sitio) en vez de encoger la fecha. */
@@ -14,11 +16,344 @@
   }
 </style>
 {% endblock %}
-
 {% block title %}{% trans "Nuevo paro — Gestión de Paros" %}{% endblock %}
-
 {% block content %}
-<div style="max-width:700px;">
+
+<div class="rp" id="rp" data-url-salir="{% if next_url %}{{ next_url }}{% else %}{% url 'paros:lista_paros' %}{% endif %}">
+
+    <header class="rp-head">
+        <button type="button" class="rp-volver" id="rp-volver" aria-label="{% trans 'Regresar a Paros' %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <div class="rp-head-textos">
+            <div class="rp-head-mod">{% trans "Paros" %}</div>
+            <h1 class="rp-titulo">{% trans "Registrar nuevo paro" %}</h1>
+        </div>
+        <div class="rp-head-der">
+            <p class="rp-nota">{% blocktrans %}Los campos con <span class="rp-req">*</span> son obligatorios{% endblocktrans %}</p>
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    <form method="post" enctype="multipart/form-data" novalidate class="rp-grid" id="rp-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <div class="rp-secciones">
+
+            {% comment %} ── 1 · ¿Dónde y cuándo? ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s1">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">1</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s1">{% trans "¿Dónde y cuándo?" %}</h2>
+                        <p class="rp-card-desc">{% trans "Fecha, hora y turno se llenan con la hora actual" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo{% if form.area.errors %} rp-con-error{% endif %}" data-campo="area">
+                        <label class="rp-lbl" id="rp-area-lbl" for="rp-area-btn">{% trans "Área" %} <span class="rp-req">*</span></label>
+                        {% comment %} El <select> real (oculto) es el que se envía. Encima va el selector del proyecto
+                           (FilterSelect: mto_app/filter_select.css + .js); sin data-param, así que no recarga la página. {% endcomment %}
+                        <select name="area" id="rp-area" class="rp-sr" tabindex="-1" aria-hidden="true">
+                            <option value="">{% trans "Selecciona un área" %}</option>
+                            {% for choice in form.area.field.choices %}{% if choice.0 %}
+                            <option value="{{ choice.0 }}"{% if form.area.value|stringformat:"s" == choice.0|stringformat:"s" %} selected{% endif %}>{{ choice.1 }}</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                        <div class="fs rp-fs" id="rp-fs-area" data-fs>
+                            <input type="hidden" value="">
+                            <div class="fs-ctl">
+                                <button type="button" class="fs-btn" id="rp-area-btn" aria-haspopup="listbox" aria-expanded="false"
+                                        aria-controls="rp-fs-area-lista" aria-labelledby="rp-area-lbl rp-area-valor">
+                                    <span class="fs-ico" aria-hidden="true">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/></svg>
+                                    </span>
+                                    <span class="fs-txt"><span class="fs-valor" id="rp-area-valor">{% trans "Selecciona un área" %}</span></span>
+                                    <svg class="fs-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                            </div>
+                            <div class="fs-capa" hidden>
+                                <div class="fs-menu">
+                                    {% if form.area.field.choices|length > 9 %}
+                                    <input type="search" class="fs-buscar" autocomplete="off" aria-controls="rp-fs-area-lista"
+                                           placeholder="{% trans 'Buscar área…' %}" aria-label="{% trans 'Buscar área…' %}">
+                                    {% endif %}
+                                    <ul class="fs-lista" id="rp-fs-area-lista" role="listbox" tabindex="-1" aria-labelledby="rp-area-lbl">
+                                        {% for choice in form.area.field.choices %}{% if choice.0 %}
+                                        <li class="fs-op" role="option" id="rp-fs-area-op-{{ forloop.counter }}" data-value="{{ choice.0 }}" aria-selected="false">
+                                            <span class="fs-nombre">{{ choice.1 }}</span>
+                                            <svg class="fs-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+                                        </li>
+                                        {% endif %}{% endfor %}
+                                    </ul>
+                                    <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+                                </div>
+                            </div>
+                        </div>
+                        {% if form.area.errors %}<p class="rp-error">{{ form.area.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.turno.errors %} rp-con-error{% endif %}" data-campo="turno">
+                        <span class="rp-lbl" id="rp-turno-lbl">{% trans "Turno" %} <span class="rp-req">*</span> <span class="rp-lbl-nota">· {% trans "detectado por la hora" %}</span></span>
+                        <input type="hidden" name="turno" id="rp-turno" value="{{ form.turno.value|default:'' }}">
+                        <div class="rp-seg" role="radiogroup" aria-labelledby="rp-turno-lbl">
+                            <button type="button" class="rp-seg-op" role="radio" aria-checked="false" tabindex="-1" data-valor="1">{% trans "Turno 1" %}</button>
+                            <button type="button" class="rp-seg-op" role="radio" aria-checked="false" tabindex="-1" data-valor="2">{% trans "Turno 2" %}</button>
+                        </div>
+                        {% if form.turno.errors %}<p class="rp-error">{{ form.turno.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.fecha.errors %} rp-con-error{% endif %}" data-campo="fecha">
+                        <span class="rp-lbl">{% trans "Fecha" %} <span class="rp-req">*</span></span>
+                        {% include 'menu_app/_date_picker.html' with name='rp_fecha_iso' dp_id='rp-dp-fecha' %}
+                        <input type="hidden" name="fecha" id="rp-fecha" value="{{ form.fecha.value|default:'' }}">
+                        {% if form.fecha.errors %}<p class="rp-error">{{ form.fecha.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.hora.errors %} rp-con-error{% endif %}" data-campo="hora">
+                        <span class="rp-lbl" id="rp-hora-lbl">{% trans "Hora de inicio" %} <span class="rp-req">*</span></span>
+                        <input type="hidden" name="hora" id="rp-hora" value="{{ form.hora.value|default:'' }}">
+                        <div class="rp-hora-caja">
+                            <button type="button" class="rp-ctl rp-hora-btn" id="rp-hora-btn" aria-haspopup="dialog" aria-expanded="false"
+                                    aria-controls="rp-hp" aria-labelledby="rp-hora-lbl rp-hora-txt">
+                                <span class="rp-hora-txt rp-mono" id="rp-hora-txt">--:--</span>
+                                <span class="rp-tag" id="rp-hora-ahora" hidden>{% trans "Ahora" %}</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                            </button>
+                            <div class="rp-hp" id="rp-hp" role="dialog" aria-label="{% trans 'Elegir hora de inicio' %}" hidden>
+                                <div class="rp-hp-cab">
+                                    <span class="rp-hp-tit">{% trans "Hora de inicio" %}</span>
+                                    <span class="rp-hp-valor rp-mono" id="rp-hp-valor">00:00</span>
+                                </div>
+                                <div class="rp-hp-cols">
+                                    <div class="rp-hp-col">
+                                        <div class="rp-hp-col-tit" id="rp-hp-h-tit">{% trans "HORA" %}</div>
+                                        <div class="rp-hp-rueda">
+                                            <span class="rp-hp-marco" aria-hidden="true"></span>
+                                            <ul class="rp-hp-lista" id="rp-hp-h" role="listbox" tabindex="0" aria-labelledby="rp-hp-h-tit"></ul>
+                                        </div>
+                                    </div>
+                                    <span class="rp-hp-dos rp-mono" aria-hidden="true">:</span>
+                                    <div class="rp-hp-col">
+                                        <div class="rp-hp-col-tit" id="rp-hp-m-tit">{% trans "MIN" %}</div>
+                                        <div class="rp-hp-rueda">
+                                            <span class="rp-hp-marco" aria-hidden="true"></span>
+                                            <ul class="rp-hp-lista" id="rp-hp-m" role="listbox" tabindex="0" aria-labelledby="rp-hp-m-tit"></ul>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p class="rp-hp-aviso" id="rp-hp-aviso" role="status" hidden>{% trans "No puede ser una hora futura" %}</p>
+                                <div class="rp-hp-pie">
+                                    <button type="button" class="rp-btn-sec" id="rp-hp-cancelar">{% trans "Cancelar" %}</button>
+                                    <button type="button" class="btn btn-primary rp-hp-ok" id="rp-hp-ok">{% trans "Aceptar" %}</button>
+                                </div>
+                            </div>
+                        </div>
+                        {% if form.hora.errors %}<p class="rp-error">{{ form.hora.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 2 · ¿Qué pasó? (los buscadores se activan al elegir área) ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s2">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">2</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s2">{% trans "¿Qué pasó?" %}</h2>
+                        <p class="rp-card-desc">{% trans "Los catálogos se filtran por el área elegida" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo rp-ancho{% if form.falla.errors %} rp-con-error{% endif %}" data-campo="falla">
+                        <label class="rp-lbl" for="rp-falla">{% trans "Falla" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_fallas' %}" data-clave="nombre" data-ph="{% trans 'Buscar falla…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="falla" id="rp-falla" class="rp-combo-input" value="{{ form.falla.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-falla-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="falla_pk" id="rp-falla-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-falla-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.falla.errors %}<p class="rp-error">{{ form.falla.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.equipo.errors %} rp-con-error{% endif %}" data-campo="equipo">
+                        <label class="rp-lbl" for="rp-equipo">{% trans "Equipo" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_equipos' %}" data-clave="equipo" data-codigo="1" data-ph="{% trans 'Buscar equipo…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="equipo" id="rp-equipo" class="rp-combo-input" value="{{ form.equipo.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-equipo-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="equipo_pk" id="rp-equipo-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-equipo-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.equipo.errors %}<p class="rp-error">{{ form.equipo.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.responsable.errors %} rp-con-error{% endif %}" data-campo="responsable">
+                        <label class="rp-lbl" for="rp-responsable">{% trans "Responsable" %} <span class="rp-req">*</span></label>
+                        <div class="rp-combo" data-url="{% url 'paros:buscar_responsables' %}" data-clave="responsable" data-ph="{% trans 'Buscar responsable…' %}">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="responsable" id="rp-responsable" class="rp-combo-input" value="{{ form.responsable.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-responsable-lista" aria-autocomplete="list">
+                                <svg class="rp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <input type="hidden" name="responsable_pk" id="rp-responsable-pk" value="">
+                            <ul class="rp-combo-lista" id="rp-responsable-lista" role="listbox" hidden></ul>
+                        </div>
+                        {% if form.responsable.errors %}<p class="rp-error">{{ form.responsable.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 3 · Impacto ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s3">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">3</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s3">{% trans "Impacto" %}</h2>
+                        <p class="rp-card-desc">{% trans "Cuánto tiempo se perdió y quién atendió" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo{% if form.tiempo_minutos.errors %} rp-con-error{% endif %}" data-campo="tiempo">
+                        <label class="rp-lbl" for="rp-tiempo">{% trans "Tiempo perdido" %} <span class="rp-req">*</span></label>
+                        <div class="rp-paso">
+                            <button type="button" class="rp-paso-btn" id="rp-menos" aria-label="{% trans 'Restar 1 minuto' %}">−</button>
+                            <div class="rp-ctl rp-paso-campo">
+                                <input type="text" inputmode="numeric" name="tiempo_minutos" id="rp-tiempo" class="rp-mono" maxlength="5"
+                                       value="{{ form.tiempo_minutos.value|default:'' }}" autocomplete="off" aria-describedby="rp-tiempo-min">
+                                <span class="rp-paso-min" id="rp-tiempo-min">{% trans "min" %}</span>
+                            </div>
+                            <button type="button" class="rp-paso-btn" id="rp-mas" aria-label="{% trans 'Sumar 1 minuto' %}">+</button>
+                        </div>
+                        {% if form.tiempo_minutos.errors %}<p class="rp-error">{{ form.tiempo_minutos.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo{% if form.atendio.errors %} rp-con-error{% endif %}" data-campo="atendio">
+                        <label class="rp-lbl" for="rp-atendio">{% trans "Atendió la falla" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></label>
+                        <div class="rp-combo" data-url="{% url 'mto:buscar_responsables_mto' %}" data-clave="nombre" data-libre="1">
+                            <div class="rp-ctl rp-combo-ctl">
+                                <svg class="rp-lupa" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                <input type="text" name="atendio" id="rp-atendio" class="rp-combo-input" value="{{ form.atendio.value|default:'' }}" maxlength="100"
+                                       autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rp-atendio-lista" aria-autocomplete="list"
+                                       aria-describedby="rp-atendio-ayuda" placeholder="{% trans 'Buscar técnico' %}">
+                            </div>
+                            <ul class="rp-combo-lista" id="rp-atendio-lista" role="listbox" hidden></ul>
+                        </div>
+                        <p class="rp-ayuda" id="rp-atendio-ayuda">{% trans "Persona que reparó o liberó el equipo" %}</p>
+                        {% if form.atendio.errors %}<p class="rp-error">{{ form.atendio.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {% comment %} ── 4 · Evidencia ── {% endcomment %}
+            <section class="rp-card" aria-labelledby="rp-s4">
+                <div class="rp-card-cab">
+                    <span class="rp-num" aria-hidden="true">4</span>
+                    <div>
+                        <h2 class="rp-card-tit" id="rp-s4">{% trans "Evidencia" %}</h2>
+                        <p class="rp-card-desc">{% trans "Comentarios y fotos ayudan a revisar el paro más rápido" %}</p>
+                    </div>
+                </div>
+                <div class="rp-campos">
+                    <div class="rp-campo rp-ancho{% if form.comentarios.errors %} rp-con-error{% endif %}" data-campo="comentarios">
+                        <label class="rp-lbl" for="rp-comentarios">{% trans "Comentarios" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></label>
+                        <textarea name="comentarios" id="rp-comentarios" class="rp-ctl rp-texto" maxlength="100" rows="2"
+                                  aria-describedby="rp-com-cuenta">{{ form.comentarios.value|default:'' }}</textarea>
+                        <p class="rp-ayuda rp-cuenta" id="rp-com-cuenta">0 / 100</p>
+                        {% if form.comentarios.errors %}<p class="rp-error">{{ form.comentarios.errors.0 }}</p>{% endif %}
+                    </div>
+
+                    <div class="rp-campo rp-ancho" data-campo="fotos">
+                        <span class="rp-lbl" id="rp-fotos-lbl">{% trans "Fotos" %} <span class="rp-lbl-nota">· {% trans "opcional" %}</span></span>
+                        <div class="rp-fotos" id="rp-fotos">
+                            <div class="rp-fotos-mini" id="rp-fotos-mini"></div>
+                            <button type="button" class="rp-fotos-add" id="rp-fotos-add" aria-describedby="rp-fotos-ayuda">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                                {% trans "Agregar" %}
+                            </button>
+                            <input type="file" id="rp-fotos-input" name="imagenes" multiple accept="image/jpeg,image/png" class="rp-sr" tabindex="-1" aria-hidden="true">
+                            <p class="rp-fotos-ayuda" id="rp-fotos-ayuda">{% trans "JPG o PNG · máximo 4" %}<br>{% trans "Arrastra aquí o pega con Ctrl+V" %}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        {% comment %} ── Resumen: los 8 obligatorios, en vivo ── {% endcomment %}
+        <aside class="rp-resumen" aria-labelledby="rp-res-tit">
+            <div class="rp-res-cuerpo">
+                <div class="rp-res-cab">
+                    <h2 class="rp-res-tit" id="rp-res-tit">{% trans "Resumen" %}</h2>
+                    <span class="rp-res-cuenta" id="rp-res-cuenta"></span>
+                </div>
+                <div class="rp-res-barra" aria-hidden="true"><span id="rp-res-relleno"></span></div>
+                <ul class="rp-res-lista">
+                    <li><button type="button" class="rp-res-fila" data-campo="area"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Área" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="fecha"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Fecha" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="hora"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Hora de inicio" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="turno"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Turno" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="falla"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Falla" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="equipo"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Equipo" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="responsable"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Responsable" %}</span><span class="rp-res-val"></span></span></button></li>
+                    <li><button type="button" class="rp-res-fila" data-campo="tiempo"><span class="rp-res-ico" aria-hidden="true"></span><span class="rp-res-txt"><span class="rp-res-nom">{% trans "Tiempo perdido" %}</span><span class="rp-res-val"></span></span></button></li>
+                </ul>
+            </div>
+            <div class="rp-res-pie">
+                <button type="submit" class="btn btn-primary rp-guardar" id="rp-guardar">
+                    <span class="rp-spin" aria-hidden="true"></span><span id="rp-guardar-txt">{% trans "Guardar paro" %}</span>
+                </button>
+                <p class="rp-falta" id="rp-falta" aria-live="polite"></p>
+                <button type="button" class="rp-btn-sec rp-cancelar" id="rp-cancelar">{% trans "Cancelar" %}</button>
+            </div>
+        </aside>
+    </form>
+
+    {% comment %} Confirmación al salir con cambios sin guardar (← y Cancelar) {% endcomment %}
+    <div class="rp-conf-fondo" id="rp-conf" hidden>
+        <div class="rp-conf" role="alertdialog" aria-modal="true" aria-labelledby="rp-conf-tit" aria-describedby="rp-conf-txt">
+            <h2 class="rp-conf-tit" id="rp-conf-tit">{% trans "¿Salir sin guardar?" %}</h2>
+            <p class="rp-conf-txt" id="rp-conf-txt">{% trans "Se perderá lo capturado." %}</p>
+            <div class="rp-conf-pie">
+                <button type="button" class="rp-btn-sec" id="rp-conf-no">{% trans "Seguir editando" %}</button>
+                <button type="button" class="btn rp-conf-si" id="rp-conf-si">{% trans "Salir sin guardar" %}</button>
+            </div>
+        </div>
+    </div>
+    {% comment %} Vista previa de las fotos elegidas (clic en una miniatura) {% endcomment %}
+    <div class="rp-conf-fondo" id="rp-visor" hidden>
+        <div class="rp-visor" role="dialog" aria-modal="true" aria-labelledby="rp-visor-tit" aria-describedby="rp-visor-cuenta">
+            <div class="rp-visor-cab">
+                <div>
+                    <h2 class="rp-visor-tit" id="rp-visor-tit">{% trans "Vista previa" %}</h2>
+                    <p class="rp-visor-cuenta" id="rp-visor-cuenta"></p>
+                </div>
+                <button type="button" class="rp-visor-cerrar" id="rp-visor-cerrar" aria-label="{% trans 'Cerrar' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div class="rp-visor-marco">
+                <img id="rp-visor-img" alt="">
+                <button type="button" class="rp-visor-nav rp-visor-ant" id="rp-visor-ant" aria-label="{% trans 'Anterior' %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+                </button>
+                <button type="button" class="rp-visor-nav rp-visor-sig" id="rp-visor-sig" aria-label="{% trans 'Siguiente' %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+</div>
+
+<div class="rp-movil" style="max-width:700px;">
 
     <div style="margin-bottom:20px; display:flex; justify-content:space-between; align-items:flex-start;">
         <div>
@@ -233,8 +568,32 @@ window.CREAR_PARO_I18N = {
     selecFecha:            "{% trans 'Selecciona una fecha' %}",
     maxImagenes:           "{% trans 'Solo puedes agregar {disponibles} más (máximo {max})' %}"
 };
+window.RP_CFG = {
+    i18n: {
+        hoy:              "{% trans 'Hoy' %}",
+        falta:            "{% trans 'Falta' %}",
+        faltaLista:       "{% blocktrans with c='{campos}' %}Falta: {{ c }}{% endblocktrans %}",
+        deTotal:          "{% blocktrans with n='{n}' t='{total}' %}{{ n }} de {{ t }}{% endblocktrans %}",
+        minutos:          "{% blocktrans with n='{n}' %}{{ n }} min{% endblocktrans %}",
+        eligeArea:        "{% trans 'Elige un área primero' %}",
+        guardar:          "{% trans 'Guardar paro' %}",
+        guardando:        "{% trans 'Guardando' %}",
+        sinCoincidencias: "{% trans 'Sin coincidencias' %}",
+        areaCambioTit:    "{% trans 'Cambió el área' %}",
+        areaCambio:       "{% blocktrans with c='{campos}' a='{area}' %}{{ c }}: no están en el catálogo de {{ a }}{% endblocktrans %}",
+        verFoto:          "{% blocktrans with n='{n}' %}Ver foto {{ n }}{% endblocktrans %}",
+        quitarFoto:       "{% blocktrans with n='{n}' %}Quitar foto {{ n }}{% endblocktrans %}",
+        imagenDe:         "{% trans 'Imagen {n} de {total}' %}",
+        limiteTit:        "{% trans 'Límite de fotos' %}",
+        limite:           "{% blocktrans with max='{max}' %}Máximo {{ max }} fotos por paro{% endblocktrans %}",
+        ignoradosTit:     "{% trans 'Archivos ignorados' %}",
+        soloJpgPng:       "{% trans 'Solo se aceptan fotos JPG o PNG' %}"
+    }
+};
 </script>
 <script src="{% static 'paros_app/js/paros/autocomplete.js' %}" defer></script>
 <script src="{% static 'menu_app/js/date_picker.js' %}"></script>
 <script src="{% static 'paros_app/js/paros/crear_paro.js' %}"></script>
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
+<script src="{% static 'paros_app/js/paros/crear_paro_escritorio.js' %}"></script>
 {% endblock %}

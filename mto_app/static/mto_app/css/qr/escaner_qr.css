@@ -1,0 +1,47 @@
+/* escaner_qr.css — Escáner de etiquetas QR (mto_app/qr/_escaner_qr.html · lógica: mto_app/js/qr/escaner_qr.js).
+   Cámara a pantalla completa con un marco para apuntar. Se usa en el Plan (celular) y en la pantalla de la etiqueta
+   escaneada (qr_tarea), en cualquier ancho. En modo foto (.modo-foto: http, iPhone, PC) no hay visor: el mensaje y el
+   botón "Tomar foto de la etiqueta" quedan al centro. */
+
+.pm-esc {
+    position: fixed; inset: 0; z-index: 9000; background: #0F1020; color: #fff;
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom));
+    font-family: 'DM Sans', system-ui, sans-serif;
+}
+.pm-esc[hidden] { display: none; }
+.pm-esc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; }
+.pm-esc-top h2 { margin: 0; font-size: 17px; font-weight: 600; color: #fff; }
+.pm-esc-x {                                                                   /* 44 px para el dedo; rojo al cerrar */
+    width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; background: rgba(255,255,255,.16);
+    color: #fff; font-size: 24px; line-height: 1; cursor: pointer; transition: background .15s;
+}
+.pm-esc-x:hover { background: #EF4444; }
+.pm-esc-x:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pm-esc-visor { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.pm-esc-visor video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+.pm-esc-marco {
+    position: absolute; top: 50%; left: 50%; width: min(70vw, 280px); aspect-ratio: 1; transform: translate(-50%, -50%);
+    border-radius: 20px; box-shadow: 0 0 0 100vmax rgba(15,16,32,.55); outline: 3px solid #fff; outline-offset: -3px;
+}
+.pm-esc.sin-camara .pm-esc-marco { display: none; }
+.pm-esc-pie { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 0 20px; }
+.pm-esc-msg { margin: 0; padding: 16px 0 0; text-align: center; font-size: 15px; line-height: 1.45; color: #E2E3EE; }
+.pm-esc-msg[data-tipo="aviso"] { color: #FCD34D; }
+.pm-esc-msg[data-tipo="error"] { color: #fff; font-size: 16px; }
+
+/* Modo foto: sin visor; mensaje + botón al centro de la pantalla */
+.pm-esc.modo-foto .pm-esc-visor { display: none; }
+.pm-esc.modo-foto .pm-esc-pie { margin: auto 0; }
+.pm-esc-foto-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    height: 54px; padding: 0 24px; border: 0; border-radius: 15px; cursor: pointer;
+    background: var(--indigo); color: #fff; font: inherit; font-size: 16px; font-weight: 600;
+    transition: filter .15s;
+}
+.pm-esc-foto-btn[hidden] { display: none; }
+.pm-esc-foto-btn:hover { filter: brightness(1.08); }
+.pm-esc-foto-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* La entrada de archivo no se ve; va transparente en lugar de display:none porque algunos navegadores (Safari en
+   iPhone) no abren la cámara desde una entrada con display:none */
+.pm-esc-archivo { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

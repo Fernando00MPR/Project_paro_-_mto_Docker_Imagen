@@ -106,3 +106,5 @@ from .documentacion import (
     mover_carpeta,
     mover_documento,
 )
+
+from .qr import qr_tarea, qr_imprimir

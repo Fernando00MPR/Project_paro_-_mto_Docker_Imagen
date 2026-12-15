@@ -1,0 +1,155 @@
+{% extends 'menu_app/base_menu.html' %}
+{% load i18n static %}
+{% block title %}{% trans "Etiquetas QR" %}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="{% static 'mto_app/css/qr/qr_imprimir.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+{% endblock %}
+{% block content %}
+{% include 'menu_app/_no_disponible_movil.html' %}
+
+{% comment %}
+    Etiquetas QR de las tareas activas del área (mto_app/views/qr.py › qr_imprimir). Se llega desde
+    Plan › Opciones › Imprimir etiquetas QR. Cada etiqueta lleva el QR que abre la pantalla qr_tarea.
+    En pantalla: tarjetas para elegir cuáles imprimir, agrupadas por locación, con buscador, filtros (locación, tipo),
+    diseño (A · Horizontal, B · Vertical, C · Compacta) y tamaño; abajo, la barra fija con Vista previa e Imprimir. La
+    hoja que se imprime (#qri-hoja: carta, en blanco y negro, recortando por la orilla de cada etiqueta) la arma
+    qr_imprimir.js con las seleccionadas que se ven. Diseños y tamaños: DISENOS_ETIQUETA de la vista.
+    Estilos: mto_app/css/qr/qr_imprimir.css · lógica: mto_app/js/qr/qr_imprimir.js. Escritorio solamente.
+{% endcomment %}
+<div class="qri" id="qri"
+     data-txt-cuenta="{% trans '{n} de {total} seleccionadas' %}"
+     data-txt-etq-una="{% trans '1 etiqueta' %}"
+     data-txt-etq-varias="{% trans '{n} etiquetas' %}"
+     data-txt-hoja-una="{% trans '1 hoja carta' %}"
+     data-txt-hoja-varias="{% trans '{n} hojas carta' %}"
+     data-txt-resumen-una="{% trans '{etiquetas} seleccionada · {hojas} · {tamano}' %}"
+     data-txt-resumen-varias="{% trans '{etiquetas} seleccionadas · {hojas} · {tamano}' %}"
+     data-txt-ninguna="{% trans 'Ninguna etiqueta seleccionada' %}"
+     data-txt-previa="{% trans 'Vista previa' %}"
+     data-txt-volver="{% trans 'Volver a la selección' %}"
+     data-txt-codigo="{% trans 'Código {c}' %}"
+     data-txt-escanea="{% trans 'Escanea para registrar' %}"
+     data-disenos="{{ disenos_json }}">
+
+    <!-- ── Encabezado: ← al Plan, título e idioma (42 px) ── -->
+    <div class="qri-head">
+        <a class="qri-volver" href="{{ url_plan }}" aria-label="{% trans 'Volver al Plan' %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </a>
+        <div class="qri-head-txt">
+            <span class="qri-ruta">{% trans "Plan de mantenimiento" %}</span>
+            <h1>{% trans "Etiquetas QR" %}</h1>
+        </div>
+        <div class="qri-head-acc">{% include 'menu_app/_language_selector.html' %}</div>
+    </div>
+
+    {% if host_local %}
+        <div class="qri-aviso" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>
+            <p><strong>{% blocktrans with h=host %}Estás en {{ h }}.{% endblocktrans %}</strong> {% trans "Los QR llevarán esta dirección y no abrirán en los celulares de la planta. Imprime desde el sistema en producción." %}</p>
+        </div>
+    {% endif %}
+
+    {% if total %}
+    <!-- ── Buscador, filtros, diseño, tamaño y selección ── -->
+    <div class="qri-barra">
+        <label class="qri-buscar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="qri-q" autocomplete="off"
+                   placeholder="{% trans 'Buscar rutina, código, equipo o locación' %}"
+                   aria-label="{% trans 'Buscar etiquetas' %}">
+        </label>
+        {% comment %}
+            Filtros con el FilterSelect de la app (mto_app/_filter_select.html), sin name: no recargan la página;
+            qr_imprimir.js escucha "fs:cambio", pone el texto elegido y filtra las tarjetas (o cambia diseño/tamaño).
+            Hay un FilterSelect de tamaño por diseño (cada diseño tiene sus tamaños); solo se ve el del diseño elegido.
+        {% endcomment %}
+        {% include 'mto_app/_filter_select.html' with fs_id='qri-fs-loc' label=_("Locación") icono='pin' todas_label=_("Todas las locaciones") todas_meta=total opciones=opciones_loc %}
+        {% include 'mto_app/_filter_select.html' with fs_id='qri-fs-tipo' label=_("Tipo") icono='etiqueta' todas_label=_("Todos los tipos") todas_meta=total opciones=opciones_tipo %}
+        {% include 'mto_app/_filter_select.html' with fs_id='qri-fs-diseno' label=_("Diseño") icono='plantilla' valor=diseno_inicial valor_label=diseno_label sin_todas=True opciones=opciones_diseno %}
+        {% for d in disenos %}
+            <div class="qri-tam" data-diseno="{{ d.clave }}"{% if not forloop.first %} hidden{% endif %}>
+                {% include 'mto_app/_filter_select.html' with fs_id=d.fs_id label=_("Tamaño") icono='regla' valor=d.inicial valor_label=d.inicial_label sin_todas=True opciones=d.opciones %}
+            </div>
+        {% endfor %}
+        <div class="qri-selec">
+            <span class="qri-cuenta" id="qri-cuenta" aria-live="polite"></span>
+            <button type="button" class="qri-link" id="qri-todas">{% trans "Seleccionar todas" %}</button>
+            <button type="button" class="qri-link gris" id="qri-ninguna">{% trans "Ninguna" %}</button>
+        </div>
+    </div>
+
+    <!-- ── Tarjetas por locación (clic: elegir; Shift + clic: un rango) ── -->
+    <div class="qri-grupos" id="qri-grupos">
+        {% for g in grupos %}
+            <section class="qri-grupo" data-grupo="{{ forloop.counter }}" data-loc="{{ g.locacion }}" aria-labelledby="qri-g{{ forloop.counter }}">
+                <div class="qri-grupo-cab">
+                    <button type="button" class="qri-gchk" role="checkbox" aria-checked="true"
+                            aria-label="{% blocktrans with l=g.locacion|default:_('Sin locación') %}Seleccionar las etiquetas de {{ l }}{% endblocktrans %}">
+                        <svg class="qri-ok" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                        <svg class="qri-mixto" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
+                    </button>
+                    <h2 id="qri-g{{ forloop.counter }}">{{ g.locacion|default:_("Sin locación") }}</h2>
+                    <span class="qri-gcuenta"></span>
+                </div>
+                <div class="qri-grid">
+                    {% for e in g.etiquetas %}
+                        <article class="qri-et" role="checkbox" aria-checked="true" tabindex="0"
+                                data-buscar="{{ e.buscar }}" data-tipo="{{ e.tipo }}"
+                                aria-label="{% blocktrans with r=e.plan.rutina c=e.plan.codigo %}Imprimir la etiqueta de {{ r }} · {{ c }}{% endblocktrans %}">
+                            <div class="qri-et-top">
+                                <span class="qri-chk" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                                <span class="qri-rutina">{{ e.plan.rutina|default:"—" }}</span>
+                                <span class="qri-chip">{{ e.plan.codigo }}</span>
+                            </div>
+                            <div class="qri-et-cuerpo">
+                                <span class="qri-qr">{{ e.svg }}</span>
+                                <template class="qri-qr-q">{{ e.svg_q }}</template>{% comment %}QR con corrección alta, para los tamaños chicos{% endcomment %}
+                                <div class="qri-eq">
+                                    <span class="qri-eq-lab">{% trans "Equipo" %}</span>
+                                    <span class="qri-eq-nom">{{ e.plan.nombre_equipo|default:"—" }}</span>
+                                </div>
+                            </div>
+                            <div class="qri-et-pie">
+                                <span class="qri-loc"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span class="qri-loc-nom">{{ e.plan.locacion|default:"—" }}</span></span>
+                                <span class="qri-area">{{ area.nombre }}</span>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endfor %}
+        <p class="qri-sinres" id="qri-sinres" hidden>{% trans "Ninguna tarea coincide con la búsqueda." %}</p>
+    </div>
+
+    <!-- ── Vista previa a tamaño real (también es lo único que sale al imprimir) ── -->
+    <section class="qri-previa" id="qri-previa" hidden aria-labelledby="qri-previa-t">
+        <h2 id="qri-previa-t">{% trans "Vista previa a tamaño real" %}</h2>
+        <p>{% trans "Así salen en la hoja carta; recórtalas por la orilla de cada una." %}</p>
+        <div class="qri-papel"><div class="qri-hoja" id="qri-hoja"></div></div>
+    </section>
+
+    <!-- ── Barra fija de impresión ── -->
+    <div class="qri-pie">
+        <p class="qri-resumen" id="qri-resumen" aria-live="polite"></p>
+        <button type="button" class="qri-pie-sec" id="qri-previa-btn">{% trans "Vista previa" %}</button>
+        <button type="button" class="qri-pie-pri" id="qri-imprimir">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>
+            {% trans "Imprimir" %}
+        </button>
+    </div>
+
+    {% else %}
+        <div class="qri-vacio">
+            {% if area %}{% trans "Esta área no tiene tareas activas en el Plan." %}{% else %}{% trans "No tienes áreas asignadas en el Plan de mantenimiento." %}{% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'mto_app/js/filter_select.js' %}" defer></script>
+<script src="{% static 'mto_app/js/qr/qr_imprimir.js' %}" defer></script>
+{% endblock %}

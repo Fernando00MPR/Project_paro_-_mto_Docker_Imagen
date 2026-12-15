@@ -1,0 +1,37 @@
+{% load i18n static %}
+{% comment %}
+    Escáner de etiquetas QR (mto_app/js/qr/escaner_qr.js, estilos en mto_app/css/qr/escaner_qr.css). Se abre con cualquier
+    botón que tenga data-abrir-escaner. Se incluye en el Plan (botón Escanear del celular) y en la pantalla de la
+    etiqueta escaneada (qr_tarea).
+    En vivo (https + Chrome en Android): visor de la cámara. Si no se puede (http, iPhone, PC): abre la cámara del
+    celular con #pm-esc-foto y lee la foto con jsQR (mto_app/vendor/jsqr/, licencia Apache-2.0).
+{% endcomment %}
+<div class="pm-esc" id="pm-esc" hidden role="dialog" aria-modal="true" aria-labelledby="pm-esc-titulo"
+     data-url-qr="{% url 'mto:qr_tarea' %}"
+     data-url-lector="{% static 'mto_app/vendor/jsqr/jsQR.js' %}"
+     data-txt-apunta="{% trans 'Apunta la cámara al QR de la etiqueta' %}"
+     data-txt-abriendo="{% trans 'Abriendo la tarea' %}"
+     data-txt-ajeno="{% trans 'Este QR no es una etiqueta del Plan de mantenimiento' %}"
+     data-txt-permiso="{% trans 'No se pudo abrir la cámara. Permite el acceso a la cámara para este sitio en el navegador.' %}"
+     data-txt-foto="{% trans 'Toma una foto de la etiqueta para leer su QR.' %}"
+     data-txt-leyendo="{% trans 'Leyendo la etiqueta' %}"
+     data-txt-sin-qr="{% trans 'No se encontró el QR en la foto. Toma otra más de cerca, con buena luz y sin reflejos.' %}"
+     data-txt-falla-lector="{% trans 'No se pudo leer la foto. Revisa la conexión y vuelve a intentarlo.' %}">
+    <div class="pm-esc-top">
+        <h2 id="pm-esc-titulo">{% trans "Escanear etiqueta" %}</h2>
+        <button type="button" class="pm-esc-x" id="pm-esc-cerrar" aria-label="{% trans 'Cerrar' %}">&times;</button>
+    </div>
+    <div class="pm-esc-visor">
+        <video id="pm-esc-video" playsinline muted></video>
+        <span class="pm-esc-marco" aria-hidden="true"></span>
+    </div>
+    <div class="pm-esc-pie">
+        <p class="pm-esc-msg" id="pm-esc-msg" role="status" aria-live="polite"></p>
+        <button type="button" class="pm-esc-foto-btn" id="pm-esc-foto-btn" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            {% trans "Tomar foto de la etiqueta" %}
+        </button>
+    </div>
+</div>
+{% comment %} Fuera de #pm-esc (que está oculto): capture abre directo la cámara trasera del celular {% endcomment %}
+<input type="file" class="pm-esc-archivo" id="pm-esc-foto" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">

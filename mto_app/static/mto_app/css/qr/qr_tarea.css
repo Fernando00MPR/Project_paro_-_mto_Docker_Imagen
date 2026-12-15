@@ -1,0 +1,203 @@
+/* qr_tarea.css — Pantalla al escanear el QR de una tarea del Plan (mto_app/qr/qr_tarea.html).
+   Escritorio: encabezado + tarjeta centrada de 540 px con las acciones en fila.
+   Celular (≤1023 px): barra superior propia (✕ · título · idioma) en lugar de la del menú, contenido con scroll y
+   acciones fijas abajo. El primario es el de la app (var(--indigo*)) y respeta el modo oscuro.
+   El escáner de "Escanear otra etiqueta" tiene su propio CSS: mto_app/css/qr/escaner_qr.css. */
+
+.qr {
+    --qr-verde-lt: #E3F3E9; --qr-verde: #22663F;
+    --qr-ambar-lt: #FCEFD6; --qr-ambar: #8A5A08;
+    --qr-rojo-lt:  #FBE4E2; --qr-rojo:  #A8322A;
+    --qr-gris-lt:  #F0F1F6; --qr-gris:  #5E6175;
+    --qr-neutro:   #F5F5FA;                                   /* recuadro "No le toca" */
+    --qr-borde:    #E2E3EE;                                   /* tarjeta de OT, botones, recuadro neutro */
+    --qr-linea:    #ECEDF4;                                   /* bajo la etiqueta */
+    --qr-fila:     #F0F1F6;                                   /* entre los datos */
+    padding: 12px 0 40px;
+    display: flex; flex-direction: column; gap: 20px;
+    font-family: 'Lexend', 'DM Sans', system-ui, sans-serif; color: var(--text);
+}
+[data-theme="dark"] .qr {
+    --qr-verde-lt: rgba(52,211,153,.15); --qr-verde: #6EE7B7;
+    --qr-ambar-lt: rgba(217,119,6,.18);  --qr-ambar: #FCD34D;
+    --qr-rojo-lt:  rgba(217,83,79,.20);  --qr-rojo:  #F2A19C;
+    --qr-gris-lt:  rgba(255,255,255,.06); --qr-gris: var(--text-2);
+    --qr-neutro:   rgba(255,255,255,.04);
+    --qr-borde:    var(--border); --qr-linea: var(--border); --qr-fila: var(--border);
+}
+.qr-mono { font-family: 'JetBrains Mono', 'DM Mono', monospace; }
+.qr-num  { font-variant-numeric: tabular-nums; }
+.qr a, .qr button { font-family: inherit; }
+.qr :focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.qr-solo-cel { display: none; }
+
+/* ── Encabezado: título a la izquierda, selector de idioma de 40 px a la derecha ── */
+.qr-head { display: flex; align-items: flex-end; gap: 16px; }
+.qr-x { display: none; }                                      /* la ✕ solo en celular */
+.qr-head-txt { flex: 1; min-width: 0; }
+.qr-head h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; }
+.qr-head p  { margin: 4px 0 0; font-size: 14px; color: var(--qr-gris); }
+.qr-head-acc { display: flex; align-items: center; --ls-h: 40px; }
+
+/* ── Tarjeta ── */
+.qr-tarj {
+    width: 100%; max-width: 540px; margin: 0 auto; box-sizing: border-box;
+    background: var(--white); border: 1px solid var(--qr-borde); border-radius: 22px;
+    box-shadow: 0 8px 28px rgba(30,32,51,.06);
+}
+
+/* La etiqueta leída: rutina grande y, a la derecha, el código */
+.qr-etq { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid var(--qr-linea); }
+.qr-ico {
+    width: 48px; height: 48px; flex: none; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    background: var(--indigo-lt); color: var(--indigo);
+}
+.qr-etq-txt { flex: 1; min-width: 0; }
+.qr-leida { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; font-weight: 600; color: var(--indigo); }
+.qr-leida svg { flex: none; }
+.qr-rutina { margin-top: 2px; font-size: 22px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.qr-etq-cod { flex: none; text-align: right; }
+.qr-etq-cod span { display: block; font-size: 12px; color: var(--qr-gris); }
+.qr-etq-cod b { font-size: 13px; font-weight: 700; }
+
+.qr-cuerpo { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 18px; }
+
+/* ── Recuadro de estado (lo primero que se lee) ── */
+.qr-estado {
+    display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px solid transparent;
+}
+.qr-circ {
+    width: 42px; height: 42px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+}
+.qr-estado-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--qr-gris); }
+.qr-estado-txt strong { font-size: 16.5px; font-weight: 600; line-height: 1.3; color: var(--text); }
+.qr-estado-txt b { font-weight: 700; color: var(--text); }
+
+.qr-estado.ok     { background: var(--indigo-lt); border-color: color-mix(in srgb, var(--indigo) 28%, transparent); }
+.qr-estado.ok .qr-circ { background: var(--indigo); color: #fff; }
+.qr-estado.ok strong   { color: var(--indigo-dk); }
+.qr-estado.neutro { background: var(--qr-neutro); border-color: var(--qr-borde); }
+.qr-estado.neutro .qr-circ { background: var(--white); border: 1px solid var(--qr-borde); color: var(--qr-gris); }
+/* Ícono con var(--white): blanco en claro y oscuro sobre el rosa/ámbar claro del modo oscuro */
+.qr-estado.rojo   { background: var(--qr-rojo-lt); border-color: color-mix(in srgb, var(--qr-rojo) 22%, transparent); }
+.qr-estado.rojo .qr-circ { background: var(--qr-rojo); color: var(--white); }
+.qr-estado.rojo .qr-estado-txt, .qr-estado.rojo strong { color: var(--qr-rojo); }
+.qr-estado.ambar  { background: var(--qr-ambar-lt); border-color: color-mix(in srgb, var(--qr-ambar) 22%, transparent); }
+.qr-estado.ambar .qr-circ { background: var(--qr-ambar); color: var(--white); }
+.qr-estado.ambar .qr-estado-txt, .qr-estado.ambar strong { color: var(--qr-ambar); }
+
+/* Chip de estatus de la OT (como en el Cronograma) */
+.qr-chip {
+    flex: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    background: var(--qr-ambar-lt); color: var(--qr-ambar);                 /* pendiente */
+}
+.qr-chip.programada   { background: var(--qr-gris-lt);  color: var(--qr-gris); }
+.qr-chip.completada   { background: var(--qr-verde-lt); color: var(--qr-verde); }
+.qr-chip.cancelada    { background: var(--qr-gris-lt);  color: var(--qr-gris); }
+.qr-chip.reagendada   { background: var(--indigo-lt);   color: var(--indigo-dk); }
+.qr-chip.no_realizada { background: var(--qr-rojo-lt);  color: var(--qr-rojo); }
+
+/* ── La actividad ── */
+.qr-act-t    { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.qr-act-area { margin-top: 2px; font-size: 13px; color: var(--qr-gris); }
+.qr-datos { margin: 10px 0 0; }
+.qr-datos > div {
+    display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: baseline;
+    padding: 10px 0; border-top: 1px solid var(--qr-fila);
+}
+.qr-datos > div:last-child { padding-bottom: 0; }
+.qr-datos dt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--qr-gris); }
+.qr-datos dt svg { flex: none; }
+.qr-datos dd { margin: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+
+/* ── La orden de trabajo ── */
+.qr-ot {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border: 1px solid var(--qr-borde); border-radius: 15px;
+}
+.qr-ot-txt { flex: 1; min-width: 0; }
+.qr-ot-t   { font-size: 12px; color: var(--qr-gris); }
+.qr-ot-num { margin: 2px 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.qr-ot-sem { font-size: 12px; color: var(--qr-gris); }
+.qr-ot-sem b { font-weight: 600; color: var(--text); }
+
+/* ── Acciones ── */
+.qr-acc-fila { display: flex; gap: 10px; }
+.qr-btn-pri, .qr-btn-sec {
+    height: 52px; border-radius: 14px; box-sizing: border-box; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: filter .15s, border-color .15s, color .15s, background .15s;
+}
+.qr-btn-pri { flex: 1; padding: 0 18px; border: 0; background: var(--indigo); color: #fff; font-size: 16px; font-weight: 600; }
+.qr-btn-pri:hover { filter: brightness(.94); }
+.qr-btn-sec {
+    flex: none; padding: 0 22px; background: var(--white); color: var(--text);
+    border: 1px solid var(--qr-borde); font-size: 15px; font-weight: 600;
+}
+.qr-btn-sec:hover { border-color: var(--indigo); color: var(--indigo); }
+.qr-enlaces { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.qr-enlace {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 6px;
+    font-size: 14.5px; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 3px;
+    text-align: center;
+}
+.qr-enlace:hover { color: var(--indigo); }
+
+/* ── Celular ── */
+@media (max-width: 1023px) {
+    /* La barra del menú no se usa aquí: esta pantalla trae la suya (✕ al Plan del área) */
+    .topbar-movil { display: none !important; }
+    .qr-solo-esc { display: none; }
+    .qr-solo-cel { display: inline; }
+
+    /* Espacio al final para que la barra de acciones fija no tape el contenido */
+    .qr { padding: 0 0 calc(190px + env(safe-area-inset-bottom)); gap: 14px; }
+
+    /* Barra superior: ✕ 40 px · título centrado · idioma 40 px compacto */
+    .qr-head {
+        position: sticky; top: 0; z-index: 30;
+        display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 8px;
+        margin: 0 -16px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #F5F5FA;
+    }
+    [data-theme="dark"] .qr-head { background: var(--surface); }
+    .qr-x {
+        display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; box-sizing: border-box;
+        border-radius: 50%; border: 1px solid var(--qr-borde); background: var(--white); color: var(--text);
+        transition: background .15s, color .15s, border-color .15s;
+    }
+    .qr-x:hover { background: #EF4444; border-color: #EF4444; color: #fff; }
+    .qr-head h1 { font-size: 16px; text-align: center; }
+    .qr-head p { display: none; }
+    .qr-head-acc .ls { --ls-w-es: 70px; --ls-w-en: 64px; }
+    .qr-head-acc .ls-op { font-size: 12.5px; }
+    .qr-head-acc .ls-globo { display: none; }
+
+    /* Sin tarjeta: la etiqueta va directo sobre el fondo */
+    .qr-tarj { max-width: none; background: none; border: 0; border-radius: 0; box-shadow: none; }
+    .qr-etq { padding: 4px 0 0; border-bottom: 0; gap: 12px; }
+    .qr-ico { width: 44px; height: 44px; border-radius: 13px; }
+    .qr-rutina { font-size: 20px; }
+    .qr-cuerpo { padding: 14px 0 0; gap: 12px; }
+
+    /* La actividad en tarjeta blanca; etiqueta arriba y valor abajo */
+    .qr-act { background: var(--white); border: 1px solid var(--qr-borde); border-radius: 16px; padding: 14px 16px 12px; }
+    .qr-act-t { font-size: 15px; }
+    .qr-datos > div { grid-template-columns: 1fr; gap: 2px; }
+    .qr-datos dt { font-size: 12px; }
+    .qr-datos dd { padding-left: 24px; }
+    .qr-ot { background: var(--white); border-radius: 16px; }
+
+    /* Acciones fijas abajo, respetando el área segura */
+    .qr-acc {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+        background: var(--white); border-top: 1px solid var(--qr-borde);
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+    .qr-acc-fila { flex-direction: column; gap: 0; }
+    .qr-btn-pri { flex: none; width: 100%; height: 54px; border-radius: 15px; }
+    .qr-btn-sec { width: 100%; height: 46px; border: 0; background: none; color: var(--qr-gris); }
+    .qr-btn-sec:hover { color: var(--text); }
+    .qr-acc.con-enlaces .qr-cancelar { display: none; }           /* con enlaces, el enlace es la acción secundaria */
+    .qr-enlaces { margin-top: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: 16px; row-gap: 0; }
+    .qr-enlace { min-height: 46px; font-size: 15px; }
+}

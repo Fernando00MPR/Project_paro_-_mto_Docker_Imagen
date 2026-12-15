@@ -1,0 +1,199 @@
+/* Perfil de usuario (#modal-usuario), su sección «Color de la app» (spec 37-c) + modal «Qué puedo hacer en la app» (#modal-funciones), spec 37-b.
+   Marcado: menu_app/base_menu.html y menu_app/_funciones_app.html · lógica: menu_app/js/perfil_funciones.js */
+
+/* ── Encabezado del perfil: avatar, nombre y «Rol · Área» ── */
+.pu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.pu-avatar {
+    width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+    background: var(--indigo); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700;
+}
+.pu-head-txt { flex: 1; min-width: 0; }
+.pu-nombre { font-size: 18px; font-weight: 600; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; }
+.pu-rol { font-size: 13px; color: #5E6175; margin-top: 2px; }
+[data-theme="dark"] .pu-rol { color: var(--text-2); }
+
+/* ── Filas del perfil (Cambiar contraseña, Qué puedo hacer…, Cerrar sesión) ── */
+.pu-fila {
+    display: flex; align-items: center; gap: 12px; width: 100%; height: 50px; padding: 0 14px;
+    border: 1px solid #E2E3EE; border-radius: 12px; background: transparent; box-sizing: border-box;
+    color: var(--text); font-family: inherit; font-size: 15px; text-align: left; cursor: pointer;
+    margin-bottom: 8px; transition: background .15s;
+}
+.pu-fila:hover { background: #F7F8FE; }
+.pu-fila:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.pu-fila svg { flex-shrink: 0; }
+.pu-fila-txt { flex: 1; }
+.pu-fila-flecha { color: #9A9CAE; font-size: 20px; line-height: 1; }
+.pu-fila.salir { color: var(--red); margin-bottom: 0; }
+[data-theme="dark"] .pu-fila,
+[data-theme="dark"] .pu-color { border-color: var(--border); }
+[data-theme="dark"] .pu-fila:hover { background: var(--indigo-lt); }
+
+/* ── Color de la app (spec 37-c): 5 círculos (radiogroup); cada uno lleva su color en --c (style del botón) ── */
+.pu-color { padding: 16px 18px 18px; border: 1px solid #E2E3EE; border-radius: 12px; background: var(--white); margin-bottom: 8px; }
+.pu-color-t { font-size: 16px; font-weight: 500; color: #1E2033; line-height: 1.3; }
+.pu-color-d { margin-top: 2px; font-size: 13px; color: #5E6175; line-height: 1.4; }
+
+.pu-colores { margin-top: 16px; }
+.pu-colores-fila { display: flex; justify-content: space-between; }
+.pu-col {
+    flex: 0 1 64px; min-width: 0; padding: 4px 0 0; border: 0; border-radius: 10px; background: transparent;
+    display: flex; flex-direction: column; align-items: center; gap: 7px; font-family: inherit; cursor: pointer;
+}
+.pu-col:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.pu-col-circ {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--c);
+    display: flex; align-items: center; justify-content: center; transition: transform .12s;
+}
+.pu-col:hover .pu-col-circ { transform: scale(1.06); }
+.pu-col-ok { display: none; }
+.pu-col[aria-checked="true"] .pu-col-circ { box-shadow: 0 0 0 3px var(--white), 0 0 0 5px var(--c); }
+.pu-col[aria-checked="true"] .pu-col-ok { display: block; }
+.pu-col-n { font-size: 12px; color: #5E6175; line-height: 1.3; }
+.pu-col[aria-checked="true"] .pu-col-n { color: #1E2033; font-weight: 600; }
+
+/* «Personalizado»: fila debajo de los círculos; arcoíris hasta que se elige un color, luego ese color (--c, lo pone el JS) */
+.pu-perso-fila { position: relative; margin-top: 14px; }
+.pu-perso {
+    width: 100%; height: 52px; padding: 0 14px 0 12px; display: flex; align-items: center; gap: 12px;
+    border: 1px solid #E2E3EE; border-radius: 12px; background: transparent;
+    font-family: inherit; text-align: left; cursor: pointer; transition: background .15s;
+}
+.pu-perso:hover { background: #F7F8FE; }
+.pu-perso:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.pu-perso .pu-col-circ {
+    width: 32px; height: 32px; flex: none;
+    background: conic-gradient(#EF4444, #F59E0B, #22C55E, #06B6D4, #6366F1, #EC4899, #EF4444);
+}
+.pu-perso.con-color .pu-col-circ { background: var(--c); }
+.pu-perso:hover .pu-col-circ { transform: scale(1.06); }
+.pu-perso[aria-checked="true"] .pu-col-circ { box-shadow: 0 0 0 2px var(--white), 0 0 0 4px var(--c); }
+.pu-perso[aria-checked="true"] .pu-col-ok { display: block; }
+.pu-perso-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.pu-perso-n { font-size: 14px; color: #1E2033; }
+.pu-perso[aria-checked="true"] .pu-perso-n { font-weight: 600; }
+.pu-perso-hex { font-size: 12px; color: #5E6175; }
+.pu-perso.con-color .pu-perso-hex { font-family: 'DM Mono', monospace; }
+.pu-perso-lapiz { flex: none; color: #9A9CAE; }
+
+/* El selector de color del navegador se abre desde el botón; el input queda invisible debajo del círculo */
+.pu-perso-input {
+    position: absolute; left: 12px; top: 10px; width: 32px; height: 32px;
+    opacity: 0; pointer-events: none; border: 0; padding: 0;
+}
+[data-theme="dark"] .pu-color-t,
+[data-theme="dark"] .pu-col[aria-checked="true"] .pu-col-n,
+[data-theme="dark"] .pu-perso-n { color: var(--text); }
+[data-theme="dark"] .pu-color-d,
+[data-theme="dark"] .pu-col-n,
+[data-theme="dark"] .pu-perso-hex { color: var(--text-2); }
+[data-theme="dark"] .pu-perso { border-color: var(--border); }
+[data-theme="dark"] .pu-perso:hover { background: var(--indigo-lt); }
+
+/* Celular de menos de 360 px: círculos de 40 */
+@media (max-width: 359px) {
+    .pu-col-circ { width: 40px; height: 40px; }
+}
+
+/* ── Modal «Qué puedo hacer en la app» (encima del perfil, z-index 8000) ── */
+.fa-fondo {
+    position: fixed; inset: 0; z-index: 8100; background: rgba(30, 32, 51, .35);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.fa-fondo[hidden] { display: none; }
+.fa-caja {
+    width: 560px; max-width: 100%; max-height: calc(100vh - 120px);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--white); border-radius: 20px; box-shadow: 0 24px 64px rgba(30, 32, 51, .32);
+}
+
+.fa-head { display: flex; align-items: flex-start; gap: 10px; padding: 18px 20px 12px; flex-shrink: 0; }
+.fa-volver {
+    width: 34px; height: 34px; border-radius: 9px; border: 1px solid #E2E3EE; background: transparent;
+    color: var(--text); cursor: pointer; flex-shrink: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center; transition: background .15s;
+}
+.fa-volver:hover { background: #F7F8FE; }
+.fa-head-txt { flex: 1; min-width: 0; padding-top: 1px; }
+.fa-head h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); line-height: 1.3; }
+.fa-head p { margin: 2px 0 0; font-size: 13px; color: #5E6175; }
+.fa-x {
+    width: 28px; height: 28px; border-radius: 6px; border: none; background: transparent;
+    color: #8a8a96; cursor: pointer; font-size: 15px; line-height: 1; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+}
+.fa-x:hover { background: #EF4444; color: #fff; }
+
+.fa-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 20px 18px; }
+
+/* Módulo (cabecera plegable) */
+.fa-mod + .fa-mod { margin-top: 10px; }
+.fa-mod-h { margin: 0; }
+.fa-mod-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: none; border-radius: 9px;
+    background: transparent; font-family: inherit; text-align: left; cursor: pointer; transition: background .15s;
+}
+.fa-mod-btn[aria-expanded="true"] { background: #FAFBFE; }
+.fa-mod-btn:hover { background: #F7F8FE; }
+.fa-mod-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.fa-ico { width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.fa-ico.alerta  { background: #FBE4E2; color: #A8322A; }
+.fa-ico.llave   { background: #EBEFFD; color: #2C44A8; }
+.fa-ico.engrane { background: #FCEFD6; color: #8A5A08; }
+.fa-mod-nombre { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text); }
+.fa-mod-n { font-size: 12px; color: #9A9CAE; margin-left: auto; white-space: nowrap; }
+.fa-chev { color: #9A9CAE; flex-shrink: 0; transition: transform .2s; }
+.fa-mod-btn[aria-expanded="true"] .fa-chev { transform: rotate(180deg); }
+
+/* Funciones */
+.fa-lista { list-style: none; margin: 4px 0 0; padding: 0 8px; }
+.fa-lista[hidden] { display: none; }
+.fa-fn { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #F2F3F8; }
+.fa-fn:last-child { border-bottom: none; }
+.fa-check {
+    width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; margin-top: 1px;
+    background: #E3F3E9; color: #22663F; display: flex; align-items: center; justify-content: center;
+}
+.fa-fn-txt { flex: 1; min-width: 0; line-height: 1.45; }
+.fa-fn-t { margin: 0; font-size: 14px; font-weight: 500; color: #1E2033; }
+.fa-fn-d { margin: 1px 0 0; font-size: 12px; color: #5E6175; }
+.fa-acc { list-style: none; margin: 4px 0 0; padding: 0; }
+.fa-acc li { position: relative; padding-left: 13px; font-size: 12.5px; color: #5E6175; line-height: 1.45; }
+.fa-acc li::before {
+    content: ''; position: absolute; left: 1px; top: .6em;
+    width: 5px; height: 5px; border-radius: 50%; background: #9AA6DD;
+}
+
+.fa-pie {
+    flex-shrink: 0; display: flex; justify-content: flex-end; padding: 12px 20px;
+    background: #FAFBFE; border-top: 1px solid #ECEDF4;
+}
+.fa-cerrar-btn {
+    height: 38px; padding: 0 18px; border-radius: 10px; border: 1px solid #E2E3EE; background: transparent;
+    color: var(--text); font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s;
+}
+.fa-cerrar-btn:hover { background: #F7F8FE; }
+
+/* Modo oscuro: los tonos claros fijos pasan a las variables del tema */
+[data-theme="dark"] .fa-head p,
+[data-theme="dark"] .fa-fn-d,
+[data-theme="dark"] .fa-acc li { color: var(--text-2); }
+[data-theme="dark"] .fa-fn-t { color: var(--text); }
+[data-theme="dark"] .fa-fn { border-bottom-color: var(--border); }
+[data-theme="dark"] .fa-fn:last-child { border-bottom: none; }
+[data-theme="dark"] .fa-volver,
+[data-theme="dark"] .fa-cerrar-btn { border-color: var(--border); }
+[data-theme="dark"] .fa-mod-btn[aria-expanded="true"],
+[data-theme="dark"] .fa-pie { background: var(--surface); }
+[data-theme="dark"] .fa-pie { border-top-color: var(--border); }
+[data-theme="dark"] .fa-volver:hover,
+[data-theme="dark"] .fa-cerrar-btn:hover,
+[data-theme="dark"] .fa-mod-btn:hover { background: var(--indigo-lt); }
+
+/* Celular: pantalla completa */
+@media (max-width: 767px) {
+    .fa-fondo { padding: 0; }
+    .fa-caja { width: 100%; height: 100%; max-height: none; border-radius: 0; }
+}

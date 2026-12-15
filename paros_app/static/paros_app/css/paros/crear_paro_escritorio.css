@@ -1,0 +1,497 @@
+/* crear_paro_escritorio.css — "Registrar nuevo paro" en escritorio (≥1024 px), rediseño 1D-e.
+   Debajo de 1024 px se oculta .rp y queda el formulario de siempre (.rp-movil), sin cambios.
+   El primario es var(--indigo) (sigue el acento del usuario); los tonos 25/50/200 se sacan con color-mix. */
+
+@media (max-width: 1023px) { .rp { display: none !important; } }
+@media (min-width: 1024px) { .rp-movil { display: none !important; } }
+
+/* ── Tokens (claro / oscuro) ── */
+.rp {
+    --rp-borde: #E2E3EE; --rp-borde-ok: #D5D8E6; --rp-gris: #9A9CAE; --rp-texto-2: #5E6175; --rp-oscuro: #1E2033;
+    --rp-p25: color-mix(in srgb, var(--indigo) 4%, var(--white));
+    --rp-p50: color-mix(in srgb, var(--indigo) 10%, var(--white));
+    --rp-p200: color-mix(in srgb, var(--indigo) 30%, var(--white));
+    --rp-seg: #F5F5FA; --rp-pie: #FAFBFE; --rp-linea: #F0F1F6; --rp-pista: #ECEDF4;
+    --rp-ok-bg: #E3F3E9; --rp-ok: #22663F; --rp-ok-ico: #2E8B57;
+    --rp-amb-bg: #FCEFD6; --rp-amb: #8A5A08; --rp-amb-punto: #D9A23B;
+    --rp-rojo: #D9534F;
+    max-width: 1180px; margin: 0 auto; color: var(--rp-oscuro);
+}
+[data-theme="dark"] .rp {
+    --rp-borde: var(--border); --rp-borde-ok: rgba(255, 255, 255, .16); --rp-gris: #7F8198; --rp-texto-2: var(--text-2); --rp-oscuro: var(--text);
+    --rp-p25: color-mix(in srgb, var(--indigo) 6%, var(--white));
+    --rp-p50: color-mix(in srgb, var(--indigo) 14%, var(--white));
+    --rp-p200: color-mix(in srgb, var(--indigo) 40%, var(--white));
+    --rp-seg: rgba(255, 255, 255, .05); --rp-pie: rgba(255, 255, 255, .02); --rp-linea: rgba(255, 255, 255, .06); --rp-pista: rgba(255, 255, 255, .08);
+    --rp-ok-bg: rgba(46, 139, 87, .18); --rp-ok: #5FCB8C; --rp-ok-ico: #4FB97E;
+    --rp-amb-bg: rgba(217, 162, 59, .18); --rp-amb: #E8B65A; --rp-amb-punto: #D9A23B;
+    --rp-rojo: #E5625D;
+}
+.rp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rp-mono { font-family: 'JetBrains Mono', 'DM Mono', monospace; }
+.rp button:focus-visible, .rp select:focus-visible, .rp [role="listbox"]:focus-visible {
+    outline: 2px solid var(--indigo); outline-offset: 2px;
+}
+
+/* ── Encabezado: ← · "Paros / Registrar nuevo paro" · nota + idioma (todo a 40 px) ── */
+.rp-head { display: flex; align-items: center; gap: 14px; }
+.rp-volver {
+    width: 40px; height: 40px; flex: none; border-radius: 11px; border: 1px solid var(--rp-borde);
+    background: var(--white); color: var(--rp-texto-2); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: border-color .15s, color .15s;
+}
+.rp-volver:hover { border-color: var(--indigo); color: var(--indigo); }
+.rp-head-textos { min-width: 0; }
+.rp-head-mod { font-size: 13px; color: var(--rp-gris); }
+.rp-titulo { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--rp-oscuro); }
+.rp-head-der { margin-left: auto; display: flex; align-items: center; gap: 16px; --ls-h: 40px; }
+.rp-nota { margin: 0; font-size: 13px; color: var(--rp-texto-2); }
+.rp-req { color: var(--rp-rojo); }
+
+/* ── Grid: tarjetas a la izquierda, Resumen fijo a la derecha ── */
+.rp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; margin-top: 24px; align-items: start; }
+.rp-secciones { display: grid; gap: 16px; min-width: 0; }
+.rp-card { background: var(--white); border: 1px solid var(--rp-borde); border-radius: 16px; padding: 20px 24px 22px; }
+.rp-card-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.rp-num {
+    width: 28px; height: 28px; flex: none; border-radius: 9px; background: var(--rp-p50); color: var(--indigo-dk);
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.rp-card-tit { margin: 0; font-size: 16px; font-weight: 600; color: var(--rp-oscuro); }
+.rp-card-desc { margin: 1px 0 0; font-size: 12px; color: var(--rp-texto-2); }
+.rp-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 18px; }
+.rp-campo { min-width: 0; }
+.rp-ancho { grid-column: 1 / -1; }
+
+/* ── Etiquetas, ayudas y errores ── */
+.rp-lbl { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--rp-oscuro); }
+.rp-lbl-nota { font-weight: 400; color: var(--rp-gris); }
+.rp-ayuda { margin: 6px 0 0; font-size: 12px; color: var(--rp-gris); }
+.rp-error { margin: 6px 0 0; font-size: 12px; color: var(--rp-rojo); }
+.rp-cuenta { text-align: right; }
+
+/* ── Controles: 44 px, radio 10; con valor el borde se oscurece; en foco, primario + anillo ── */
+.rp-ctl, .rp .dp-control {
+    width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px;
+    border: 1px solid var(--rp-borde); border-radius: 10px; background: var(--white);
+    font: inherit; font-size: 14px; color: var(--rp-oscuro);
+    transition: border-color .15s, box-shadow .15s;
+}
+.rp-ctl.rp-lleno, .rp .rp-lleno .dp-control { border-color: var(--rp-borde-ok); }
+.rp-ctl:focus, .rp-ctl:focus-within, .rp .dp-control.dp-abierto, .rp .dp-control:focus-visible,
+.rp-hora-btn[aria-expanded="true"] {
+    outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px var(--rp-p50);
+}
+.rp-con-error .rp-ctl, .rp-con-error .dp-control, .rp-con-error .rp-seg { border-color: var(--rp-rojo); }
+.rp .dp-text { flex: 1; font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: 14px; }
+.rp .dp-icon { color: var(--rp-texto-2); }
+.rp-tag {
+    flex: none; padding: 2px 7px; border-radius: 8px; background: var(--rp-p50); color: var(--indigo-dk);
+    font-size: 11px; font-weight: 600; line-height: 1.4;
+}
+.rp-tag[hidden] { display: none; }
+
+/* Select de área con flecha propia (claro / oscuro) */
+/* ── Área: selector del proyecto (FilterSelect, mto_app/filter_select.css) dentro del formulario ── */
+.rp-fs { min-width: 0; }
+.rp-fs .fs-ctl { height: auto; min-height: 44px; border-radius: 10px; }
+.rp-fs .fs-btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; border-radius: 9px; }
+.rp .rp-fs .fs-btn:focus-visible { outline: none; }                  /* el halo lo pone .fs-ctl */
+.rp-fs .fs-valor, .rp-fs .fs-nombre { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.rp-fs-vacio .fs-valor { font-weight: 400; color: var(--rp-gris); }  /* «Selecciona un área» */
+.rp-fs.rp-lleno:not(.fs-abierto) .fs-ctl { border-color: var(--rp-borde-ok); }
+.rp-con-error .rp-fs:not(.fs-abierto) .fs-ctl { border-color: var(--rp-rojo); }
+.rp-fs .fs-ctl:has(.fs-btn:focus-visible) { border-color: var(--fs-pri); }   /* el foco gana sobre «con valor» y error */
+
+/* ── Turno: control segmentado de 2 opciones ── */
+.rp-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--rp-seg); border: 1px solid transparent; box-sizing: border-box; }
+.rp-seg-op {
+    flex: 1; height: 34px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+    font: inherit; font-size: 14px; color: var(--rp-texto-2); transition: background .15s, color .15s;
+}
+.rp-seg-op:hover { color: var(--rp-oscuro); }
+.rp-seg-op[aria-checked="true"] { background: var(--white); color: var(--indigo); font-weight: 600; box-shadow: 0 1px 3px rgba(30, 32, 51, .14); }
+
+/* ── Hora de inicio: botón + selector de hora (popover) ── */
+.rp-hora-caja { position: relative; }
+.rp-hora-btn { display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; color: var(--rp-oscuro); }
+.rp-hora-btn svg { flex: none; color: var(--rp-texto-2); }
+.rp-hora-txt { flex: 1; }
+.rp-hp {
+    position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 320px; box-sizing: border-box;
+    background: var(--white); border: 1px solid var(--rp-borde); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 16px 36px rgba(30, 32, 51, .18);
+}
+.rp-hp[hidden] { display: none; }
+.rp-hp-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; }
+.rp-hp-tit { font-size: 13px; font-weight: 600; color: var(--rp-texto-2); }
+.rp-hp-valor { font-size: 26px; font-weight: 700; color: var(--rp-oscuro); }
+.rp-hp-cols { display: flex; align-items: center; gap: 8px; padding: 0 16px 14px; }
+.rp-hp-col { flex: 1; min-width: 0; }
+.rp-hp-col-tit { margin-bottom: 6px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--rp-gris); }
+.rp-hp-dos { padding-top: 20px; font-size: 20px; font-weight: 700; color: var(--rp-gris); }
+.rp-hp-rueda { position: relative; height: 200px; border-radius: 10px; background: var(--rp-p25); overflow: hidden; }
+.rp-hp-marco {
+    position: absolute; left: 6px; right: 6px; top: 80px; height: 40px; box-sizing: border-box; border-radius: 9px;
+    background: var(--white); border: 1px solid var(--rp-p200); box-shadow: 0 1px 3px rgba(30, 32, 51, .12); pointer-events: none;
+}
+/* 5 valores a la vista (40 px c/u); el relleno de 80 px deja el primero y el último en el centro */
+.rp-hp-lista {
+    position: relative; height: 200px; margin: 0; padding: 80px 0; box-sizing: border-box; list-style: none;
+    overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: 10px;
+}
+.rp-hp-lista::-webkit-scrollbar { display: none; }
+.rp-hp-op {
+    height: 40px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; cursor: pointer;
+    font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: 14px; font-weight: 500; color: var(--rp-gris);
+    transition: font-size .1s, color .1s;
+}
+.rp-hp-op.rp-d1 { font-size: 16px; color: var(--rp-texto-2); }
+.rp-hp-op.rp-d0 { font-size: 20px; font-weight: 700; color: var(--indigo); }
+.rp-hp-op.rp-futura { opacity: .45; }
+.rp-hp-aviso { margin: -6px 16px 10px; font-size: 12px; color: var(--rp-rojo); }
+.rp-hp-aviso[hidden] { display: none; }
+.rp-hp-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rp-pista); background: var(--rp-pie); }
+.rp-hp-pie .rp-btn-sec, .rp-hp-ok { height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13px; }
+.rp-hp-ok { padding: 0 16px; font-weight: 600; }
+.rp-hp-ok:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ── Botón secundario (Cancelar, Seguir editando) ── */
+.rp-btn-sec {
+    border: 1px solid var(--rp-borde); background: var(--white); color: var(--rp-oscuro); cursor: pointer;
+    font: inherit; transition: border-color .15s;
+}
+.rp-btn-sec:hover { border-color: var(--indigo); }
+
+/* ── Buscadores (Falla, Equipo, Responsable, Atendió): lista flotante, no empuja el contenido ── */
+.rp-combo { position: relative; }
+.rp-combo-ctl { display: flex; align-items: center; gap: 8px; }
+.rp-combo-ctl svg { flex: none; }
+.rp-lupa { color: var(--rp-gris); }
+.rp-chev { color: var(--rp-texto-2); }
+.rp-combo-input {
+    flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; padding: 0;
+    font: inherit; font-size: 14px; color: var(--rp-oscuro);
+}
+.rp-combo-input::placeholder { color: var(--rp-gris); }
+.rp-combo-input:disabled { cursor: not-allowed; }
+.rp-combo-ctl:has(.rp-combo-input:disabled) { background: var(--rp-seg); }
+.rp-combo-lista {
+    position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); max-height: 264px; overflow-y: auto;
+    margin: 0; padding: 4px; list-style: none; box-sizing: border-box;
+    background: var(--white); border: 1px solid var(--rp-borde); border-radius: 12px; box-shadow: 0 10px 24px rgba(30, 32, 51, .12);
+}
+.rp-combo-lista[hidden] { display: none; }
+.rp-op {
+    display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; cursor: pointer;
+    font-size: 14px; color: var(--rp-oscuro);
+}
+.rp-op:hover, .rp-op.rp-activa { background: var(--rp-p25); }
+.rp-op.rp-activa { box-shadow: inset 0 0 0 1px var(--rp-p200); }
+.rp-op b { font-weight: 600; }
+.rp-op-cod { flex: none; font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: 12px; font-weight: 700; color: var(--indigo-dk); }
+.rp-op-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rp-op-extra { flex: 0 1 auto; max-width: 45%; margin-left: auto; text-align: right; font-size: 12px; color: var(--rp-gris); overflow-wrap: anywhere; }
+.rp-op-vacio { padding: 9px 10px; font-size: 13px; color: var(--rp-texto-2); }
+
+/* ── Tiempo perdido: [−] [ 15 min ] [+] ── */
+.rp-paso { display: flex; align-items: center; gap: 8px; }
+.rp-paso-btn {
+    width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px solid var(--rp-borde); background: var(--white);
+    font: inherit; font-size: 20px; color: var(--indigo); cursor: pointer; transition: border-color .15s;
+}
+.rp-paso-btn:hover:not(:disabled) { border-color: var(--indigo); }
+.rp-paso-btn:disabled { opacity: .4; cursor: default; }
+.rp-paso-campo { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.rp-paso-campo input {
+    width: 7ch; min-width: 0; border: 0; outline: none; background: transparent; padding: 0; text-align: right;
+    font-size: 18px; font-weight: 700; color: var(--rp-oscuro);
+}
+.rp-paso-min { font-size: 13px; color: var(--rp-texto-2); }
+
+/* ── Comentarios: crece con el texto ── */
+.rp-texto {
+    display: block; height: auto; min-height: 76px; padding: 10px 12px; resize: none; overflow: hidden;
+    line-height: 1.5; field-sizing: content;
+}
+
+/* ── Fotos ── */
+.rp-fotos { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-radius: 14px; }
+.rp-fotos-mini { display: contents; }
+.rp-fotos-add {
+    width: 96px; height: 96px; flex: none; box-sizing: border-box; border-radius: 12px;
+    border: 1.5px dashed var(--rp-p200); background: var(--rp-p25); color: var(--indigo); cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.rp-fotos-add:hover { border-color: var(--indigo); }
+.rp-fotos-ayuda { margin: 0 0 0 4px; font-size: 12px; line-height: 1.5; color: var(--rp-gris); }
+.rp-fotos-add[hidden] { display: none; }
+
+/* Miniaturas 96×96 con ✕ para quitar; clic abre la vista previa */
+.rp-foto { position: relative; width: 96px; height: 96px; flex: none; }
+.rp-foto-ver {
+    display: block; width: 100%; height: 100%; padding: 0; box-sizing: border-box; overflow: hidden;
+    border: 1px solid var(--rp-borde); border-radius: 12px; background: var(--rp-seg); cursor: zoom-in;
+    transition: border-color .15s;
+}
+.rp-foto-ver:hover { border-color: var(--indigo); }
+.rp-foto-ver img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rp-foto-quitar {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(20, 22, 36, .62); color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: background .15s;
+}
+.rp-foto-quitar:hover { background: #EF4444; }
+
+/* Arrastrando fotos sobre la tarjeta «Evidencia» */
+.rp-card.rp-soltar { border-color: var(--indigo); background: var(--rp-p25); outline: 2px dashed var(--indigo); outline-offset: -8px; }
+
+/* ── Vista previa de fotos ── */
+.rp-visor { width: 720px; max-width: 100%; box-sizing: border-box; padding: 20px 24px 24px; border-radius: 16px; background: var(--white); box-shadow: 0 24px 64px rgba(30, 32, 51, .28); }
+.rp-visor-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.rp-visor-tit { margin: 0; font-size: 16px; font-weight: 600; color: var(--rp-oscuro); }
+.rp-visor-cuenta { margin: 3px 0 0; font-size: 12px; color: var(--rp-gris); }
+.rp-visor-cerrar {
+    width: 28px; height: 28px; flex: none; padding: 0; border: none; border-radius: 6px; background: transparent;
+    color: #8a8a96; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background .15s, color .15s;
+}
+.rp-visor-cerrar:hover { background: #EF4444; color: #fff; }
+.rp-visor-marco {
+    position: relative; height: min(460px, 70vh); border-radius: 12px; background: var(--rp-seg); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+}
+.rp-visor-marco img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rp-visor-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(20, 22, 36, .5); color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; transition: background .15s;
+}
+.rp-visor-nav:hover { background: var(--indigo); }
+.rp-visor-nav[hidden] { display: none; }
+.rp-visor-ant { left: 10px; }
+.rp-visor-sig { right: 10px; }
+
+/* ── Resumen ── */
+.rp-resumen {
+    position: sticky; top: 24px; background: var(--white); border: 1px solid var(--rp-borde);
+    border-radius: 16px; overflow: hidden;
+}
+.rp-res-cuerpo { padding: 18px 20px 14px; }
+.rp-res-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rp-res-tit { margin: 0; font-size: 16px; font-weight: 600; color: var(--rp-oscuro); }
+.rp-res-cuenta { padding: 3px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--rp-amb-bg); color: var(--rp-amb); white-space: nowrap; }
+.rp-res-cuenta.rp-completo { background: var(--rp-ok-bg); color: var(--rp-ok); }
+.rp-res-barra { height: 6px; margin-top: 12px; border-radius: 3px; background: var(--rp-pista); overflow: hidden; }
+.rp-res-barra span { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--indigo); transition: width .25s; }
+.rp-res-lista { margin: 14px 0 0; padding: 0; list-style: none; }
+.rp-res-lista li { border-top: 1px solid var(--rp-linea); }
+.rp-res-fila {
+    width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border: 0; background: transparent;
+    font: inherit; text-align: left; cursor: pointer; color: inherit;
+}
+.rp-res-fila:hover .rp-res-nom { color: var(--indigo); }
+.rp-res-ico {
+    width: 20px; height: 20px; flex: none; margin-top: 1px; border-radius: 10px; background: var(--rp-amb-bg);
+    display: flex; align-items: center; justify-content: center;
+}
+.rp-res-ico::after { content: ''; width: 6px; height: 6px; border-radius: 3px; background: var(--rp-amb-punto); }
+.rp-res-ok .rp-res-ico { background: var(--rp-ok-bg); }
+.rp-res-ok .rp-res-ico::after {
+    width: 5px; height: 9px; margin-top: -2px; border-radius: 0; background: none;
+    border: solid var(--rp-ok-ico); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg);
+}
+.rp-res-txt { flex: 1; min-width: 0; }
+.rp-res-nom { display: block; font-size: 12px; color: var(--rp-texto-2); transition: color .15s; }
+.rp-res-val { display: block; font-size: 14px; color: var(--rp-amb); font-weight: 600; overflow-wrap: anywhere; }
+.rp-res-ok .rp-res-val { color: var(--rp-oscuro); font-weight: 400; }
+.rp-res-pie { display: grid; gap: 8px; padding: 14px 20px 18px; border-top: 1px solid var(--rp-pista); background: var(--rp-pie); }
+.rp-guardar {
+    height: 44px; width: 100%; border-radius: 11px; font-size: 15px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.rp-guardar:disabled {
+    background: color-mix(in srgb, var(--indigo) 45%, var(--white)); border-color: transparent; cursor: not-allowed; opacity: 1;
+}
+.rp-spin { display: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff; animation: rp-giro .8s linear infinite; }
+.rp-guardando .rp-spin { display: block; }
+@keyframes rp-giro { to { transform: rotate(360deg); } }
+.rp-falta { margin: 0; font-size: 12px; text-align: center; color: var(--rp-amb); }
+.rp-falta:empty { display: none; }
+.rp-cancelar { height: 40px; border-radius: 11px; font-size: 14px; }
+
+/* ── Confirmación al salir ── */
+.rp-conf-fondo {
+    position: fixed; inset: 0; z-index: 1500; background: rgba(30, 32, 51, .45);
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.rp-conf-fondo[hidden] { display: none; }
+.rp-conf { width: 420px; max-width: 100%; box-sizing: border-box; padding: 22px 24px 20px; border-radius: 16px; background: var(--white); box-shadow: 0 24px 64px rgba(30, 32, 51, .28); }
+.rp-conf-tit { margin: 0; font-size: 17px; font-weight: 600; color: var(--rp-oscuro); }
+.rp-conf-txt { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--rp-texto-2); }
+.rp-conf-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.rp-conf-pie button { height: 40px; padding: 0 16px; border-radius: 10px; font-size: 13.5px; }
+.rp-conf-si { background: #C23D35; border: 1px solid #C23D35; color: #fff; font-weight: 600; }
+.rp-conf-si:hover { filter: brightness(1.06); }
+
+
+/* ══════════ Editar paro (editar_paro.html, .rp.re): rediseño 1D-f ══════════
+   Mismos componentes que Registrar; aquí solo lo nuevo: chip de estatus, campos modificados,
+   tarjetas de Revisión, panel «Cambios sin guardar» e historial. */
+.re {
+    --re-pen: #D9A23B; --re-pen-bg: #FCEFD6; --re-pen-txt: #8A5A08; --re-pen-sel: #FFFBEF;
+    --re-ace: #2E8B57; --re-ace-bg: #E3F3E9; --re-ace-txt: #22663F; --re-ace-sel: #F3FAF6;
+    --re-rec: #D9534F; --re-rec-bg: #FBE4E2; --re-rec-txt: #A8322A; --re-rec-sel: #FEF4F3;
+    --re-caja: #F7F7FB; --re-cambio-bg: #FFFBEF; --re-cambio-borde: #F1D9A6;
+}
+[data-theme="dark"] .re {
+    --re-pen-bg: rgba(217, 162, 59, .18); --re-pen-txt: #E8B65A; --re-pen-sel: rgba(217, 162, 59, .08);
+    --re-ace-bg: rgba(46, 139, 87, .18);  --re-ace-txt: #5FCB8C; --re-ace-sel: rgba(46, 139, 87, .08);
+    --re-rec-bg: rgba(217, 83, 79, .18);  --re-rec-txt: #F08A85; --re-rec-sel: rgba(217, 83, 79, .08);
+    --re-caja: rgba(255, 255, 255, .03); --re-cambio-bg: rgba(217, 162, 59, .08); --re-cambio-borde: rgba(217, 162, 59, .35);
+}
+.re-est-amarillo { --re-c: var(--re-pen); --re-bg: var(--re-pen-bg); --re-t: var(--re-pen-txt); --re-sel: var(--re-pen-sel); }
+.re-est-verde    { --re-c: var(--re-ace); --re-bg: var(--re-ace-bg); --re-t: var(--re-ace-txt); --re-sel: var(--re-ace-sel); }
+.re-est-rojo     { --re-c: var(--re-rec); --re-bg: var(--re-rec-bg); --re-t: var(--re-rec-txt); --re-sel: var(--re-rec-sel); }
+
+/* ── Grid: columna derecha de 360 px, fija al hacer scroll (con scroll propio si no cabe) ── */
+.re .rp-grid { grid-template-columns: minmax(0, 1fr) 360px; }
+.re-lado {
+    position: sticky; top: 24px; display: grid; gap: 16px; min-width: 0; align-content: start;
+    max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    padding: 3px; margin: -3px;                                  /* que no se corten los anillos de foco */
+}
+.re-lado .rp-resumen { position: static; }
+
+/* ── Encabezado: título + chip del estatus guardado · creado por / último cambio ── */
+.re-titulo-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.re-num { font-family: 'JetBrains Mono', 'DM Mono', monospace; font-weight: 600; color: var(--rp-texto-2); }
+.re-meta { text-align: right; font-size: 13px; line-height: 1.5; color: var(--rp-texto-2); }
+.re-meta p { margin: 0; }
+.re-meta b { font-weight: 600; color: var(--rp-oscuro); }
+
+/* Chip de estatus (encabezado, panel de cambios e historial) */
+.re-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 12px;
+    background: var(--re-bg); color: var(--re-t); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.re-punto { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--re-c); }
+
+/* ── Campo modificado: chip en la etiqueta, borde ámbar con anillo y «Antes: … · Deshacer» ── */
+.re-mod {
+    margin-left: 6px; padding: 1px 7px; border-radius: 8px; vertical-align: 1px;
+    background: var(--rp-amb-bg); color: var(--rp-amb); font-size: 11px; font-weight: 600;
+}
+.re-mod[hidden], .re-antes-fila[hidden] { display: none; }
+.rp .re-modificado .rp-ctl, .rp .re-modificado .dp-control, .rp .re-modificado .rp-seg,
+.rp .re-modificado .rp-fs:not(.fs-abierto) .fs-ctl {
+    border-color: var(--rp-amb-punto); box-shadow: 0 0 0 3px var(--rp-amb-bg);
+}
+.re-antes-fila { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; font-size: 12px; color: var(--rp-texto-2); }
+.re-antes-fila s { color: var(--rp-gris); overflow-wrap: anywhere; }
+.re-deshacer {
+    flex: none; margin-left: auto; padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--indigo);
+}
+.re-deshacer:hover { text-decoration: underline; }
+
+/* ── 5 · Revisión: 3 tarjetas de estatus ── */
+.re-est { display: flex; gap: 10px; }
+.re-est-op {
+    flex: 1; min-width: 0; display: grid; gap: 3px; padding: 10px 12px; box-sizing: border-box; text-align: left;
+    border: 1px solid var(--rp-borde); border-radius: 12px; background: var(--white); color: var(--rp-oscuro);
+    font: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.re-est-op:hover { border-color: var(--re-c); }
+.re-est-op[aria-checked="true"] {
+    padding: 9.5px 11.5px; border: 1.5px solid var(--re-c); background: var(--re-sel); box-shadow: 0 0 0 3px var(--re-bg);
+}
+.re-est-nom { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.re-est-op[aria-checked="true"] .re-est-nom { font-weight: 600; }
+.re-est-op .re-punto { width: 9px; height: 9px; }
+.re-est-desc { font-size: 12px; color: var(--rp-texto-2); }
+.re-est-guardado { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--rp-gris); }
+.re-est-guardado[hidden] { display: none; }
+
+/* ── Fotos guardadas: mismas miniaturas que las nuevas ── */
+.re-sin-fotos[hidden] { display: none; }
+
+/* ── Panel «Cambios sin guardar» ── */
+.re-cuenta {
+    min-width: 24px; padding: 2px 8px; box-sizing: border-box; border-radius: 10px; text-align: center;
+    background: var(--rp-seg); color: var(--rp-gris); font-size: 12px; font-weight: 700;
+}
+.re-cuenta.re-hay { background: var(--rp-amb-bg); color: var(--rp-amb); }
+.re-sin-cambios { margin: 12px 0 4px; font-size: 13px; color: var(--rp-gris); }
+.re-sin-cambios[hidden], .re-cambios-lista[hidden] { display: none; }
+.re-cambios-lista { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.re-cambio {
+    width: 100%; display: grid; gap: 3px; padding: 10px 12px; box-sizing: border-box; text-align: left;
+    border: 1px solid var(--re-cambio-borde); border-radius: 10px; background: var(--re-cambio-bg);
+    font: inherit; color: inherit; cursor: pointer; transition: border-color .15s;
+}
+.re-cambio:hover { border-color: var(--rp-amb-punto); }
+.re-cambio-campo { font-size: 12px; color: var(--rp-texto-2); }
+
+/* Valores «antes → después» (panel e historial) */
+.re-valores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; overflow-wrap: anywhere; }
+.re-antes { color: var(--rp-gris); }
+.re-despues { font-weight: 600; color: var(--rp-oscuro); }
+.re-antes.rp-mono, .re-despues.rp-mono { font-weight: 700; }
+.re-flecha { color: var(--rp-gris); }
+.re-vacio { color: var(--rp-gris); font-style: italic; }
+
+/* ── Historial ── */
+.re-hist { background: var(--white); border: 1px solid var(--rp-borde); border-radius: 16px; padding: 16px 20px 20px; }
+.re-hist-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.re-hist-n { font-size: 12px; color: var(--rp-gris); white-space: nowrap; }
+.re-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.re-filtro {
+    height: 28px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--rp-borde); border-radius: 14px; background: var(--white); cursor: pointer;
+    font: inherit; font-size: 12px; color: var(--rp-texto-2); transition: border-color .15s;
+}
+.re-filtro:hover { border-color: var(--indigo); }
+.re-filtro[aria-selected="true"] { border-color: var(--indigo); background: var(--rp-p50); color: var(--indigo-dk); font-weight: 600; }
+.re-filtro-n { font-size: 11px; }
+.re-eventos { margin: 0; padding: 0; list-style: none; }
+.re-dia {
+    display: flex; align-items: center; gap: 10px; margin: 16px 0 10px; list-style: none;
+    font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--rp-gris);
+}
+.re-dia::after { content: ''; flex: 1; height: 1px; background: var(--rp-pista); }
+.re-ev { position: relative; display: flex; gap: 10px; padding-bottom: 14px; }
+.re-ev[hidden], .re-dia[hidden] { display: none; }
+.re-ev::before {                                                  /* línea de tiempo entre avatares */
+    content: ''; position: absolute; left: 15px; top: 34px; bottom: 0; width: 2px; background: var(--rp-pista);
+}
+.re-ev.re-ult { padding-bottom: 4px; }
+.re-ev.re-ult::before { display: none; }
+.re-avatar {
+    position: relative; z-index: 1; width: 32px; height: 32px; flex: none; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 600;
+}
+.re-ev-cuerpo { flex: 1; min-width: 0; }
+.re-ev-cab { margin: 6px 0; font-size: 13px; color: var(--rp-texto-2); overflow-wrap: anywhere; }
+.re-ev-cab b { font-weight: 600; color: var(--rp-oscuro); }
+.re-ev-caja { padding: 0 12px; border-radius: 10px; background: var(--re-caja); }
+.re-ev-fila { display: grid; gap: 3px; padding: 9px 0; }
+.re-ev-fila + .re-ev-fila { border-top: 1px solid var(--rp-pista); }
+.re-ev-campo { font-size: 12px; color: var(--rp-texto-2); }
+.re-ev-valores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; overflow-wrap: anywhere; }
+.re-mas {
+    width: 100%; height: 40px; margin-top: 4px; border-radius: 11px; font-size: 13.5px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.re-mas[hidden] { display: none; }
+.re-hist-vacio { margin: 12px 0 0; font-size: 13px; color: var(--rp-gris); }
+.re-creado {
+    display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding-top: 14px;
+    border-top: 1px dashed var(--rp-borde); font-size: 13px; color: var(--rp-texto-2); overflow-wrap: anywhere;
+}
+.re-creado b { font-weight: 600; color: var(--rp-oscuro); }
+.re-creado-ico {
+    width: 32px; height: 32px; flex: none; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; background: var(--rp-ok-bg); color: var(--rp-ok);
+}

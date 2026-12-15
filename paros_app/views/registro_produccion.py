@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Count
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, get_language, ngettext
 from django.views.decorators.http import require_POST
 import json
 
@@ -52,21 +52,69 @@ def _area_hora_hora_id():
     return config.area_id if config else None
 
 
-def _normalizar_equipo(area, texto_equipo):
-    """Busca el equipo en el catálogo (bilingüe) para guardar ambas
-    traducciones en el registro, sin importar en qué idioma se envió el
-    texto — mismo criterio que usa paros.py para Paro.equipo_es/equipo_en."""
-    if not texto_equipo:
+# ── Captura por equipo, sub área o línea (Area.modo_produccion) ──────────────
+# Cada registro guarda su nivel (RegistroProduccion.nivel) y el nombre en `equipo` (es/en). Los registros
+# viejos son nivel "equipo": se siguen mostrando y calculando igual aunque el área cambie de modo.
+
+def _catalogo_area(area_id):
+    """Equipos del catálogo del área en una sola consulta; las sub áreas y líneas se agrupan en memoria."""
+    return list(CatalogoEquipo.objects.filter(area_id=area_id).values(
+        'codigo', 'equipo', 'equipo_es', 'equipo_en', 'sub_area_es', 'sub_area_en', 'linea'))
+
+
+def _en_idioma(es, en):
+    """Texto en el idioma de la página: inglés si está en inglés y hay traducción; si no, español."""
+    return (en or es) if (get_language() or 'es').startswith('en') else (es or en)
+
+
+def _opciones_captura(modo, catalogo):
+    """Opciones del selector de "Nuevo registro" según el modo del área. Misma forma {codigo, equipo} que
+    los equipos para que el JS no cambie: en sub área y línea, "codigo" dice cuántos equipos tiene."""
+    if modo == 'equipo':
+        return [{'codigo': e['codigo'], 'equipo': e['equipo']} for e in catalogo]
+    grupos = {}
+    for e in catalogo:
+        es = (e['sub_area_es'] if modo == 'sub_area' else e['linea']) or ''
+        es = es.strip()
+        if not es:
+            continue
+        en = (e['sub_area_en'] or '').strip() if modo == 'sub_area' else es
+        g = grupos.setdefault(es.lower(), {'es': es, 'en': en or es, 'n': 0})
+        g['n'] += 1
+    return [{'codigo': ngettext("{n} equipo", "{n} equipos", g['n']).format(n=g['n']),
+             'equipo': _en_idioma(g['es'], g['en'])}
+            for g in sorted(grupos.values(), key=lambda g: g['es'].lower())]
+
+
+def _normalizar_nombre(nivel, catalogo, texto):
+    """Nombre en español e inglés de lo registrado. Equipo y sub área se buscan en el catálogo (aceptan
+    cualquiera de los dos idiomas) para guardar ambas traducciones; la línea no tiene traducción.
+    Vacío = "Área completa"."""
+    if not texto:
         return '', ''
-    catalogo = CatalogoEquipo.objects.filter(area=area).filter(
-        Q(equipo_es=texto_equipo) | Q(equipo_en=texto_equipo)
-    ).first()
-    if catalogo:
-        return (
-            catalogo.equipo_es or catalogo.equipo_en or texto_equipo,
-            catalogo.equipo_en or catalogo.equipo_es or texto_equipo,
-        )
-    return texto_equipo, texto_equipo
+    t = texto.lower()
+    if nivel in ('equipo', 'sub_area'):
+        campo_es, campo_en = ('equipo_es', 'equipo_en') if nivel == 'equipo' else ('sub_area_es', 'sub_area_en')
+        for e in catalogo:
+            es, en = e[campo_es] or '', e[campo_en] or ''
+            if t in (es.lower(), en.lower()):
+                return es or en or texto, en or es or texto
+    return texto, texto
+
+
+def _equipos_del_registro(nivel, nombre, catalogo):
+    """Nombres (es/en, en minúsculas) de los equipos cuyos paros cuentan para el registro; None = todos los
+    del área ("Área completa"). Equipo: solo ese. Sub área / línea: los equipos del catálogo que la tienen."""
+    if not nombre:
+        return None
+    n = nombre.lower()
+    if nivel == 'sub_area':
+        grupo = [e for e in catalogo if n in ((e['sub_area_es'] or '').lower(), (e['sub_area_en'] or '').lower())]
+    elif nivel == 'linea':
+        grupo = [e for e in catalogo if (e['linea'] or '').lower() == n]
+    else:
+        return {n}
+    return {x.lower() for e in grupo for x in (e['equipo_es'], e['equipo_en']) if x}
 
 
 def _minutos(t):
@@ -87,44 +135,30 @@ def _se_traslapan(ini1, fin1, ini2, fin2):
     return a1 < b2 and a2 < b1
 
 
-def _calcular_muerto(paros, equipo_nombre, hora_inicio, hora_fin):
-    total = 0
-    en = equipo_nombre.lower() if equipo_nombre else None
+def _paros_del_registro(paros, equipos, turno, hora_inicio, hora_fin):
+    """Paros aceptados (verde) del MISMO turno, dentro del horario y de los equipos del registro
+    (equipos=None: todos). Una sola regla para la página, Agregar, Editar y el Excel."""
     for p in paros:
-        if p.estatus != 'verde':
+        if p.estatus != 'verde' or p.turno != turno:
             continue
-        if en and (p.equipo_es or '').lower() != en and (p.equipo_en or '').lower() != en:
+        if equipos is not None and (p.equipo_es or '').lower() not in equipos and (p.equipo_en or '').lower() not in equipos:
             continue
         if hora_fin > hora_inicio:
-            if not (p.hora >= hora_inicio and p.hora < hora_fin):
+            if not (hora_inicio <= p.hora < hora_fin):
                 continue
-        else:
-            if not (p.hora >= hora_inicio or p.hora < hora_fin):
-                continue
-        total += p.tiempo_minutos or 0
-    return total
+        elif not (p.hora >= hora_inicio or p.hora < hora_fin):
+            continue
+        yield p
 
 
-def _calcular_kpis_mantenimiento(paros, equipo_nombre, hora_inicio, hora_fin, tiempo_planeado):
+def _calcular_muerto(paros, equipos, turno, hora_inicio, hora_fin):
+    return sum(p.tiempo_minutos or 0 for p in _paros_del_registro(paros, equipos, turno, hora_inicio, hora_fin))
 
-    en = equipo_nombre.lower() if equipo_nombre else None
-    n_paros = 0
-    t_muerto = 0
-    for p in paros:
-        if p.estatus != 'verde':
-            continue
-        if p.responsable not in RESPONSABLES_MANT:
-            continue
-        if en and (p.equipo_es or '').lower() != en and (p.equipo_en or '').lower() != en:
-            continue
-        if hora_fin > hora_inicio:
-            if not (p.hora >= hora_inicio and p.hora < hora_fin):
-                continue
-        else:
-            if not (p.hora >= hora_inicio or p.hora < hora_fin):
-                continue
-        n_paros += 1
-        t_muerto += p.tiempo_minutos or 0
+
+def _calcular_kpis_mantenimiento(paros, equipos, turno, hora_inicio, hora_fin, tiempo_planeado):
+    mant = [p for p in _paros_del_registro(paros, equipos, turno, hora_inicio, hora_fin) if p.responsable in RESPONSABLES_MANT]
+    n_paros  = len(mant)
+    t_muerto = sum(p.tiempo_minutos or 0 for p in mant)
 
     if n_paros == 0:
         return {'mttr': None, 'mtbf': round(tiempo_planeado / 60, 1), 'disponibilidad': None, 'n_paros': 0, 't_muerto': 0}
@@ -136,26 +170,28 @@ def _calcular_kpis_mantenimiento(paros, equipo_nombre, hora_inicio, hora_fin, ti
     return {'mttr': mttr, 'mtbf': mtbf, 'disponibilidad': disp, 'n_paros': n_paros, 't_muerto': t_muerto}
 
 
-def _construir_registros_data(regs, paros_area):
-    """A partir de RegistroProduccion ya filtrados (de una misma área+fecha) y
-    los Paro de esa área+fecha, arma las filas con sus KPIs calculados
-    (downtime, MTTR, MTBF, disponibilidad...). Usado por la vista de
-    Registro de producción y por su exportación a Excel."""
+def _construir_registros_data(regs, paros_area, catalogo):
+    """A partir de RegistroProduccion ya filtrados (de una misma área+fecha), los Paro de esa área+fecha y
+    el catálogo de equipos del área, arma las filas con sus KPIs (downtime, MTTR, MTBF, disponibilidad...).
+    Usado por la vista de Registro de producción y por su exportación a Excel."""
+    niveles = dict(RegistroProduccion.NIVEL_CHOICES)
     registros_data = []
     for reg in regs:
         equipo_nombre = reg.equipo or ''
-        muerto    = _calcular_muerto(paros_area, equipo_nombre, reg.hora_inicio, reg.hora_fin)
+        equipos   = _equipos_del_registro(reg.nivel, equipo_nombre, catalogo)
+        muerto    = _calcular_muerto(paros_area, equipos, reg.turno, reg.hora_inicio, reg.hora_fin)
         planeado  = reg.tiempo_planeado
         downtime  = round(muerto / planeado * 100, 1) if planeado else 0
 
         kpis_mant = _calcular_kpis_mantenimiento(
-            paros_area,
-            equipo_nombre, reg.hora_inicio, reg.hora_fin, planeado
+            paros_area, equipos, reg.turno, reg.hora_inicio, reg.hora_fin, planeado
         )
 
         registros_data.append({
             'id':              reg.id,
             'equipo':          equipo_nombre or 'Área completa',
+            'nivel':           reg.nivel,
+            'nivel_txt':       str(niveles.get(reg.nivel, reg.nivel)),
             'turno':           reg.turno,
             'hora_inicio':     reg.hora_inicio.strftime('%H:%M'),
             'hora_fin':        reg.hora_fin.strftime('%H:%M'),
@@ -228,8 +264,10 @@ def registro_produccion(request):
         if turno in ('1', '2'):
             regs_qs = regs_qs.filter(turno=int(turno))
         paros_area     = list(Paro.objects.filter(area=area_sel, fecha=fecha))
-        registros_data = _construir_registros_data(list(regs_qs), paros_area)
-        equipos        = list(CatalogoEquipo.objects.filter(area=area_sel).values('codigo', 'equipo'))
+        catalogo       = _catalogo_area(area_sel.id)
+        registros_data = _construir_registros_data(list(regs_qs), paros_area, catalogo)
+        # Lo que ofrece "Nuevo registro": equipos, sub áreas o líneas, según cómo captura el área
+        equipos        = _opciones_captura(area_sel.modo_produccion, catalogo)
 
         es_area_moldes = area_sel.id == area_moldes_id
         if es_area_moldes:
@@ -261,6 +299,8 @@ def registro_produccion(request):
             'registros':          registros_data,
             'equipos':            equipos,
             'tiene_equipos':      len(equipos) > 0,
+            'modo':               area_sel.modo_produccion,
+            'col_nombre':         {'equipo': _("Equipo"), 'sub_area': _("Sub área"), 'linea': _("Línea")}.get(area_sel.modo_produccion, _("Equipo")),
             'es_area_moldes':     es_area_moldes,
             'moldes':             moldes_area,
             'n_columnas':         15 if es_area_moldes else 13,
@@ -341,20 +381,24 @@ def agregar_registro(request):
         hi = _time.fromisoformat(hora_ini)
         hf = _time.fromisoformat(hora_fin)
 
-        existentes = RegistroProduccion.objects.filter(area=area, equipo=equipo, fecha=fecha, turno=turno)
+        # El nivel lo decide el área (por equipo, sub área o línea); el nombre se guarda en es/en
+        nivel    = area.modo_produccion
+        catalogo = _catalogo_area(area.id)
+        equipo_es, equipo_en = _normalizar_nombre(nivel, catalogo, equipo)
 
+        existentes = RegistroProduccion.objects.filter(area=area, nivel=nivel, equipo_es=equipo_es, fecha=fecha, turno=turno)
         for existente in existentes:
             if _se_traslapan(hi, hf, existente.hora_inicio, existente.hora_fin):
-                return JsonResponse({'ok': False, 'error': f'El horario se traslapa con un registro existente ({existente.hora_inicio.strftime("%H:%M")}–{existente.hora_fin.strftime("%H:%M")}).'}, status=400)
-        
-        equipo_es, equipo_en = _normalizar_equipo(area, equipo)
+                return JsonResponse({'ok': False, 'error': _("El horario se traslapa con un registro existente ({ini}–{fin}).").format(
+                    ini=existente.hora_inicio.strftime("%H:%M"), fin=existente.hora_fin.strftime("%H:%M"))}, status=400)
+
         reg = RegistroProduccion.objects.create(
-            area=area, equipo_es=equipo_es, equipo_en=equipo_en, fecha=fecha, turno=turno,
+            area=area, nivel=nivel, equipo_es=equipo_es, equipo_en=equipo_en, fecha=fecha, turno=turno,
             hora_inicio=hi, hora_fin=hf, numero_molde=numero_molde, nombre_molde=nombre_molde,
         )
 
         paros_qs = list(Paro.objects.filter(area=area, fecha=fecha, turno=turno))
-        muerto   = _calcular_muerto(paros_qs, equipo, hi, hf)
+        muerto   = _calcular_muerto(paros_qs, _equipos_del_registro(nivel, equipo_es, catalogo), turno, hi, hf)
         planeado = reg.tiempo_planeado
         downtime = round(muerto / planeado * 100, 1) if planeado else 0
 
@@ -397,23 +441,31 @@ def actualizar_registro(request, registro_id):
         if not _puede_area(request.user, reg.area_id):
             return JsonResponse({'ok': False, 'error': _('No tienes permiso para esta área.')}, status=403)
 
-        equipo_final = equipo if equipo is not None else reg.equipo
-        turno_final  = int(turno) if turno else reg.turno
-        hi_final     = _time.fromisoformat(hora_ini) if hora_ini else reg.hora_inicio
-        hf_final     = _time.fromisoformat(hora_fin) if hora_fin else reg.hora_fin
+        catalogo    = _catalogo_area(reg.area_id)
+        turno_final = int(turno) if turno else reg.turno
+        hi_final    = _time.fromisoformat(hora_ini) if hora_ini else reg.hora_inicio
+        hf_final    = _time.fromisoformat(hora_fin) if hora_fin else reg.hora_fin
+
+        # Cambiar el nombre lo pasa al modo actual del área (los selectores solo ofrecen ese nivel);
+        # cambiar turno, horas o molde conserva el nivel que ya tenía.
+        if equipo is not None:
+            nivel_final = reg.area.modo_produccion
+            es_final, en_final = _normalizar_nombre(nivel_final, catalogo, equipo.strip())
+        else:
+            nivel_final, es_final, en_final = reg.nivel, reg.equipo_es or '', reg.equipo_en or ''
 
         existentes = RegistroProduccion.objects.filter(
-            area=reg.area, equipo=equipo_final, fecha=reg.fecha, turno=turno_final
+            area=reg.area, nivel=nivel_final, equipo_es=es_final, fecha=reg.fecha, turno=turno_final
         ).exclude(id=reg.id)
-
         for existente in existentes:
             if _se_traslapan(hi_final, hf_final, existente.hora_inicio, existente.hora_fin):
-                return JsonResponse({'ok': False, 'error': f'El horario se traslapa con un registro existente ({existente.hora_inicio.strftime("%H:%M")}–{existente.hora_fin.strftime("%H:%M")}).'}, status=400)
- 
+                return JsonResponse({'ok': False, 'error': _("El horario se traslapa con un registro existente ({ini}–{fin}).").format(
+                    ini=existente.hora_inicio.strftime("%H:%M"), fin=existente.hora_fin.strftime("%H:%M"))}, status=400)
+
         if equipo is not None:
-            equipo_es, equipo_en = _normalizar_equipo(reg.area, equipo_final)
-            reg.equipo_es = equipo_es
-            reg.equipo_en = equipo_en
+            reg.nivel     = nivel_final
+            reg.equipo_es = es_final
+            reg.equipo_en = en_final
 
         reg.turno       = turno_final
         reg.hora_inicio = hi_final
@@ -424,7 +476,8 @@ def actualizar_registro(request, registro_id):
         reg.save()
 
         paros_qs = list(Paro.objects.filter(area=reg.area, fecha=reg.fecha, turno=reg.turno))
-        muerto   = _calcular_muerto(paros_qs, reg.equipo, reg.hora_inicio, reg.hora_fin)
+        equipos  = _equipos_del_registro(reg.nivel, reg.equipo_es or '', catalogo)
+        muerto   = _calcular_muerto(paros_qs, equipos, reg.turno, reg.hora_inicio, reg.hora_fin)
         planeado = reg.tiempo_planeado
         downtime = round(muerto / planeado * 100, 1) if planeado else 0
 
@@ -539,11 +592,17 @@ def exportar_registros_produccion(request):
 
     areas_por_id = {a.id: a for a in areas}
 
+    # Catálogo de equipos de todas las áreas en una consulta (para sub áreas y líneas)
+    catalogos = defaultdict(list)
+    for e in CatalogoEquipo.objects.filter(area__in=areas).values(
+            'area_id', 'codigo', 'equipo', 'equipo_es', 'equipo_en', 'sub_area_es', 'sub_area_en', 'linea'):
+        catalogos[e['area_id']].append(e)
+
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Registros de producción'
     cabeceras = [
-        'Área', 'Fecha', 'Equipo', 'Turno', 'Inicio', 'Fin',
+        'Área', 'Fecha', 'Equipo / Sub área / Línea', 'Nivel', 'Turno', 'Inicio', 'Fin',
         'No. molde', 'Nombre de molde', 'Planeado (min)', 'T. muerto (min)',
         'Downtime %', 'Disponibilidad %', 'T. muerto mant. (min)', 'MTTR (min)', 'MTBF (h)', 'No. Paros mant.',
     ]
@@ -563,12 +622,13 @@ def exportar_registros_produccion(request):
         if not area:
             continue
         paros_area     = paros_por_area_fecha[(area_id_k, fecha_k)]
-        registros_data = _construir_registros_data(regs, paros_area)
+        registros_data = _construir_registros_data(regs, paros_area, catalogos[area_id_k])
         for reg, rd in zip(regs, registros_data):
             ws.append([
                 area.nombre_es or area.nombre,
                 fecha_k.strftime('%d/%m/%Y'),
                 rd['equipo'],
+                rd['nivel_txt'],
                 reg.get_turno_display(),
                 reg.hora_inicio.strftime('%H:%M'),
                 reg.hora_fin.strftime('%H:%M'),

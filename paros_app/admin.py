@@ -6,17 +6,37 @@ from .models import Area, Paro, CatalogoFalla, CatalogoEquipo, CatalogoResponsab
 
 @admin.register(Area)
 class AreaAdmin(admin.ModelAdmin):
-    list_display   = ('id', 'nombre', 'en_mto')
+    list_display   = ('id', 'nombre', 'modo_produccion', 'en_mto', 'cfg_hora_hora', 'cfg_moldes', 'cfg_agv')
+    # se cambia desde la lista, sin entrar a cada área
+    list_editable  = ('modo_produccion',)       
     search_fields  = ('nombre',)
 
     def get_queryset(self, request):
         # "¿Existe en Mantenimiento?": la Bitácora de mantenimiento empata las áreas por nombre (es o en)
         pareja = AreaMto.objects.filter(Q(nombre__iexact=OuterRef('nombre_es')) | Q(nombre__iexact=OuterRef('nombre_en')))
-        return super().get_queryset(request).annotate(tiene_pareja=Exists(pareja))
+        # Configuraciones únicas (hora x hora, moldes, AGVs): ¿apuntan a esta área? Todo en la misma consulta.
+        return super().get_queryset(request).annotate(
+            tiene_pareja=Exists(pareja),
+            tiene_hora_hora=Exists(ConfiguracionHoraHora.objects.filter(area=OuterRef('pk'))),
+            tiene_moldes=Exists(ConfiguracionMoldes.objects.filter(area=OuterRef('pk'))),
+            tiene_agv=Exists(ConfiguracionAgv.objects.filter(area=OuterRef('pk'))),
+        )
 
     @admin.display(boolean=True, description=gettext_lazy("¿Existe en Mantenimiento?"), ordering='tiene_pareja')
     def en_mto(self, obj):
         return obj.tiene_pareja
+
+    @admin.display(boolean=True, description=gettext_lazy("Configuración de hora x hora"), ordering='tiene_hora_hora')
+    def cfg_hora_hora(self, obj):
+        return obj.tiene_hora_hora
+
+    @admin.display(boolean=True, description=gettext_lazy("Configuración de moldes"), ordering='tiene_moldes')
+    def cfg_moldes(self, obj):
+        return obj.tiene_moldes
+
+    @admin.display(boolean=True, description=gettext_lazy("Configuración de bitácora de AGVs"), ordering='tiene_agv')
+    def cfg_agv(self, obj):
+        return obj.tiene_agv
 
 
 @admin.register(ConfiguracionMoldes)

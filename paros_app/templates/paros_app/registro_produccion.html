@@ -363,26 +363,10 @@
                 {% else %}
                     {% trans "ambos turnos" as t_turno %}
                 {% endif %}
-                <div class="rpe-vacio" role="status">
-                    <svg class="rpe-vacio-ilus" width="176" height="128" viewBox="0 0 176 128" aria-hidden="true">
-                        <ellipse class="sombra" cx="88" cy="121" rx="86" ry="6"/>
-                        <rect class="banda" x="0" y="82" width="176" height="28" rx="8"/>
-                        <line class="banda-linea" x1="30" y1="96" x2="146" y2="96"/>
-                        <circle class="rueda" cx="18" cy="96" r="9"/>
-                        <circle class="rueda" cx="158" cy="96" r="9"/>
-                        <rect class="papel" x="40" y="12" width="92" height="74" rx="9"/>
-                        <rect class="clip" x="68" y="4" width="36" height="14" rx="5"/>
-                        <rect class="linea" x="52" y="32" width="46" height="4" rx="2"/>
-                        <rect class="linea" x="52" y="44" width="60" height="4" rx="2"/>
-                        <rect class="linea" x="52" y="56" width="34" height="4" rx="2"/>
-                        <circle class="mas" cx="130" cy="20" r="15"/>
-                        <path class="mas-cruz" d="M130 13v14M123 20h14"/>
-                        <path class="equis" d="M8 28l5 5M13 28l-5 5M160 46l5 5M165 46l-5 5"/>
-                        <circle class="punto-ambar" cx="22" cy="52" r="3"/>
-                        <circle class="punto-verde" cx="150" cy="72" r="3"/>
-                    </svg>
-                    <h3 class="rpe-vacio-t">{% blocktrans with area=d.area.nombre %}Aún no hay registros de {{ area }}{% endblocktrans %}</h3>
-                    <p class="rpe-vacio-sub">{% blocktrans with dia=fecha_obj|date:"j" mes=fecha_obj|date:"F" t=t_turno %}Para el {{ dia }} de {{ mes }} · {{ t }}. Llena la fila de abajo para agregar el primero.{% endblocktrans %}</p>
+                <div class="ae-vacio" role="status">
+                    {% include 'paros_app/_ilus_vacio.html' %}
+                    <h3 class="ae-vacio-t">{% blocktrans with area=d.area.nombre %}Aún no hay registros de {{ area }}{% endblocktrans %}</h3>
+                    <p class="ae-vacio-sub">{% blocktrans with dia=fecha_obj|date:"j" mes=fecha_obj|date:"F" t=t_turno %}Para el {{ dia }} de {{ mes }} · {{ t }}. Llena la fila de abajo para agregar el primero.{% endblocktrans %}</p>
                 </div>
             {% endif %}
 
@@ -397,7 +381,7 @@
                 </colgroup>
                 <thead>
                     <tr>
-                        <th scope="col">{% trans "Equipo" %}</th>
+                        <th scope="col">{{ d.col_nombre }}</th>
                         <th scope="col">{% trans "Turno" %}</th>
                         <th scope="col">{% trans "Horario" %}</th>
                         {% if d.es_area_moldes %}
@@ -428,7 +412,12 @@
                         <td class="rpe-eq">
                             <div class="rpe-eq-cel">
                                 <span class="drag-handle" draggable="true" tabindex="0" role="button" aria-label="{% trans 'Reordenar' %}">⠿</span>
-                                <span class="rpe-eq-nombre" ondblclick="editarEquipo(this)">{{ reg.equipo }}</span>
+                                 <span class="rpe-eq-nombre" ondblclick="editarEquipo(this)">{{ reg.equipo }}</span>
+                                {% if reg.nivel != d.modo %}
+                                    <span class="rpe-nivel" title="{% trans 'Registrado con otro modo de captura' %}">
+                                        {{ reg.nivel_txt }}
+                                    </span>
+                                {% endif %}
                             </div>
                         </td>
 
@@ -478,17 +467,20 @@
                 <span class="rpe-nuevo-t">{% trans "Nuevo registro" %}</span>
 
                 {% if d.tiene_equipos %}
-                <label class="rpe-campo rpe-campo-eq">
-                    <span>{% trans "Equipo" %}</span>
-                    <input type="text" id="eq-{{ d.area.id }}" autocomplete="off"
-                        placeholder="{% trans 'Área completa' %}"
-                        oninput="filtrarEquipoDropdown(this, {{ d.area.id }})"
-                        onfocus="filtrarEquipoDropdown(this, {{ d.area.id }})"
-                        onblur="validarEquipoTexto(this, {{ d.area.id }})">
-                </label>
+                    <label class="rpe-campo rpe-campo-eq">
+                        <span>{{ d.col_nombre }}</span>
+                        <input type="text" id="eq-{{ d.area.id }}" autocomplete="off"
+                            placeholder="{% trans 'Área completa' %}"
+                            oninput="filtrarEquipoDropdown(this, {{ d.area.id }})"
+                            onfocus="filtrarEquipoDropdown(this, {{ d.area.id }})"
+                            onblur="validarEquipoTexto(this, {{ d.area.id }})">
+                    </label>
                 {% else %}
-                <span class="rpe-campo rpe-campo-eq rpe-fijo"><span>{% trans "Equipo" %}</span>{% trans "Área completa" %}</span>
-                <input type="hidden" id="eq-{{ d.area.id }}" value="">
+                    <span class="rpe-campo rpe-campo-eq rpe-fijo">
+                        <span>{{ d.col_nombre }}</span>
+                        {% trans "Área completa" %}
+                    </span>
+                    <input type="hidden" id="eq-{{ d.area.id }}" value="">
                 {% endif %}
 
                 <div class="ae-seg rpe-seg-nuevo" role="radiogroup" aria-label="{% trans 'Turno' %}" data-para="turno-{{ d.area.id }}">
@@ -662,8 +654,13 @@ function getMoldeDropdown() {
 // Coloca el dropdown debajo del input, o ARRIBA si no cabe abajo (el input
 // está al fondo de la pantalla) — así siempre se ven todas las opciones.
 function posicionarDropdown(dropdown, rect) {
-    dropdown.style.left  = rect.left + 'px';
-    dropdown.style.width = rect.width + 'px';
+    // En escritorio la lista mide al menos 340 px (o lo que mida el campo, si es más ancho) y se recorre a la
+    // izquierda si no cabe a la derecha; en móvil mide lo mismo que el campo
+    const ancho = window.matchMedia('(min-width: 1024px)').matches
+        ? Math.min(Math.max(rect.width, 340), window.innerWidth - 16)
+        : rect.width;
+    dropdown.style.left  = Math.max(8, Math.min(rect.left, window.innerWidth - ancho - 8)) + 'px';
+    dropdown.style.width = ancho + 'px';
     dropdown.style.top   = rect.bottom + 'px';
     dropdown.style.display = 'block';
     

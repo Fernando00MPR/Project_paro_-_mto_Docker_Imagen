@@ -25,7 +25,8 @@ def puede_mto(user, campo):
     return bool(acceso and acceso.activo and getattr(acceso, campo, False))   # acceso desactivado = sin permisos
 
 
-def permiso_requerido(campo):
+def permiso_requerido(*campos):
+    """Deja pasar si el usuario tiene al menos uno de los permisos de PerfilUsuario (o es admin)."""
     def decorator(view_func):
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
@@ -35,7 +36,7 @@ def permiso_requerido(campo):
             if perfil is None:
                 messages.error(request, aviso(_("Usuario sin perfil"), _("Contacta al administrador")))
                 return redirect('paros:lista_paros')
-            if perfil.es_admin or getattr(perfil, campo, False):
+            if perfil.es_admin or any(getattr(perfil, c, False) for c in campos):
                 return view_func(request, *args, **kwargs)
             messages.error(request, aviso(_("Sin permiso"), _("No tienes permiso para realizar esta acción")))
             return redirect('paros:lista_paros')

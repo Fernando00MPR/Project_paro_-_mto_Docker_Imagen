@@ -1,0 +1,21 @@
+{% load i18n %}
+{% comment %}
+    Estado vacío de la lista de paros (escritorio: dentro de la fila vacía de la tabla · celular: en lugar de las tarjetas).
+    Misma ilustración que Registro de producción (paros_app/_ilus_vacio.html); estilos .ae-vacio* en analisis_escritorio.css.
+    Si hay filtros además de fecha y turno (estatus, búsqueda o «Más filtros»), sugiere quitarlos y ofrece «Limpiar filtros».
+    Usa del contexto de lista_paros: area_titulo, vacio_desde, vacio_hasta, filtros, filtros_estatus, n_mas_filtros, puede_crear, area_actual.
+{% endcomment %}
+{% if filtros.turno == '1' %}{% trans "turno 1" as t_turno %}{% elif filtros.turno == '2' %}{% trans "turno 2" as t_turno %}{% else %}{% trans "ambos turnos" as t_turno %}{% endif %}
+<div class="ae-vacio" role="status">
+    {% include 'paros_app/_ilus_vacio.html' %}
+    <h3 class="ae-vacio-t">
+        {% if area_titulo %}{% blocktrans with area=area_titulo %}Aún no hay paros de {{ area }}{% endblocktrans %}{% else %}{% trans "Aún no hay paros registrados" %}{% endif %}
+    </h3>
+    <p class="ae-vacio-sub">
+        {% if vacio_desde == vacio_hasta %}{% blocktrans with dia=vacio_desde|date:"j" mes=vacio_desde|date:"F" t=t_turno %}Para el {{ dia }} de {{ mes }} · {{ t }}.{% endblocktrans %}{% else %}{% blocktrans with d1=vacio_desde|date:"j" m1=vacio_desde|date:"F" d2=vacio_hasta|date:"j" m2=vacio_hasta|date:"F" t=t_turno %}Del {{ d1 }} de {{ m1 }} al {{ d2 }} de {{ m2 }} · {{ t }}.{% endblocktrans %}{% endif %}
+        {% if n_mas_filtros or filtros_estatus or filtros.buscar or filtros.q or filtros.resp or filtros.equipo or filtros.semana %}{% trans "Prueba quitando algunos filtros." %}{% elif puede_crear %}{% trans "Cuando ocurra uno, regístralo con «Nuevo paro»." %}{% endif %}
+    </p>
+    {% if n_mas_filtros or filtros_estatus or filtros.buscar or filtros.q or filtros.resp or filtros.equipo or filtros.semana %}
+        <a class="ae-btn ae-vacio-btn" href="{% if area_actual %}{% url 'paros:lista_paros_por_area' area_actual.id %}{% else %}{% url 'paros:lista_paros' %}{% endif %}">{% trans "Limpiar filtros" %}</a>
+    {% endif %}
+</div>

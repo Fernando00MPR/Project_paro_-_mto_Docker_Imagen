@@ -1,6 +1,6 @@
 /* lista_paros_escritorio.js — Paros en escritorio (≥1024 px): rediseño 1D y modal "Más filtros" (1D-a).
  *
- * Usa de lista_paros.js (que también usa celular): CSRF, modal, formElim, verImagenes, i18n.
+ * Usa de lista_paros.js (que también usa celular): CSRF, verImagenes, i18n.
  * Usa de base_menu.html: showToast, abrirModalConAnimacion.
  * Todos los filtros viven en la URL: cada cambio recarga la página con los parámetros nuevos.
  *
@@ -10,11 +10,14 @@
  *  4. Orden, filas por página y "Por revisar"
  *  5. Columnas visibles (popover, recordado por usuario)
  *  6. Menú de estatus por fila
- *  7. Acciones de fila: fotos y ⋯ (eliminar)
+ *  7. Acciones de fila: fotos y ⋯ (duplicar · eliminar)
  *  8. Modal "Más filtros": estado, opciones y pintado
  *  9. Modal "Más filtros": multiselect con búsqueda y tags
  * 10. Modal "Más filtros": conteo en vivo, aplicar, abrir y cerrar
  * 11. Teclado y clics fuera (cierra lo que esté abierto)
+ * 12. Selección de varios paros: modo selección, casillas y barra de acciones
+ * 12b. Acciones en grupo: cambiar estatus, exportar y eliminar (con confirmación)
+ * 12c. Modal «Editar responsable, falla, equipo» (con confirmación)
  */
 (function () {
     'use strict';
@@ -757,14 +760,24 @@
         if (stChip || tuChip || tiBtn || coBtn || hoBtn || filaBtn) cerrarAbierto(); 
     }, true);
 
-    // ── 7. Acciones de fila: ⋯ (eliminar) ─────────────────────────────────────
+    // ── 7. Acciones de fila: ⋯ (duplicar · eliminar) ──────────────────────────
+    // Un solo menú para toda la tabla. Al abrirlo se llena el encabezado con la fecha, hora y falla
+    // del paro; las opciones ya vienen filtradas por permiso desde la plantilla.
     const filaMenu     = $('#pe-fila-menu');
+    const filaDuplicar = $('#pe-fila-duplicar');
     const filaEliminar = $('#pe-fila-eliminar');
+    const formDuplicar = $('#pe-form-duplicar');
+    const elim         = $('#pe-elim');
     let filaBtn        = null;
+    let elimBtn        = null;                       // ⋯ que abrió la confirmación (recibe el foco al cancelar)
+
     function abrirMenuFila(btn) {
         cerrarAbierto();
         filaBtn = btn;
-        colocar(filaMenu, btn);
+        const d = btn.dataset;
+        $('#pe-fila-cuando').textContent = fmt(T.paroDel || 'Paro del {fecha} · {hora}', { fecha: d.fecha, hora: d.hora });
+        $('#pe-fila-falla').textContent  = d.falla || '';
+        colocar(filaMenu, btn);                      // bajo el botón y a su derecha; hacia arriba si no cabe
         btn.setAttribute('aria-expanded', 'true');
         abierto = {
             raiz: [btn, filaMenu],
@@ -775,15 +788,83 @@
                 filaBtn = null;
             },
         };
-        filaEliminar.focus();
+        const primera = $('.pe-fm-op', filaMenu);
+        if (primera) primera.focus();
     }
-    if (filaEliminar) filaEliminar.addEventListener('click', e => {
-        const url = filaBtn && filaBtn.dataset.urlEliminar;
+    if (filaMenu) filaMenu.addEventListener('keydown', e => moverEnLista(e, $$('.pe-fm-op', filaMenu)));
+
+    // Duplicar: el servidor crea la copia en Pendiente y regresa a esta lista con la copia resaltada y su aviso
+    if (filaDuplicar && formDuplicar) filaDuplicar.addEventListener('click', () => {
+        const url = filaBtn && filaBtn.dataset.urlDuplicar;
         cerrarAbierto();
         if (!url) return;
-        formElim.action = url;                       // modal y formElim vienen de lista_paros.js
-        abrirModalConAnimacion(modal, e);
+        formDuplicar.action = url;
+        formDuplicar.submit();
     });
+
+    // Eliminar: confirmación con el resumen del paro; el foco empieza en Cancelar para que Enter no borre
+    function abrirEliminar(btn) {
+        const d = btn.dataset;
+        $('#pe-elim-falla').textContent = d.falla || '';
+        $('#pe-elim-det').textContent   = [d.fecha, d.hora, d.turno, d.equipo, d.min + ' min'].filter(Boolean).join(' · ');
+        $('#pe-elim-form').action       = d.urlEliminar;
+        $('#pe-elim-ok').disabled       = false;
+        elimBtn = btn;
+        elim.hidden = false;
+        document.body.style.overflow = 'hidden';
+        $('#pe-elim-cancelar').focus();
+    }
+    function cerrarEliminar() {
+        if (elim.hidden) return;
+        elim.hidden = true;
+        document.body.style.overflow = '';
+        if (elimBtn) elimBtn.focus();
+        elimBtn = null;
+    }
+    if (filaEliminar && elim) {
+        filaEliminar.addEventListener('click', () => {
+            const btn = filaBtn;
+            cerrarAbierto();
+            if (btn && btn.dataset.urlEliminar) abrirEliminar(btn);
+        });
+        $('#pe-elim-cancelar').addEventListener('click', cerrarEliminar);
+        elim.addEventListener('mousedown', e => {
+            if (e.target === elim) cerrarEliminar();
+        });
+        // Esc cancela (y no llega a §12, que saldría del modo selección); Tab se queda dentro
+        elim.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                cerrarEliminar();
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            const els = $$('button:not(:disabled)', elim);
+            const i   = els.indexOf(document.activeElement);
+            if (e.shiftKey && i <= 0) {
+                e.preventDefault();
+                els[els.length - 1].focus();
+            } else if (!e.shiftKey && i === els.length - 1) {
+                e.preventDefault();
+                els[0].focus();
+            }
+        });
+        // El servidor borra y regresa a la lista (conteo, KPIs y paginación al día); el aviso sale al cargar
+        $('#pe-elim-form').addEventListener('submit', e => {
+            const ok = $('#pe-elim-ok');
+            if (ok.disabled) {
+                e.preventDefault();
+                return;
+            }
+            ok.disabled = true;
+            if (window.avisarAlCargar) window.avisarAlCargar([[T.paroEliminado || 'Paro eliminado', 'success']]);
+        });
+    }
+
+    // La copia recién duplicada: a la vista (el fondo se desvanece solo, ver .pe-fila-nueva)
+    const filaNueva = $('.pe-tabla tr.pe-fila-nueva');
+    if (filaNueva) filaNueva.scrollIntoView({ block: 'center' });
+
 
     // ── 8. Modal "Más filtros": estado, opciones y pintado ────────────────────
     const fondo = $('#pe-mf');
@@ -951,14 +1032,12 @@
         llenarSelect($('#mf-atendio'), T.cualquiera || 'Cualquiera', op.atendio, st.atendio);
         MS.eq.pintar(op.equipos);
         MS.fa.pintar(op.fallas);
+        MC.pintar(op.responsables);
 
         const tipos = conElegidos(op.tipos, [st.tipo]);
         $('#mf-tipo-campo').hidden = !tipos.length;
         $('#mf-tipo').innerHTML = [''].concat(tipos).map(t =>
             `<button type="button" role="radio" data-tipo="${esc(t)}" aria-checked="${t === st.tipo ? 'true' : 'false'}">${esc(t || T.todas || 'Todas')}</button>`).join('');
-
-        $('#mf-rs').innerHTML = conElegidos(op.responsables, st.rs).map(r =>
-            `<button type="button" class="pe-mf-chip con-palomita" data-rs="${esc(r)}" aria-pressed="${st.rs.includes(r) ? 'true' : 'false'}">${esc(r)}</button>`).join('');
 
         pintarDuracion();
         $('#mf-foto').setAttribute('aria-checked', st.foto ? 'true' : 'false');
@@ -1029,15 +1108,6 @@
             if (!b) return;
             st.tipo = b.dataset.tipo;
             $$('#mf-tipo button').forEach(x => x.setAttribute('aria-checked', x === b ? 'true' : 'false'));
-            pintarPie();
-        });
-        $('#mf-rs').addEventListener('click', e => {
-            const b = e.target.closest('button[data-rs]');
-            
-            if (!b) return;
-            const r = b.dataset.rs;
-            st.rs = st.rs.includes(r) ? st.rs.filter(x => x !== r) : st.rs.concat(r);
-            b.setAttribute('aria-pressed', st.rs.includes(r) ? 'true' : 'false');
             pintarPie();
         });
         // Periodo: modo, fechas, semana y año. Al cambiar de modo se conserva el mismo periodo.
@@ -1206,10 +1276,136 @@
             abierta: () => !lista.hidden,
         };
     }
-    const MS = fondo ? { 
-        eq: crearMultiselect($('#mf-eq')), 
-        fa: crearMultiselect($('#mf-fa')) 
+
+    const MS = fondo ? {
+        eq: crearMultiselect($('#mf-eq')),
+        fa: crearMultiselect($('#mf-fa'))
     } : {};
+
+    // ── 9b. Combo de selección múltiple con casillas («Área responsable del paro», st.rs) ──
+    // Campo con etiquetas (✕ quita sin abrir) + panel: buscador, Seleccionar todas / Limpiar, conteo y casillas.
+    // Marcar no cierra el panel; se cierra con clic fuera, Esc (sin cerrar el modal) o al salir con Tab.
+    // Si no cabe hacia abajo en la ventana, se abre hacia arriba.
+    function crearMultiCheck(raiz) {
+        const btn    = $('.pe-mc-btn', raiz);
+        const panel  = $('.pe-mc-panel', raiz);
+        const q      = $('#mf-rs-q', raiz);
+        const lista  = $('.pe-mc-lista', raiz);
+        const tags   = $('.pe-mc-tags', raiz);
+        const todasT = $('.pe-mc-todas', raiz);
+        const nTxt   = $('.pe-mc-n', raiz);
+        const lbl    = $('#mf-rs-lbl').firstChild.textContent.trim();
+        let todas    = [];
+        let visibles = [];
+        let activa   = -1;
+        const casilla = '<span class="pe-mc-casilla" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span>';
+
+        const estaAbierto = () => !panel.hidden;
+        function abrir() {
+            if (estaAbierto()) return;
+            panel.hidden = false;
+            raiz.classList.add('abierto');
+            btn.setAttribute('aria-expanded', 'true');
+            q.value = '';
+            activa = -1;
+            pintarLista();
+            // Hacia arriba si abajo no cabe y arriba hay más espacio
+            panel.classList.remove('arriba');
+            const r = raiz.getBoundingClientRect(), alto = panel.offsetHeight + 6;
+            if (window.innerHeight - r.bottom < alto && r.top > window.innerHeight - r.bottom) panel.classList.add('arriba');
+            q.focus();
+        }
+        function cerrar(enfocar) {
+            if (!estaAbierto()) return;
+            panel.hidden = true;
+            raiz.classList.remove('abierto');
+            btn.setAttribute('aria-expanded', 'false');
+            q.removeAttribute('aria-activedescendant');
+            activa = -1;
+            if (enfocar) btn.focus();
+        }
+
+        function pintarCampo() {
+            tags.innerHTML = st.rs.map((v, i) =>
+                `<span class="pe-mc-tag"><span class="pe-mc-tag-txt">${esc(v)}</span>` +
+                `<button type="button" data-quitar="${i}" aria-label="${esc(fmt(T.quitar || 'Quitar {x}', { x: v }))}">✕</button></span>`).join('');
+            todasT.hidden = st.rs.length > 0;
+            btn.setAttribute('aria-label', lbl + ': ' + (st.rs.length ? st.rs.join(', ') : todasT.textContent.trim()));
+            const n = st.rs.length;
+            nTxt.textContent = n === 0 ? (T.rsNinguna || 'Ninguna seleccionada')
+                             : n === 1 ? (T.rsUna || '1 seleccionada') : fmt(T.rsN || '{n} seleccionadas', { n });
+        }
+        function pintarLista() {
+            const txt = normal(q.value.trim());
+            visibles = todas.filter(v => !txt || normal(v).includes(txt));
+            if (activa >= visibles.length) activa = visibles.length - 1;
+            lista.innerHTML = visibles.length
+                ? visibles.map((v, i) => `<li class="pe-mc-op${i === activa ? ' activa' : ''}" id="mf-rs-op-${i}" role="option" data-i="${i}" aria-selected="${st.rs.includes(v) ? 'true' : 'false'}">${casilla}<span>${esc(v)}</span></li>`).join('')
+                : `<li class="pe-mc-vacio" role="presentation">${esc(T.sinCoincidencias || 'Sin coincidencias')}</li>`;
+            if (activa >= 0) {
+                q.setAttribute('aria-activedescendant', `mf-rs-op-${activa}`);
+                lista.querySelector('.activa').scrollIntoView({ block: 'nearest' });
+            } else q.removeAttribute('aria-activedescendant');
+        }
+        function cambio() { pintarCampo(); pintarLista(); pintarPie(); }
+        function alternar(v) {
+            st.rs = st.rs.includes(v) ? st.rs.filter(x => x !== v) : st.rs.concat(v);
+            cambio();
+        }
+
+        // Abrir / cerrar: clic en el campo (fuera de las ✕) o en el botón
+        $('.pe-mc-ctl', raiz).addEventListener('click', e => {
+            if (e.target.closest('button[data-quitar]')) return;
+            if (estaAbierto()) cerrar(true); else abrir();
+        });
+        tags.addEventListener('click', e => {            // ✕ de una etiqueta: quita sin abrir la lista
+            const b = e.target.closest('button[data-quitar]');
+            if (!b) return;
+            st.rs = st.rs.filter((x, i) => i !== Number(b.dataset.quitar));
+            cambio();
+            btn.focus();
+        });
+        panel.addEventListener('click', e => {
+            const li = e.target.closest('.pe-mc-op');
+            if (li) { activa = Number(li.dataset.i); alternar(visibles[activa]); q.focus(); return; }
+            const acc = e.target.closest('button[data-mc]');
+            if (!acc) return;
+            st.rs = acc.dataset.mc === 'todas' ? st.rs.concat(visibles.filter(v => !st.rs.includes(v))) : [];
+            cambio();
+            q.focus();
+        });
+        // El foco no sale del campo al hacer clic dentro (si no, focusout cerraría el panel)
+        panel.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+        $('.pe-mc-ctl', raiz).addEventListener('mousedown', e => { if (!e.target.closest('button')) e.preventDefault(); });
+        q.addEventListener('input', () => { activa = -1; pintarLista(); });
+        q.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!visibles.length) return;
+                activa = e.key === 'ArrowDown' ? (activa + 1) % visibles.length : (activa <= 0 ? visibles.length - 1 : activa - 1);
+                pintarLista();
+            } else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || (e.key === ' ' && activa >= 0)) {
+                if (activa >= 0 && visibles[activa]) { e.preventDefault(); alternar(visibles[activa]); }
+                else if (e.key === 'Enter') e.preventDefault();
+            }
+        });
+        raiz.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && estaAbierto()) { e.stopPropagation(); cerrar(true); }   // Esc cierra la lista, no el modal
+            else if (e.key === 'ArrowDown' && e.target === btn && !estaAbierto()) { e.preventDefault(); abrir(); }
+        });
+        raiz.addEventListener('focusout', e => { if (!raiz.contains(e.relatedTarget)) cerrar(false); });   // Tab fuera del campo
+        document.addEventListener('mousedown', e => { if (estaAbierto() && !raiz.contains(e.target)) cerrar(false); });
+
+        return {
+            pintar(lista_) {
+                todas = conElegidos(lista_, st.rs).slice().sort((a, b) => a.localeCompare(b));
+                cerrar(false);
+                pintarCampo();
+            },
+            cerrar: () => cerrar(false),
+        };
+    }
+    const MC = fondo ? crearMultiCheck($('#mf-rs')) : null;
 
     // Meses del select "Mes" en el idioma de la página (<html lang>): no hace falta traducirlos
     if (fondo) {
@@ -1364,4 +1560,602 @@
     document.addEventListener('click', e => {
         if (abierto && !abierto.raiz.some(el => el.contains(e.target))) cerrarAbierto();
     });
+
+    
+    // ── 12. Selección de varios paros ─────────────────────────────────────────
+    // "Seleccionar" pone la tabla en modo selección: casilla por fila y la barra de acciones en lugar
+    // de "Registro de paros". La selección vive solo en memoria: cambiar de página, filtro o búsqueda
+    // recarga la página y se pierde. Con "todo el periodo" (≤ 100 paros) no se juntan ids: las
+    // acciones mandarán los filtros de la URL.
+    const selBtn    = $('#pe-sel-btn');
+    const selBarra  = $('#pe-sel-barra');
+    const tablaHead = $('.pe-tabla-head');
+    const selTodos  = $('#pe-sel-todos');
+    const selTxt    = $('#pe-sel-txt');
+    const selLink   = $('#pe-sel-todo');
+    const selAcc    = $$('#pe-sel-acciones button');
+    const TOTAL     = selBarra ? Number(selBarra.dataset.total) || 0 : 0;
+    const sel       = { ids: new Set(), todoPeriodo: false, ultimo: null };   // ultimo: índice del último clic (Shift)
+    const filasSel  = () => $$('tbody tr[data-id]', tabla);
+
+    function pintarSeleccion() {
+        const filas = filasSel();
+        let marcadas = 0;
+        filas.forEach(tr => {
+            const si = sel.todoPeriodo || sel.ids.has(tr.dataset.id);
+            if (si) marcadas++;
+            tr.classList.toggle('pe-fila-sel', si);
+
+            const caja = $('.pe-sel-caja', tr);
+            if (caja) caja.setAttribute('aria-checked', si ? 'true' : 'false');
+        });
+        if (selTodos) selTodos.setAttribute('aria-checked', !marcadas ? 'false' : marcadas === filas.length ? 'true' : 'mixed');
+
+        const n = sel.todoPeriodo ? TOTAL : sel.ids.size;
+        if (sel.todoPeriodo)  selTxt.textContent = fmt(T.selTodoPeriodo || 'Los {n} paros del periodo seleccionados', { n });
+        else if (n === 0)     selTxt.textContent = T.selNinguno || 'Marca los paros que quieras cambiar';
+        else if (n === 1)     selTxt.textContent = T.selUno || '1 paro seleccionado';
+        else                  selTxt.textContent = fmt(T.selN || '{n} paros seleccionados', { n });
+
+        // "Seleccionar los N del periodo" aparece cuando toda la página está marcada
+        if (selLink) {
+            selLink.hidden = !(sel.todoPeriodo || (filas.length && marcadas === filas.length));
+            selLink.textContent = sel.todoPeriodo ? (T.selSoloPagina || 'Seleccionar solo esta página')
+                                                  : fmt(T.selTodosPeriodo || 'Seleccionar los {n} del periodo', { n: TOTAL });
+        }
+        selAcc.forEach(b => { b.disabled = n === 0; });          // con 0 marcados las acciones quedan atenuadas
+    }
+
+    function entrarSeleccion() {
+        cerrarAbierto();
+        PE.classList.add('pe-modo-sel');
+        tablaHead.hidden = true;
+        selBarra.hidden  = false;
+        pintarSeleccion();
+        (selTodos || $('#pe-sel-salir')).focus();
+    }
+
+    function salirSeleccion() {
+        cerrarAbierto();
+        sel.ids.clear();
+        sel.todoPeriodo = false;
+        sel.ultimo      = null;
+        PE.classList.remove('pe-modo-sel');
+        filasSel().forEach(tr => tr.classList.remove('pe-fila-sel'));
+        selBarra.hidden  = true;
+        tablaHead.hidden = false;
+        selBtn.focus();
+    }
+
+    // Marca o desmarca una fila; con Shift, todo el rango desde el último clic queda igual que esta fila.
+    function marcarFila(tr, conShift) {
+        const filas = filasSel();
+        const i     = filas.indexOf(tr);
+        if (sel.todoPeriodo) {                          // quitar una fila de "todo el periodo" deja la página sin esa fila
+            sel.todoPeriodo = false;
+            filas.forEach(f => sel.ids.add(f.dataset.id));
+        }
+        const marcar = !sel.ids.has(tr.dataset.id);
+        const rango  = conShift && sel.ultimo !== null
+            ? filas.slice(Math.min(sel.ultimo, i), Math.max(sel.ultimo, i) + 1)
+            : [tr];
+        rango.forEach(f => { 
+            if (marcar) sel.ids.add(f.dataset.id); 
+            else sel.ids.delete(f.dataset.id); 
+        });
+        sel.ultimo = i;
+        pintarSeleccion();
+    }
+
+    if (selBtn && selBarra && tablaHead) {
+        selBtn.addEventListener('click', entrarSeleccion);
+        $('#pe-sel-salir').addEventListener('click', salirSeleccion);
+
+        // Casilla del encabezado: si toda la página está marcada la desmarca; si no, la marca entera
+        if (selTodos) selTodos.addEventListener('click', () => {
+            const filas = filasSel();
+            const todas = sel.todoPeriodo || filas.every(f => sel.ids.has(f.dataset.id));
+            sel.todoPeriodo = false;
+            sel.ultimo      = null;
+            filas.forEach(f => { 
+                if (todas) sel.ids.delete(f.dataset.id); 
+                else sel.ids.add(f.dataset.id); 
+            });
+            pintarSeleccion();
+        });
+
+        // "Seleccionar los N del periodo" ↔ "Seleccionar solo esta página"
+        if (selLink) selLink.addEventListener('click', () => {
+            sel.todoPeriodo = !sel.todoPeriodo;
+            if (!sel.todoPeriodo) {
+                sel.ids.clear();
+                filasSel().forEach(f => sel.ids.add(f.dataset.id));
+            }
+            pintarSeleccion();
+        });
+
+        // La celda entera de la casilla responde al clic (blanco más grande que la caja de 18 px)
+        tabla.addEventListener('click', e => {
+            const celda = PE.classList.contains('pe-modo-sel') && e.target.closest('.pe-td-sel');
+            if (celda) marcarFila(celda.closest('tr'), e.shiftKey);
+        });
+        // Shift + clic no debe dejar texto de la tabla seleccionado
+        tabla.addEventListener('mousedown', e => {
+            if (e.shiftKey && e.target.closest('.pe-td-sel')) e.preventDefault();
+        });
+
+        // Esc sin menú ni modal abierto sale del modo selección (si hay uno abierto, §11 o el modal lo cierran)
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape' || abierto || selBarra.hidden || e.defaultPrevented) return;
+            
+            const mf    = $('#pe-mf');
+            const modal = (mf && !mf.hidden) || $$('.modal-backdrop').some(m => getComputedStyle(m).display !== 'none');
+            if (modal) return;
+            e.preventDefault();
+            salirSeleccion();
+        });
+    }
+    
+    // ── 12b. Acciones en grupo: cambiar estatus, exportar y eliminar ──────────
+    // Cambiar estatus y eliminar piden confirmación y van en una sola petición (paros_en_grupo).
+    // Después se recarga la página para que tabla, KPIs, chips y paginación queden al día; el aviso
+    // y los paros que no se pudieron cambiar pasan por sessionStorage y se muestran al cargar.
+    const conf      = $('#pe-conf');
+    const confOk    = $('#pe-conf-ok');
+    const selStBtn  = $('#pe-sel-estatus');
+    const selStMenu = $('#pe-sel-st-menu');
+    const selStOps  = $$('.pe-sel-st-op', selStMenu || document);
+    const AVISO     = 'pe-sel-aviso';
+    const nSel      = () => (sel.todoPeriodo ? TOTAL : sel.ids.size);
+    const cuenta    = (uno, varios, vals) => fmt(vals.n === 1 ? uno : varios, vals);
+
+    // Lo que recibe el servidor: los ids marcados o, con "todo el periodo", los filtros de la URL
+    function destino() {
+        const d = { area_id: selBarra.dataset.areaId || '' };
+        if (sel.todoPeriodo) {
+            d.todo_periodo = true;
+            d.filtros      = window.location.search;
+        } else {
+            d.ids = Array.from(sel.ids).map(Number);
+        }
+        return d;
+    }
+
+    // Confirmación (alertdialog): al borrar el foco empieza en Cancelar; si no, en el botón de aceptar
+    let confAccion = null, confAbridor = null;
+    function confirmar(op) {
+        cerrarAbierto();
+        confAccion  = op.alAceptar;
+        confAbridor = op.abridor;
+        $('#pe-conf-titulo').textContent = op.titulo;
+        $('#pe-conf-texto').textContent  = op.texto;
+        confOk.textContent = op.ok;
+        confOk.disabled    = false;
+        confOk.classList.toggle('pe-conf-peligro', !!op.peligro);
+        conf.hidden = false;
+        document.body.style.overflow = 'hidden';
+        (op.peligro ? $('#pe-conf-cancelar') : confOk).focus();
+    }
+    function cerrarConf() {
+        if (conf.hidden) return;
+        conf.hidden = true;
+        
+        const edicion = $('#pe-ed');
+        if (!edicion || edicion.hidden) document.body.style.overflow = '';   // si se confirmaba desde el modal de edición, sigue abierto
+        confAccion = null;
+        if (confAbridor) confAbridor.focus();
+    }
+
+    function guardarAviso(aviso) {
+        try { 
+            sessionStorage.setItem(AVISO, JSON.stringify(aviso)); 
+        } catch (e) { /* sin almacenamiento: no hay aviso después de recargar */ }
+    }
+
+    // Manda la acción; textoOk(n) arma el aviso de éxito con los paros hechos
+    function enviarGrupo(cuerpo, textoOk) {
+        confOk.disabled = true;
+        fetch(selBarra.dataset.urlGrupo, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign(destino(), cuerpo)),
+        })
+            .then(r => r.json().then(data => ({ r, data })))      // el servidor responde JSON también en 400/403
+            .then(({ r, data }) => {
+                if (!r.ok || !data.ok) throw new Error(data.error || '');
+                guardarAviso({ ok: data.n ? textoOk(data.n) : '', fallidos: data.fallidos || [] });
+                window.location.reload();
+            })
+            .catch(err => {
+                confOk.disabled = false;
+                showToast({ title: T.errorGrupo || 'No se pudo aplicar el cambio', description: (err && err.message) || T.revisaConexion }, 'error');
+            });
+    }
+
+    // Menú "Cambiar estatus": se abre solo con al menos un paro marcado; elegir pide confirmación
+    function abrirSelEstatus() {
+        const estaba = !selStMenu.hidden;
+        cerrarAbierto();
+        if (estaba || !nSel()) return;
+        $('#pe-sel-st-titulo').textContent = cuenta(T.selStTituloUno || 'Cambiar 1 paro a', T.selStTituloN || 'Cambiar {n} paros a', { n: nSel() });
+        colocar(selStMenu, selStBtn);
+        selStBtn.setAttribute('aria-expanded', 'true');
+        abierto = {
+            raiz: [selStBtn, selStMenu],
+            cerrar: (volverFoco) => {
+                selStMenu.hidden = true;
+                selStBtn.setAttribute('aria-expanded', 'false');
+                if (volverFoco) selStBtn.focus();
+            },
+        };
+        selStOps[0].focus();
+    }
+
+    function elegirSelEstatus(op) {
+        const nuevo = op.dataset.estatus;
+        const vals  = { n: nSel(), estatus: ETQ[nuevo] };
+        confirmar({
+            abridor:   selStBtn,
+            titulo:    cuenta(T.confEstatusUno || '¿Cambiar 1 paro a {estatus}?', T.confEstatusN || '¿Cambiar {n} paros a {estatus}?', vals),
+            texto:     T.confEstatusTexto || 'Cada cambio queda registrado en la bitácora del paro.',
+            ok:        fmt(T.confEstatusOk || 'Cambiar a {estatus}', vals),
+            alAceptar: () => enviarGrupo({ accion: 'estatus', estatus: nuevo },
+                n => cuenta(T.toastEstatusUno || '1 paro cambiado a {estatus}', T.toastEstatusN || '{n} paros cambiados a {estatus}', { n, estatus: ETQ[nuevo] })),
+        });
+    }
+
+    // Exportar: el Excel de siempre, solo con los marcados (o todo el periodo) y sin las columnas ocultas
+    function exportarSel() {
+        const n = nSel();
+        if (!n) return;
+        const url = new URL(selBarra.dataset.urlExportar, window.location.origin);
+        url.searchParams.delete('page');
+        if (!sel.todoPeriodo) url.searchParams.set('ids', Array.from(sel.ids).join(','));
+        if (ocultas.length) url.searchParams.set('ocultar', ocultas.join(','));
+        window.location.href = url.pathname + url.search;
+        showToast(cuenta(T.toastExportUno || 'Descargando 1 paro en Excel', T.toastExportN || 'Descargando {n} paros en Excel', { n }));
+    }
+
+    function eliminarSel() {
+        const n = nSel();
+        if (!n) return;
+        confirmar({
+            abridor:   $('#pe-sel-eliminar'),
+            peligro:   true,
+            titulo:    cuenta(T.confElimUno || '¿Eliminar 1 paro?', T.confElimN || '¿Eliminar {n} paros?', { n }),
+            texto:     T.confElimTexto || 'Se borran junto con sus fotos y comentarios, y dejan de contar en los indicadores. Esta acción no se puede deshacer.',
+            ok:        cuenta(T.confElimOkUno || 'Eliminar 1 paro', T.confElimOkN || 'Eliminar {n} paros', { n }),
+            alAceptar: () => enviarGrupo({ accion: 'eliminar' },
+                k => cuenta(T.toastElimUno || '1 paro eliminado', T.toastElimN || '{n} paros eliminados', { n: k })),
+        });
+    }
+
+    if (selBarra && conf) {
+        if (selStBtn && selStMenu) {
+            selStBtn.addEventListener('click', abrirSelEstatus);
+            selStOps.forEach(op => op.addEventListener('click', () => elegirSelEstatus(op)));
+            selStMenu.addEventListener('keydown', e => moverEnLista(e, selStOps));
+        }
+        const btnExp = $('#pe-sel-exportar');
+        if (btnExp) btnExp.addEventListener('click', exportarSel);
+        const btnElim = $('#pe-sel-eliminar');
+        if (btnElim) btnElim.addEventListener('click', eliminarSel);
+
+        $('#pe-conf-cancelar').addEventListener('click', cerrarConf);
+        confOk.addEventListener('click', () => { 
+            if (confAccion && !confOk.disabled) confAccion(); 
+        });
+        conf.addEventListener('mousedown', e => { 
+            if (e.target === conf) cerrarConf(); 
+        });
+        // Esc cancela (y no llega a §12, que saldría del modo selección); Tab se queda dentro
+        conf.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                cerrarConf();
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            const els = $$('button:not(:disabled)', conf);
+            const i   = els.indexOf(document.activeElement);
+            if (e.shiftKey && i <= 0) {
+                e.preventDefault();
+                els[els.length - 1].focus();
+            } else if (!e.shiftKey && i === els.length - 1) {
+                e.preventDefault();
+                els[0].focus();
+            }
+        });
+
+        // Al cargar: aviso de la última acción en grupo; los paros que fallaron y siguen en la página quedan marcados
+        let aviso = null;
+        try {
+            aviso = JSON.parse(sessionStorage.getItem(AVISO));
+            sessionStorage.removeItem(AVISO);
+        } catch (e) { 
+            aviso = null; 
+        }
+        if (aviso) {
+            if (aviso.ok) showToast(aviso.ok);
+            const fallidos = Array.isArray(aviso.fallidos) ? aviso.fallidos.map(String) : [];
+            if (fallidos.length) {
+                showToast({ title: cuenta(T.toastFallidosUno || '1 paro no se pudo actualizar', T.toastFallidosN || '{n} paros no se pudieron actualizar', { n: fallidos.length }),
+                            description: T.toastFallidosTexto || '' }, 'error');
+                const enPagina = filasSel().filter(tr => fallidos.includes(tr.dataset.id));
+                if (enPagina.length) {
+                    entrarSeleccion();
+                    enPagina.forEach(tr => sel.ids.add(tr.dataset.id));
+                    pintarSeleccion();
+                }
+            }
+        }
+    }
+
+    
+    // ── 12c. Editar responsable, falla y equipo en grupo ──────────────────────
+    // Una tarjeta por campo con interruptor (todos apagados al abrir). Al abrir se piden al servidor
+    // los valores actuales y el catálogo del área (paros_grupo_resumen); solo se puede si todos los
+    // paros son de una misma área. Aplicar pide confirmación y manda solo los campos encendidos.
+    const ed        = $('#pe-ed');
+    const edAplicar = $('#pe-ed-aplicar');
+    const ED_CAMPOS = ['responsable', 'falla', 'equipo'];
+    const ED        = {};                // campo → { tarjeta, sw, control, actual, estado, nombre, combo }
+    let edAbridor   = null;
+    let edPedido    = 0;                 // descarta respuestas de una apertura anterior
+
+    // Combo de una sola opción con buscador (mismas clases que los de "Más filtros").
+    // Solo vale lo elegido de la lista: si el texto ya no coincide, el campo queda sin valor.
+    function crearCombo(raiz, alCambiar) {
+        const input = $('.pe-ms-input', raiz);
+        const lista = $('.pe-ms-lista', raiz);
+        let opciones = [], visibles = [], activa = -1, elegido = null;
+
+        const abrirLista = () => { 
+            lista.hidden = false; 
+            input.setAttribute('aria-expanded', 'true'); 
+        };
+        const cerrarLista = () => {
+            lista.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            activa = -1;
+        };
+        function pintarLista() {
+            const q = elegido && input.value === elegido.nombre ? '' : normal(input.value.trim());
+            visibles = opciones.filter(o => !q || normal(o.nombre).includes(q) || normal(o.sub).includes(q));
+            if (activa >= visibles.length) activa = visibles.length - 1;
+            lista.innerHTML = visibles.length
+                ? visibles.map((o, i) => `<li class="pe-ms-op${i === activa ? ' activa' : ''}" id="${raiz.id}-op-${i}" role="option" data-i="${i}" aria-selected="${elegido && elegido.id === o.id ? 'true' : 'false'}">` +
+                                         `<span>${esc(o.nombre)}</span>${o.sub ? `<small class="pe-ed-op-sub">${esc(o.sub)}</small>` : ''}</li>`).join('')
+                : `<li class="pe-ms-vacio" role="presentation">${esc(T.sinCoincidencias || 'Sin coincidencias')}</li>`;
+            if (activa >= 0) input.setAttribute('aria-activedescendant', `${raiz.id}-op-${activa}`);
+            else input.removeAttribute('aria-activedescendant');
+            const act = lista.querySelector('.activa');
+            if (act) act.scrollIntoView({ block: 'nearest' });
+        }
+        function elegir(o) {
+            elegido     = o;
+            input.value = o.nombre;
+            cerrarLista();
+            alCambiar();
+        }
+
+        input.addEventListener('focus', () => { 
+            input.select(); 
+            pintarLista(); 
+            abrirLista(); 
+        });
+        input.addEventListener('input', () => {
+            if (elegido && input.value !== elegido.nombre) { 
+                elegido = null; 
+                alCambiar(); 
+            }
+            activa = 0;
+            pintarLista();
+            abrirLista();
+        });
+        input.addEventListener('blur', () => setTimeout(() => {
+            if (raiz.contains(document.activeElement)) return;
+            cerrarLista();
+            input.value = elegido ? elegido.nombre : '';       // texto suelto no cuenta
+        }, 0));
+        input.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (lista.hidden) abrirLista();
+                if (!visibles.length) return;
+                activa = e.key === 'ArrowDown' ? (activa + 1) % visibles.length : (activa - 1 + visibles.length) % visibles.length;
+                pintarLista();
+            } else if (e.key === 'Enter') {
+                if (!lista.hidden && visibles[activa]) { 
+                    e.preventDefault(); 
+                    elegir(visibles[activa]); 
+                }
+            } else if (e.key === 'Escape' && !lista.hidden) {
+                e.stopPropagation();                             // Esc cierra la lista, no el modal
+                cerrarLista();
+            }
+        });
+        lista.addEventListener('mousedown', e => e.preventDefault());   // no quita el foco del input
+        lista.addEventListener('click', e => {
+            const li = e.target.closest('.pe-ms-op');
+            if (li) elegir(visibles[Number(li.dataset.i)]);
+        });
+        $('.pe-ms-ctl', raiz).addEventListener('click', () => input.focus());
+
+        return {
+            pintar(lista_) { 
+                opciones = lista_.map(o => Object.assign({ sub: '' }, o)); 
+                elegido = null; 
+                input.value = ''; 
+                cerrarLista(); 
+            },
+            valor:   () => (elegido ? elegido.id : null),
+            texto:   () => (elegido ? elegido.nombre : ''),
+            enfocar: () => input.focus(),
+        };
+    }
+
+    const edActivos = () => ED_CAMPOS.filter(c => ED[c].sw.getAttribute('aria-checked') === 'true');
+
+    // Tarjetas encendidas/apagadas, conteo del pie y Aplicar (apagado sin campos o con un campo sin valor)
+    function pintarEd() {
+        const activos = edActivos();
+        const k = activos.length;
+        $('#pe-ed-cuenta').textContent = k === 0 ? (T.edNada || 'Nada por cambiar')
+                                       : k === 1 ? (T.edUnCampo || '1 campo por cambiar')
+                                       : fmt(T.edNCampos || '{n} campos por cambiar', { n: k });
+        ED_CAMPOS.forEach(c => {
+            const on = activos.includes(c);
+            ED[c].tarjeta.classList.toggle('pe-ed-on', on);
+            ED[c].control.hidden   = !on;
+            ED[c].estado.textContent = on ? (T.edSeCambia || 'Se cambia') : (T.edSinCambio || 'Sin cambio');
+        });
+        edAplicar.disabled = ed.dataset.listo !== '1' || !k || activos.some(c => ED[c].combo.valor() === null);
+    }
+
+    // "Actual": el valor si todos coinciden; si no, cuántos distintos hay
+    function textoActual(campo, valores) {
+        let txt;
+        if (valores.length === 1) {
+            const v = valores[0][0] || '—';
+            txt = campo === 'responsable' ? fmt(T.edEnTodos || '{valor} en todos', { valor: v }) : v;
+        } else {
+            const plantilla = { 
+                responsable: T.edAreasDistintas   || '{n} áreas distintas',
+                falla:       T.edFallasDistintas  || '{n} fallas distintas',
+                equipo:      T.edEquiposDistintos || '{n} equipos distintos' 
+            }[campo];
+            txt = fmt(plantilla, { n: valores.length });
+        }
+        return fmt(T.edActual || 'Actual: {valor}', { valor: txt });
+    }
+
+    // Mensaje en lugar de las tarjetas (cargando, varias áreas o error); vacío = se ven las tarjetas
+    function edMensaje(txt) {
+        const aviso  = $('#pe-ed-aviso');
+        aviso.textContent = txt;
+        aviso.hidden = !txt;
+        $('#pe-ed-tarjetas').hidden = !!txt;
+    }
+
+    function abrirEd() {
+        const n = nSel();
+        if (!n) return;
+        cerrarAbierto();
+        edAbridor = $('#pe-sel-editar');
+        $('#pe-ed-titulo').textContent = cuenta(T.edTituloUno || 'Editar 1 paro', T.edTituloN || 'Editar {n} paros', { n });
+        edAplicar.textContent = cuenta(T.edAplicarUno || 'Aplicar a 1 paro', T.edAplicarN || 'Aplicar a {n} paros', { n });
+        ED_CAMPOS.forEach(c => {
+            ED[c].sw.setAttribute('aria-checked', 'false');
+            ED[c].combo.pintar([]);
+            ED[c].actual.textContent = '';
+        });
+        ed.dataset.listo = '';
+        edMensaje(T.edCargando || 'Cargando los paros marcados…');
+        ed.hidden = false;
+        document.body.style.overflow = 'hidden';
+        pintarEd();
+        $('#pe-ed-x').focus();
+
+        const pedido = ++edPedido;
+        fetch(selBarra.dataset.urlResumen, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
+            body: JSON.stringify(destino()),
+        })
+            .then(r => r.json().then(data => ({ r, data })))
+            .then(({ r, data }) => {
+                if (pedido !== edPedido || ed.hidden) return;
+                if (!r.ok || !data.ok) throw new Error(data.error || '');
+                if (data.varias_areas) {
+                    edMensaje(T.edVariasAreas || 'Los paros marcados son de varias áreas. Para editarlos juntos, filtra la lista por una sola área.');
+                    return;
+                }
+                ED_CAMPOS.forEach(c => {
+                    ED[c].actual.textContent = textoActual(c, data.actual[c] || []);
+                    ED[c].combo.pintar(data.opciones[c] || []);
+                });
+                ed.dataset.listo = '1';
+                edMensaje('');
+                pintarEd();
+                ED.responsable.sw.focus();
+            })
+            .catch(err => {
+                if (pedido === edPedido && !ed.hidden) edMensaje((err && err.message) || T.revisaConexion || 'Revisa tu conexión e inténtalo de nuevo');
+            });
+    }
+
+    function cerrarEd() {
+        if (ed.hidden) return;
+        ed.hidden = true;
+        edPedido++;
+        document.body.style.overflow = '';
+        if (edAbridor) edAbridor.focus();
+    }
+
+    function aplicarEd() {
+        const activos = edActivos();
+        if (edAplicar.disabled || !activos.length) return;
+        const campos = {};
+        activos.forEach(c => { campos[c] = ED[c].combo.valor(); });
+        const n = nSel();
+        confirmar({
+            abridor:   edAplicar,
+            titulo:    cuenta(T.edConfUno || '¿Aplicar los cambios a 1 paro?', T.edConfN || '¿Aplicar los cambios a {n} paros?', { n }),
+            texto:     activos.map(c => `${ED[c].nombre}: ${ED[c].combo.texto()}`).join(' · ') + '. ' + (T.edConfTexto || 'El estatus de los paros no cambia.'),
+            ok:        edAplicar.textContent,
+            alAceptar: () => enviarGrupo({ accion: 'editar', campos },
+                k => cuenta(T.toastEdUno || '1 paro actualizado', T.toastEdN || '{n} paros actualizados', { n: k })),
+        });
+    }
+
+    const btnEd = $('#pe-sel-editar');
+    if (selBarra && conf && ed && btnEd) {
+        ED_CAMPOS.forEach(c => {
+            const tarjeta = $(`.pe-ed-tarjeta[data-campo="${c}"]`, ed);
+            ED[c] = {
+                tarjeta,
+                sw:      $('.pe-ed-cab', tarjeta),
+                control: $('.pe-ed-control', tarjeta),
+                actual:  $('.pe-ed-actual', tarjeta),
+                estado:  $('.pe-ed-estado', tarjeta),
+                nombre:  $('.pe-ed-nombre', tarjeta).textContent.trim(),
+                combo:   crearCombo($('.pe-ms', tarjeta), pintarEd),
+            };
+            // Encender un campo muestra su selector y le da el foco; apagarlo lo deja fuera del cambio
+            ED[c].sw.addEventListener('click', () => {
+                const on = ED[c].sw.getAttribute('aria-checked') !== 'true';
+                ED[c].sw.setAttribute('aria-checked', on ? 'true' : 'false');
+                pintarEd();
+                if (on) ED[c].combo.enfocar();
+            });
+        });
+        btnEd.addEventListener('click', abrirEd);
+        $('#pe-ed-x').addEventListener('click', cerrarEd);
+        $('#pe-ed-cancelar').addEventListener('click', cerrarEd);
+        edAplicar.addEventListener('click', aplicarEd);
+        ed.addEventListener('mousedown', e => { 
+            if (e.target === ed) cerrarEd(); 
+        });
+        // Esc cierra el modal (si hay una lista abierta, el combo la cierra primero); Tab se queda dentro
+        ed.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                cerrarEd();
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            const els = $$('button:not(:disabled), input', ed).filter(el => el.offsetParent !== null);
+            if (!els.length) return;
+            const i = els.indexOf(document.activeElement);
+            if (e.shiftKey && i <= 0) {
+                e.preventDefault();
+                els[els.length - 1].focus();
+            } else if (!e.shiftKey && i === els.length - 1) {
+                e.preventDefault();
+                els[0].focus();
+            }
+        });
+    }
 })();

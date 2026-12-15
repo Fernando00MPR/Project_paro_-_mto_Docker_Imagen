@@ -307,6 +307,9 @@ function editarEquipo(td) {
         });
         const data = await res.json();
         if (data.ok) {
+            // Cambiar el nombre pasa el registro al modo actual del área: ya no es de "otro modo"
+            const etiquetaNivel = td.parentElement.querySelector('.rpe-nivel');
+            if (etiquetaNivel) etiquetaNivel.remove();
             renderDt(regId, data.planeado, data.muerto, data.downtime);
             showToast(TXT_REGISTRO_ACTUALIZADO, 'success');
         } else {

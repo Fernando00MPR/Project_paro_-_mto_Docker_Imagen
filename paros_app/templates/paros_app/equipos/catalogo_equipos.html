@@ -2,12 +2,12 @@
 {% load i18n %}
 {% block extra_css %}
 {% load static %}
-<link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
-<link rel="stylesheet" href="{% static 'paros_app/css/catalogos_movil.css' %}">
-<link rel="stylesheet" href="{% static 'paros_app/css/catalogo_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/paros.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogos/catalogos_movil.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogos/catalogo_escritorio.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/page_size_toggle.css' %}">
 <link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
-<link rel="stylesheet" href="{% static 'paros_app/css/importar_catalogo.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/catalogos/importar_catalogo.css' %}">
 {% endblock %}
 
 {% block title %}{% trans "Catálogo de equipos" %}{% endblock %}
@@ -73,7 +73,7 @@
                         </div>
                         {% if puede_agregar %}
                         <button type="button" class="ce-btn ce-btn-pri"
-                                onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">
+                                onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/'); ceCampoLinea('agregar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %})">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                             {% trans "Agregar equipo" %}
                         </button>
@@ -150,6 +150,44 @@
                                 </div>
                             </div>
                         </div>
+                        {% if area.lineas and area.modo_produccion == 'linea' %}
+                        {% comment %} Línea: solo si el área captura producción por línea (Area.modo_produccion). Mismo FilterSelect que Sub área; compara con data-linea de cada fila {% endcomment %}
+                        <div class="fs ce-fs" id="ce-lin-{{ area.id }}" data-fs data-campo="linea">
+                            <input type="hidden" class="ce-filtro" value="">
+                            <div class="fs-ctl">
+                                <button type="button" class="fs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="ce-lin-{{ area.id }}-lista"
+                                        aria-label="{% trans 'Línea' %}: {{ txt_todas }}">
+                                    <span class="ce-fs-l">{% trans "Línea" %}</span>
+                                    <span class="ce-fs-v">{{ txt_todas }}</span>
+                                    <span class="ce-fs-n">{{ area.num_equipos }}</span>
+                                    <svg class="fs-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                            </div>
+                            <div class="fs-capa" hidden>
+                                <div class="fs-menu">
+                                    {% if area.lineas|length > 8 %}
+                                    <input type="search" class="fs-buscar" autocomplete="off" aria-controls="ce-lin-{{ area.id }}-lista"
+                                        placeholder="{% trans 'Buscar línea…' %}" aria-label="{% trans 'Buscar línea…' %}">
+                                    {% endif %}
+                                    <ul class="fs-lista" id="ce-lin-{{ area.id }}-lista" role="listbox" tabindex="-1" aria-label="{% trans 'Línea' %}">
+                                        <li class="fs-op" role="option" id="ce-lin-{{ area.id }}-op-todas" data-value="" data-n="{{ area.num_equipos }}" aria-selected="true">
+                                            <span class="ce-fs-ok" aria-hidden="true">✓</span>
+                                            <span class="fs-nombre">{{ txt_todas }}</span>
+                                            <span class="fs-meta">{{ area.num_equipos }}</span>
+                                        </li>
+                                        {% for nombre, n in area.lineas %}
+                                        <li class="fs-op" role="option" id="ce-lin-{{ area.id }}-op-{{ forloop.counter }}" data-value="{{ nombre }}" data-n="{{ n }}" aria-selected="false">
+                                            <span class="ce-fs-ok" aria-hidden="true">✓</span>
+                                            <span class="fs-nombre">{{ nombre }}</span>
+                                            <span class="fs-meta">{{ n }}</span>
+                                        </li>
+                                        {% endfor %}
+                                    </ul>
+                                    <p class="fs-vacio" hidden>{% trans "Sin coincidencias" %}</p>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
                         <span class="ce-contador" aria-live="polite"></span>
                     {% endif %}
                 </div>
@@ -160,16 +198,28 @@
                                 <th class="ce-col-cod">{% trans "Código" %}</th>
                                 <th>{% trans "Equipo" %}</th>
                                 <th class="ce-col-sub">{% trans "Sub área" %}</th>
+                                {% if area.modo_produccion == 'linea' %}
+                                    <th class="ce-col-linea">{% trans "Línea" %}</th>
+                                {% endif %}
                                 <th class="ce-col-crit">{% trans "Criticidad" %}</th>
-                                {% if puede_editar or puede_eliminar %}<th class="ce-col-acc">{% trans "Acciones" %}</th>{% endif %}
+                                {% if puede_editar or puede_eliminar %}
+                                    <th class="ce-col-acc">{% trans "Acciones" %}</th>
+                                {% endif %}
                             </tr></thead>
                             <tbody>
                                 {% for eq in area.catalogo_equipos.all %}
-                                <tr class="ce-fila" data-id="{{ eq.id }}" data-busqueda="{{ eq.codigo }} {{ eq.equipo }}"
-                                    data-crit="{{ eq.criticidad }}" data-sub="{{ eq.sub_area }}">
+                                <tr class="ce-fila" data-id="{{ eq.id }}" data-busqueda="{{ eq.codigo }} {{ eq.equipo }} {{ eq.linea }}"
+                                    data-crit="{{ eq.criticidad }}" data-sub="{{ eq.sub_area }}" data-linea="{{ eq.linea }}">
                                     <td class="ce-codigo">{{ eq.codigo }}</td>
                                     <td class="ce-nombre">{{ eq.equipo }}</td>
                                     <td>{% if eq.sub_area %}<span class="ce-chip">{{ eq.sub_area }}</span>{% endif %}</td>
+                                    {% if area.modo_produccion == 'linea' %}
+                                        <td>
+                                            {% if eq.linea %}
+                                                <span class="ce-chip">{{ eq.linea }}</span>
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
                                     <td>
                                         {% if eq.criticidad == 'critico' %}
                                         <span class="ce-crit ce-crit-si"><span class="ce-punto" aria-hidden="true"></span>{% trans "Crítico" %}</span>
@@ -182,7 +232,7 @@
                                         {% if puede_editar %}
                                         <button type="button" class="ce-act ce-act-editar"
                                                 aria-label="{% blocktrans with c=eq.codigo %}Editar {{ c }}{% endblocktrans %}" title="{% trans 'Editar' %}"
-                                                onclick="abrirModalEditar(event, '{{ eq.id }}', '{{ eq.codigo|escapejs }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/editar/{{ eq.id }}/', '', '{{ eq.equipo_es|escapejs }}', '{{ eq.equipo_en|escapejs }}', '{{ eq.sub_area_es|escapejs }}', '{{ eq.sub_area_en|escapejs }}'); document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}';">
+                                                onclick="abrirModalEditar(event, '{{ eq.id }}', '{{ eq.codigo|escapejs }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/editar/{{ eq.id }}/', '', '{{ eq.equipo_es|escapejs }}', '{{ eq.equipo_en|escapejs }}', '{{ eq.sub_area_es|escapejs }}', '{{ eq.sub_area_en|escapejs }}'); document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}'; document.getElementById('editar-linea').value = '{{ eq.linea|escapejs }}'; ceCampoLinea('editar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %});">
                                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                                         </button>
                                         {% endif %}
@@ -198,7 +248,7 @@
                                 </tr>
                                 {% endfor %}
                                 <tr class="ce-sin-coincidencias" hidden>
-                                    <td colspan="{% if puede_editar or puede_eliminar %}5{% else %}4{% endif %}">
+                                    <td colspan="{% if puede_editar or puede_eliminar %}{% if area.modo_produccion == 'linea' %}6{% else %}5{% endif %}{% elif area.modo_produccion == 'linea' %}5{% else %}4{% endif %}">
                                         {% trans "Ningún equipo coincide con los filtros" %}
                                         <button type="button" class="ce-link" data-limpiar-filtros>{% trans "Limpiar filtros" %}</button>
                                     </td>
@@ -232,7 +282,7 @@
                             {% endif %}
                             {% if puede_agregar %}
                                 <button type="button" class="ce-btn ce-btn-pri"
-                                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">+ {% trans "Agregar equipo" %}
+                                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/'); ceCampoLinea('agregar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %})">+ {% trans "Agregar equipo" %}
                                 </button>
                             {% endif %}
                         </div>
@@ -283,7 +333,7 @@
         <div class="cm-area-body" id="cm-body-{{ area.id }}" hidden>
             <ul class="cm-lista">
                 {% for eq in area.catalogo_equipos.all %}
-                <li class="cm-item" data-busqueda="{{ eq.codigo }} {{ eq.equipo }} {{ eq.sub_area }}">
+                <li class="cm-item" data-busqueda="{{ eq.codigo }} {{ eq.equipo }} {{ eq.sub_area }} {{ eq.linea }}">
                     <div class="cm-item-main" {% if puede_editar %}role="button" tabindex="0" onclick="cmEditarFila(this)" onkeydown="if(event.key==='Enter'){cmEditarFila(this)}"{% endif %}>
                         <span class="cm-codigo">{{ eq.codigo }}</span>
                         <span class="cm-nombre">{{ eq.equipo }}</span>
@@ -298,6 +348,11 @@
                                     {{ eq.sub_area }}
                                 </span>
                             {% endif %}
+                            {% if eq.linea and area.modo_produccion == 'linea' %}
+                                <span class="cm-tag">
+                                    {{ eq.linea }}
+                                </span>
+                            {% endif %}
                         </span>
                     </div>
                     {% if puede_editar or puede_eliminar %}
@@ -306,50 +361,54 @@
                     </button>
                     {% endif %}
                     {% if puede_editar %}
-                    <button type="button" class="cm-accion-editar" hidden
-                            onclick="abrirModalEditar(event, 
-                            '{{ eq.id }}', 
-                            '{{ eq.codigo }}', 
-                            '{{ eq.equipo|escapejs }}', 
-                            '/catalogos/equipos/editar/{{ eq.id }}/', 
-                            '', 
-                            '{{ eq.equipo_es|escapejs }}', 
-                            '{{ eq.equipo_en|escapejs }}', 
-                            '{{ eq.sub_area_es|escapejs }}', 
-                            '{{ eq.sub_area_en|escapejs }}'); 
-                            document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}';">
-                    </button>
+                        <button type="button" class="cm-accion-editar" hidden
+                                onclick="abrirModalEditar(event, 
+                                '{{ eq.id }}', 
+                                '{{ eq.codigo }}', 
+                                '{{ eq.equipo|escapejs }}', 
+                                '/catalogos/equipos/editar/{{ eq.id }}/', 
+                                '', 
+                                '{{ eq.equipo_es|escapejs }}', 
+                                '{{ eq.equipo_en|escapejs }}', 
+                                '{{ eq.sub_area_es|escapejs }}', 
+                                '{{ eq.sub_area_en|escapejs }}'); 
+                                document.getElementById('editar-criticidad').value = '{{ eq.criticidad }}';
+                                document.getElementById('editar-linea').value = '{{ eq.linea|escapejs }}'; ceCampoLinea('editar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %});">
+                        </button>
                     {% endif %}
                     {% if puede_eliminar %}
-                    <button type="button" class="cm-accion-eliminar" hidden
-                            onclick="confirmarEliminar(event, '{{ eq.id }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/eliminar/{{ eq.id }}/')"></button>
+                        <button type="button" class="cm-accion-eliminar" hidden
+                                onclick="confirmarEliminar(event, '{{ eq.id }}', '{{ eq.equipo|escapejs }}', '/catalogos/equipos/eliminar/{{ eq.id }}/')">
+                        </button>
                     {% endif %}
                 </li>
                 {% endfor %}
             </ul>
             {% if puede_agregar %}
-            <button type="button" class="cm-agregar"
-                    onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">
-                + {% trans "Agregar equipo" %}
-            </button>
+                <button type="button" class="cm-agregar"
+                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/'); ceCampoLinea('agregar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %})">
+                    + {% trans "Agregar equipo" %}
+                </button>
             {% endif %}
         </div>
     </section>
     {% endif %}{% endfor %}
 
     {% for area in areas %}{% if area.num_equipos == 0 %}
-    <section class="cm-area cm-area-vacia" data-area-id="{{ area.id }}">
-        <div class="cm-vacia-textos">
-            <span class="cm-area-nombre">{{ area.nombre }}</span>
-            <span class="cm-vacia-txt">{% trans "Sin equipos registrados." %}</span>
-        </div>
-        {% if puede_agregar %}
-        <button type="button" class="cm-vacia-agregar" aria-label="{% trans 'Agregar equipo' %} — {{ area.nombre }}"
-                onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/')">+</button>
-        {% endif %}
-    </section>
+        <section class="cm-area cm-area-vacia" data-area-id="{{ area.id }}">
+            <div class="cm-vacia-textos">
+                <span class="cm-area-nombre">{{ area.nombre }}</span>
+                <span class="cm-vacia-txt">{% trans "Sin equipos registrados." %}</span>
+            </div>
+            {% if puede_agregar %}
+                <button type="button" class="cm-vacia-agregar" aria-label="{% trans 'Agregar equipo' %} — {{ area.nombre }}"
+                        onclick="abrirModalAgregar(event, '{{ area.id }}', '{{ area.nombre|escapejs }}', '/catalogos/equipos/agregar/{{ area.id }}/'); ceCampoLinea('agregar', {% if area.modo_produccion == 'linea' %}true{% else %}false{% endif %})">
+                        +
+                </button>
+            {% endif %}
+        </section>
     {% endif %}{% empty %}
-    <p class="cm-vacio">{% trans "No hay áreas registradas." %}</p>
+        <p class="cm-vacio">{% trans "No hay áreas registradas." %}</p>
     {% endfor %}
 </div>
 
@@ -557,6 +616,10 @@
                             placeholder="Sub area in english">
                     </div>
                     <div class="form-field">
+                        <label for="agregar-linea">{% trans "Línea" %}</label>
+                        <input type="text" name="linea" id="agregar-linea" maxlength="50" placeholder="{% trans 'Ej. L1' %}">
+                    </div>
+                    <div class="form-field">
                         <label for="agregar-criticidad">{% trans "Criticidad" %} <span class="mf-req">*</span></label>
                         <select name="criticidad" id="agregar-criticidad" required data-default="no_critico">
                             <option value="no_critico">{% trans "No crítico" %}</option>
@@ -626,6 +689,10 @@
                         <input type="text" name="sub_area_en" id="editar-subarea-en">
                     </div>
                     <div class="form-field">
+                        <label for="editar-linea">{% trans "Línea" %}</label>
+                        <input type="text" name="linea" id="editar-linea" maxlength="50">
+                    </div>
+                    <div class="form-field">
                         <label for="editar-criticidad">{% trans "Criticidad" %} <span class="mf-req">*</span></label>
                         <select name="criticidad" id="editar-criticidad" required>
                             <option value="no_critico">{% trans "No crítico" %}</option>
@@ -679,7 +746,7 @@
 {
     "titulo":         "{% trans 'Importar equipos · {area}' %}",
     "sub1":           "{% trans 'Sube un Excel o CSV con los equipos; revisarás todo antes de guardar' %}",
-    "archivoSub":     "{% trans 'Usa la plantilla para tener las 6 columnas en el orden correcto' %}",
+    "archivoSub":     "{% trans 'Usa la plantilla para tener las 7 columnas en el orden correcto' %}",
     "formatos":       "{% trans '.xlsx, .xls o .csv · hasta 5 MB · una fila por equipo' %}",
     "paso3":          "{% trans 'Equipos importados' %}",
     "detectadas1":    "{% trans '1 equipo detectado (fila {a})' %}",
@@ -704,6 +771,7 @@
         { "campo": "equipo_en",  "etiqueta": "{% trans 'EQUIPMENT (EN)' %}",  "tipo": "en" },
         { "campo": "sub_es",     "etiqueta": "{% trans 'SUB ÁREA (ES)' %}",   "tipo": "chip" },
         { "campo": "sub_en",     "etiqueta": "{% trans 'SUB AREA (EN)' %}",   "tipo": "suave" },
+        { "campo": "linea",      "etiqueta": "{% trans 'LÍNEA' %}",           "tipo": "chip" },
         { "campo": "criticidad", "etiqueta": "{% trans 'CRITICIDAD' %}",      "tipo": "crit", "ancho": "130px" }
     ]
 }
@@ -725,6 +793,13 @@
         eliminarTodos:         "{% trans 'Eliminar todos los' %}",
         delArea:               "{% trans 'del área' %}",
     };
+
+    /* Campo «Línea» de los modales Agregar/Editar: solo en áreas que capturan producción por línea
+       (Area.modo_produccion). Oculto, el input sigue en el formulario: al editar se conserva la línea que ya tenía. */
+    function ceCampoLinea(prefijo, visible) {
+        document.getElementById(prefijo + '-linea').closest('.form-field').style.display = visible ? '' : 'none';
+    }
+
 </script>
 <script src="{% static 'mto_app/js/filter_select.js' %}"></script>
 <script src="{% static 'paros_app/js/catalogos/catalogos.js' %}"></script>

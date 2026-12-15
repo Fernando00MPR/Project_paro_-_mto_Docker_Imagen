@@ -1,0 +1,165 @@
+{% load i18n %}
+{% comment %}
+  Dashboard de paros — escritorio (≥1024px). La vista de celular sigue en dashboard.html (.movil-only).
+  Comparte estilos con Análisis (analisis_escritorio.css: encabezado, filtros, KPIs, segmented, tarjetas);
+  lo propio está en paros_app/css/dashboard/dashboard_escritorio.css. Tendencia, turnos y Top 5 los pinta
+  dashboard_escritorio.js con dsh_datos (lo mismo que devuelve dashboard/json en el refresco de cada 60 s).
+{% endcomment %}
+<div class="dse" id="dse">
+    <header class="ae-head">
+        <div class="ae-head-textos">
+            <h1 class="ae-titulo">{% trans "Dashboard de paros" %}</h1>
+            <p class="ae-subtitulo dse-subtitulo">
+                <span>{{ fecha_ini|date:"d/m/Y" }} – {{ fecha_fin|date:"d/m/Y" }}{% if area_actual %} · {{ area_actual.nombre }}{% endif %}</span>
+                <button type="button" class="dse-actualizar" id="dse-actualizar" aria-label="{% trans 'Actualizar datos' %}" title="{% trans 'Actualizar datos' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+                </button>
+                <span class="dse-actualizado" id="dse-actualizado"></span>
+            </p>
+        </div>
+        <div class="ae-head-acciones">
+            {% include 'menu_app/_language_selector.html' %}
+        </div>
+    </header>
+
+    <section class="ae-filtros" aria-label="{% trans 'Filtros' %}">
+        <div class="ae-filtro ae-filtro-ancho" data-dse-param="area">
+            {% include 'mto_app/_filter_select.html' with fs_id='dse-fs-area' name='' label=_("Área") icono='edificio' valor=dsh.area.valor valor_label=dsh.area.texto todas_label=_("Todas las áreas") opciones=dsh.area.opciones %}
+        </div>
+        <div class="ae-filtro ae-filtro-ancho" data-dse-param="rango">
+            {% include 'mto_app/_filter_select.html' with fs_id='dse-fs-periodo' name='' label=_("Período") icono='calendario' valor=dsh.periodo.valor valor_label=dsh.periodo.texto todas_label=_("Últimos 7 días") opciones=dsh.periodo.opciones %}
+        </div>
+        {% if dsh.periodo.ant %}
+        <div class="ae-paso" role="group" aria-label="{% trans 'Cambiar período' %}">
+            <button type="button" data-dse-paso="ant" aria-label="{% trans 'Período anterior' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            {% for c in dsh.periodo.campos %}
+            {% if not forloop.first %}<span class="ae-paso-sep" aria-hidden="true">/</span>{% endif %}
+            <label class="ae-paso-campo">
+                <span class="ae-sr">{{ c.label }}</span>
+                <input type="number" class="ae-paso-num" data-param="{{ c.param }}" min="{{ c.min }}" max="{{ c.max }}"
+                       value="{{ c.valor }}" style="width: {{ c.ancho }}px" inputmode="numeric" autocomplete="off">
+            </label>
+            {% endfor %}
+            <button type="button" data-dse-paso="sig" aria-label="{% trans 'Período siguiente' %}"{% if not dsh.periodo.sig %} disabled{% endif %}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </div>
+        {% endif %}
+        {% if dsh.periodo.valor == 'custom' %}
+        <div class="ae-rango" id="dse-rango">
+            {% include 'menu_app/_date_range_picker.html' with name_desde='dse_desde' name_hasta='dse_hasta' initial_desde=dsh.periodo.desde initial_hasta=dsh.periodo.hasta chips=False %}
+        </div>
+        {% endif %}
+        <div class="ae-filtro" data-dse-param="responsable">
+            {% include 'mto_app/_filter_select.html' with fs_id='dse-fs-resp' name='' label=_("Responsable") icono='persona' valor=dsh.responsable.valor valor_label=dsh.responsable.texto todas_label=_("Todos") opciones=dsh.responsable.opciones %}
+        </div>
+        <div class="ae-filtro" data-dse-param="estatus">
+            {% include 'mto_app/_filter_select.html' with fs_id='dse-fs-estatus' name='' label=_("Estatus") icono='check' valor=dsh.estatus.valor valor_label=dsh.estatus.texto todas_label=_("Todos") opciones=dsh.estatus.opciones %}
+        </div>
+    </section>
+
+    <section class="ae-kpis" aria-label="{% trans 'Indicadores' %}">
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="azul" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Total de paros" %}</p>
+                <p class="ae-kpi-valor" id="dse-k-paros">{{ total_paros }}</p>
+                <p class="ae-kpi-sub">{% trans "en el periodo" %}</p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="ambar" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Minutos perdidos" %}</p>
+                <p class="ae-kpi-valor"><span id="dse-k-min">{{ total_minutos }}</span> <span class="dse-unidad">min</span></p>
+                <p class="ae-kpi-sub" id="dse-k-horas"></p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="verde" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Promedio por paro" %}</p>
+                <p class="ae-kpi-valor"><span id="dse-k-prom">{{ promedio_min }}</span> <span class="dse-unidad">min</span></p>
+                <p class="ae-kpi-sub">{% trans "por paro registrado" %}</p>
+            </div>
+        </article>
+        <article class="ae-kpi">
+            <span class="ae-kpi-ico" data-color="verde" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+            <div class="ae-kpi-txt">
+                <p class="ae-kpi-label">{% trans "Aceptados" %}</p>
+                <p class="ae-kpi-valor" id="dse-k-acept">{{ Aceptados }}</p>
+                <p class="ae-kpi-sub" id="dse-k-acept-sub"></p>
+            </div>
+        </article>
+    </section>
+
+    {% if total_paros %}
+    <section class="ae-card dst" aria-labelledby="dst-titulo">
+        <div class="dst-head">
+            <div class="dst-head-textos">
+                <h2 class="dst-titulo" id="dst-titulo">{% if es_hoy %}{% trans "Tendencia por hora" %}{% elif es_semanas %}{% trans "Tendencia semanal" %}{% elif es_meses %}{% trans "Tendencia mensual" %}{% else %}{% trans "Tendencia diaria de paros" %}{% endif %}</h2>
+                <p class="dst-sub">{% if es_hoy %}{% trans "Minutos perdidos por hora" %}{% elif es_semanas %}{% trans "Minutos perdidos por semana" %}{% elif es_meses %}{% trans "Minutos perdidos por mes" %}{% else %}{% trans "Minutos perdidos por día" %}{% endif %}</p>
+            </div>
+            <span class="dst-chip" id="dst-chip" hidden></span>
+        </div>
+        <div class="dst-graf" id="dst-graf"></div>
+    </section>
+
+    <section class="ae-card dsu" aria-labelledby="dsu-titulo">
+        <div class="dsu-izq">
+            <h2 class="dsu-titulo" id="dsu-titulo">{% trans "Paros por turno" %}</h2>
+            <div id="dsu-filas"></div>
+        </div>
+        <div class="dsu-der" id="dsu-numeros"></div>
+    </section>
+
+    <section class="dsk" aria-labelledby="dsk-titulo">
+        <div class="dsk-head">
+            <h2 class="dsk-titulo" id="dsk-titulo">{% trans "Top 5" %}</h2>
+            <span class="dsk-sub" id="dsk-sub"></span>
+            <span class="dsk-medir" id="dsk-medir-l">{% trans "Medir por" %}</span>
+            <div class="ae-seg" role="radiogroup" aria-labelledby="dsk-medir-l" id="dsk-medida">
+                <button type="button" role="radio" data-valor="minutos">{% trans "Minutos" %}</button>
+                <button type="button" role="radio" data-valor="cantidad">{% trans "Cantidad" %}</button>
+            </div>
+        </div>
+        <div class="dsk-grid">
+            <article class="ae-card dsk-card" data-top="top_responsables" data-color="azul" aria-labelledby="dsk-t-resp">
+                <div class="dsk-card-head">
+                    <span class="dsk-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></span>
+                    <h3 class="dsk-card-titulo" id="dsk-t-resp">{% trans "Top responsables" %}</h3>
+                    <span class="dsk-cuenta" data-cuenta="n_responsables"></span>
+                </div>
+                <ol class="dsk-lista"></ol>
+            </article>
+            <article class="ae-card dsk-card" data-top="top_fallas" data-color="rojo" aria-labelledby="dsk-t-fallas">
+                <div class="dsk-card-head">
+                    <span class="dsk-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+                    <h3 class="dsk-card-titulo" id="dsk-t-fallas">{% trans "Top fallas" %}</h3>
+                    <span class="dsk-cuenta" data-cuenta="n_fallas"></span>
+                </div>
+                <ol class="dsk-lista"></ol>
+            </article>
+            <article class="ae-card dsk-card" data-top="top_equipos" data-color="verde" aria-labelledby="dsk-t-equipos">
+                <div class="dsk-card-head">
+                    <span class="dsk-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7.3 19.7l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+                    <h3 class="dsk-card-titulo" id="dsk-t-equipos">{% trans "Top equipos" %}</h3>
+                    <span class="dsk-cuenta" data-cuenta="n_equipos"></span>
+                </div>
+                <ol class="dsk-lista"></ol>
+            </article>
+        </div>
+    </section>
+    {% else %}
+    <section class="ae-card dse-vacio">
+        <svg width="48" height="48" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <p class="dse-vacio-titulo">{% trans "Sin paros en el período seleccionado" %}</p>
+        <p class="dse-vacio-texto">{% trans "Ajusta el rango de fechas o cambia el área." %}</p>
+    </section>
+    {% endif %}
+</div>
+{{ dsh_datos|json_script:"dse-datos" }}
+{{ dsh.periodo.js|json_script:"dse-periodo" }}
+{{ dsh.textos|json_script:"dse-textos" }}

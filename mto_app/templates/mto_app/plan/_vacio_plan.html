@@ -1,0 +1,42 @@
+{% load i18n %}
+{% comment %}
+    Estado vacío de la tabla del Plan de mantenimiento (escritorio). Misma ilustración que Paros y Registro de producción
+    (paros_app/_ilus_vacio.html); estilos .ae-vacio* en paros_app/css/analisis_escritorio.css, botones .pe-btn del Plan.
+    Tres casos:
+      1. El área no tiene ninguna tarea → «Nueva tarea» / «Importar Excel» (los abren plan_tarea.js y plan_importar.js).
+      2. Hay tareas, pero la frecuencia o la búsqueda no dejan ninguna → «Limpiar filtros».
+      3. Hay tareas, pero ninguna toca en la semana elegida → «Ver todo el plan».
+    Los botones con data-vacio-accion los maneja plan_escritorio.js (igual que #pe-limpiar y #pe-todo).
+    Usa del contexto de plan/lista: filtro_area, area_nombre, total_planes_area, filtro_frec, busqueda, ver_todo,
+    filtro_semana, semana_lunes, semana_domingo, puede_editar_plan.
+{% endcomment %}
+<div class="ae-vacio" role="status">
+    {% include 'paros_app/_ilus_vacio.html' %}
+    {% if filtro_area and not total_planes_area %}
+        <h3 class="ae-vacio-t">{% blocktrans with area=area_nombre %}Aún no hay tareas en el plan de {{ area }}{% endblocktrans %}</h3>
+        <p class="ae-vacio-sub">
+            {% if puede_editar_plan %}{% trans "Agrega la primera tarea o importa el plan desde un archivo de Excel." %}{% else %}{% trans "Cuando se agreguen tareas, aparecerán aquí." %}{% endif %}
+        </p>
+        {% if puede_editar_plan %}
+            <div class="pe-vacio-acc">
+                <a href="{% url 'mto:importar_plan' %}" class="pe-btn" data-abrir-importar>{% trans "Importar Excel" %}</a>
+                <a href="{% url 'mto:nuevo_plan' %}" class="pe-btn pe-btn-primario" data-abrir-tarea>{% trans "Nueva tarea" %}</a>
+            </div>
+        {% endif %}
+    {% elif filtro_frec or busqueda %}
+        <h3 class="ae-vacio-t">{% trans "No hay tareas con estos filtros" %}</h3>
+        <p class="ae-vacio-sub">
+            {% if ver_todo or not semana_lunes %}{% trans "En todo el plan." %}{% else %}{% blocktrans with n=filtro_semana d1=semana_lunes|date:"j" m1=semana_lunes|date:"F" d2=semana_domingo|date:"j" m2=semana_domingo|date:"F" %}Semana {{ n }} · del {{ d1 }} de {{ m1 }} al {{ d2 }} de {{ m2 }}.{% endblocktrans %}{% endif %}
+            {% trans "Prueba quitando algunos filtros." %}
+        </p>
+        <div class="pe-vacio-acc"><button type="button" class="pe-btn" data-vacio-accion="limpiar">{% trans "Limpiar filtros" %}</button></div>
+    {% elif filtro_semana and not ver_todo %}
+        <h3 class="ae-vacio-t">{% blocktrans with n=filtro_semana %}No hay tareas programadas en la semana {{ n }}{% endblocktrans %}</h3>
+        <p class="ae-vacio-sub">
+            {% if semana_lunes %}{% blocktrans with d1=semana_lunes|date:"j" m1=semana_lunes|date:"F" d2=semana_domingo|date:"j" m2=semana_domingo|date:"F" %}Del {{ d1 }} de {{ m1 }} al {{ d2 }} de {{ m2 }}.{% endblocktrans %} {% endif %}{% trans "Ninguna tarea toca esta semana según su frecuencia y semana de inicio." %}
+        </p>
+        <div class="pe-vacio-acc"><button type="button" class="pe-btn" data-vacio-accion="todo">{% trans "Ver todo el plan" %}</button></div>
+    {% else %}
+        <h3 class="ae-vacio-t">{% trans "No hay tareas para mostrar" %}</h3>
+    {% endif %}
+</div>

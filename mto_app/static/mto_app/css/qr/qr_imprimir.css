@@ -1,0 +1,290 @@
+/* qr_imprimir.css — Etiquetas QR del Plan (mto_app/qr/qr_imprimir.html), escritorio.
+   En pantalla: encabezado, aviso de servidor local, barra de búsqueda/filtros, tarjetas por locación para elegir
+   cuáles imprimir y la barra fija de impresión. La hoja (#qri-hoja, la arma qr_imprimir.js) se ve en "Vista previa"
+   y es lo único que sale al imprimir: carta con márgenes de 5 mm, etiquetas en blanco y negro en uno de los 3 diseños
+   (A · Horizontal, B · Vertical, C · Compacta) y su tamaño, 5 mm entre ellas para recortarlas por la orilla.
+   Las medidas de la hoja van en mm para que la vista previa sea del tamaño real. */
+
+.qri {
+    --qri-ambar-lt: #FCEFD6; --qri-ambar: #8A5A08; --qri-ambar-borde: #F1D9A6;
+    --qri-gris: #5E6175; --qri-gris-2: #9A9CAE;
+    --qri-borde: #E2E3EE; --qri-linea: #F0F1F6; --qri-qr-borde: #ECEDF4; --qri-chk: #C5C7D4;
+    --qri-chip: #F0F1F6;
+    --qri-pie: #1E2033;
+    padding: 4px 0 110px;                                     /* abajo: que la barra fija no tape la última fila */
+    display: flex; flex-direction: column; gap: 18px;
+    font-family: 'Lexend', 'DM Sans', system-ui, sans-serif; color: var(--text);
+}
+[data-theme="dark"] .qri {
+    --qri-ambar-lt: rgba(217,119,6,.18); --qri-ambar: #FCD34D; --qri-ambar-borde: rgba(217,119,6,.35);
+    --qri-gris: var(--text-2); --qri-gris-2: var(--text-3);
+    --qri-borde: var(--border); --qri-linea: var(--border); --qri-qr-borde: var(--border); --qri-chk: var(--text-3);
+    --qri-chip: rgba(255,255,255,.07);
+    --qri-pie: #2A2D45;
+}
+.qri button, .qri a, .qri input, .qri select { font-family: inherit; }
+.qri :focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+
+/* ── Encabezado: ← al Plan, ruta + título, selector de idioma; todo de 42 px ── */
+.qri-head { display: flex; align-items: center; gap: 14px; }
+.qri-volver {
+    width: 42px; height: 42px; flex: none; box-sizing: border-box; border-radius: 12px;
+    border: 1px solid var(--qri-borde); background: var(--white); color: var(--text);
+    display: flex; align-items: center; justify-content: center; transition: border-color .15s, color .15s;
+}
+.qri-volver:hover { border-color: var(--indigo); color: var(--indigo); }
+.qri-head-txt { flex: 1; min-width: 0; }
+.qri-ruta { display: block; font-size: 13px; color: var(--qri-gris-2); }
+.qri-head h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; }
+.qri-head-acc { display: flex; align-items: center; --ls-h: 42px; }
+
+/* Aviso: se abrió desde localhost o una IP de la red (los QR no servirían en la planta) */
+.qri-aviso {
+    display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
+    background: var(--qri-ambar-lt); border: 1px solid var(--qri-ambar-borde); color: var(--qri-ambar);
+}
+.qri-aviso svg { flex: none; }
+.qri-aviso p { margin: 0; font-size: 13px; line-height: 1.4; }
+.qri-aviso strong { font-weight: 600; }
+
+/* ── Barra: buscador, filtros, diseño, tamaño y selección ── */
+.qri-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qri-buscar {
+    flex: 1 1 200px; max-width: 360px; height: 44px; box-sizing: border-box;        /* = alto del FilterSelect */
+    display: flex; align-items: center; gap: 8px; padding: 0 14px;
+    border: 1px solid var(--qri-borde); border-radius: 12px; background: var(--white); color: var(--qri-gris-2);
+}
+.qri-buscar:focus-within { border-color: var(--indigo); }
+.qri-buscar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 14px; }
+
+/* Locación, tipo, diseño y tamaño: FilterSelect de la app (mto_app/css/filter_select.css). Del ancho de su texto
+   (sin el mínimo de 220 px, para que los 4 quepan junto al buscador) y sin encogerse: el valor se lee completo.
+   El de tamaño va en .qri-tam, uno por diseño; solo se ve el del diseño elegido. */
+.qri-barra .fs { flex: none; min-width: 0; }
+.qri-tam { flex: none; }
+.qri-tam[hidden] { display: none; }
+.qri-selec { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.qri-cuenta { font-size: 14px; color: var(--qri-gris); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qri-cuenta b { color: var(--text); font-weight: 700; }
+.qri-link {
+    border: 0; background: transparent; color: var(--indigo-dk); font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 6px 2px; border-radius: 6px; white-space: nowrap;
+}
+.qri-link.gris { color: var(--qri-gris); }
+.qri-link:hover { text-decoration: underline; }
+
+/* ── Grupos por locación ── */
+.qri-grupos { display: flex; flex-direction: column; gap: 22px; }
+.qri-grupo[hidden] { display: none; }
+.qri-grupo-cab { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.qri-grupo-cab h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.qri-gcuenta { font-size: 13px; color: var(--qri-gris); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qri-grupo-cab::after { content: ''; flex: 1; height: 1px; background: var(--qri-borde); }
+
+/* Casillas (grupo y tarjeta): 20 × 20; marcada = color de la app con ✓; mixta (grupo) = – */
+.qri-gchk, .qri-chk {
+    width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 6px; padding: 0;
+    border: 1.5px solid var(--qri-chk); background: var(--white); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; transition: background .12s, border-color .12s;
+}
+.qri-gchk { cursor: pointer; }
+.qri-gchk svg, .qri-chk svg { display: none; }
+.qri-gchk[aria-checked="true"], .qri-gchk[aria-checked="mixed"],
+.qri-et[aria-checked="true"] .qri-chk { background: var(--indigo); border-color: var(--indigo); }
+.qri-gchk[aria-checked="true"] .qri-ok, .qri-gchk[aria-checked="mixed"] .qri-mixto,
+.qri-et[aria-checked="true"] .qri-chk svg { display: block; }
+
+/* ── Tarjetas: 4 columnas, misma altura por fila ── */
+.qri-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.qri-et {
+    box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--white);
+    border: 1px solid var(--qri-borde); opacity: .72; cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; gap: 12px;
+    transition: border-color .15s, box-shadow .15s, opacity .15s;
+}
+.qri-et[hidden] { display: none; }
+.qri-et:hover { border-color: color-mix(in srgb, var(--indigo) 50%, transparent); }
+.qri-et[aria-checked="true"] {
+    opacity: 1; border: 1.5px solid var(--indigo); padding: 13.5px;           /* el borde de 1.5 px no mueve nada */
+    box-shadow: 0 0 0 3px var(--indigo-lt);
+}
+.qri-et-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qri-rutina { font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.qri-chip {
+    margin-left: auto; padding: 3px 8px; border-radius: 7px; background: var(--qri-chip); color: var(--qri-gris);
+    font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.qri-et-cuerpo { flex: 1; display: flex; gap: 14px; align-items: flex-start; }
+.qri-qr {
+    flex: none; width: 96px; height: 96px; padding: 6px; box-sizing: content-box;
+    background: #fff; border: 1px solid var(--qri-qr-borde); border-radius: 10px; color: #111;
+}
+.qri-qr svg { display: block; width: 100%; height: 100%; }
+.qri-eq { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 2px; }
+.qri-eq-lab { font-size: 12px; color: var(--qri-gris-2); }
+.qri-eq-nom { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.qri-et-pie {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding-top: 10px; border-top: 1px solid var(--qri-linea); font-size: 12px; color: var(--qri-gris);
+}
+.qri-loc { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+.qri-loc svg { flex: none; margin-top: 1px; }
+.qri-loc-nom { overflow-wrap: anywhere; }
+.qri-area { text-align: right; overflow-wrap: anywhere; }
+
+.qri-vacio, .qri-sinres {
+    margin: 0; padding: 32px; text-align: center; font-size: 14px; color: var(--qri-gris);
+    border: 1px dashed var(--qri-borde); border-radius: 14px;
+}
+.qri-sinres[hidden] { display: none; }
+
+/* ── Barra fija de impresión ── */
+.qri-pie {
+    position: sticky; bottom: 24px; z-index: 20; margin-top: 4px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px 12px 20px; border-radius: 16px; background: var(--qri-pie); color: #fff;
+    box-shadow: 0 14px 34px rgba(30,32,51,.3);
+}
+.qri-resumen { flex: 1; margin: 0; font-size: 14px; color: rgba(255,255,255,.86); font-variant-numeric: tabular-nums; }
+.qri-resumen b { color: #fff; font-weight: 700; }
+.qri-pie-sec, .qri-pie-pri {
+    height: 42px; padding: 0 18px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: background .15s, filter .15s, opacity .15s;
+}
+.qri-pie-sec { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.25); }
+.qri-pie-sec:hover { background: rgba(255,255,255,.08); }
+.qri-pie-pri { background: var(--indigo); color: #fff; border: 1px solid var(--indigo); }
+.qri-pie-pri:hover { filter: brightness(1.08); }
+.qri-pie-sec:disabled, .qri-pie-pri:disabled { opacity: .4; cursor: default; filter: none; background-color: transparent; }
+.qri-pie-pri:disabled { background: var(--indigo); }
+.qri-pie :focus-visible { outline-color: #fff; }
+
+/* ── Vista previa a tamaño real (en lugar de las tarjetas) ── */
+.qri.en-previa .qri-barra, .qri.en-previa .qri-grupos { display: none; }
+.qri-previa[hidden] { display: none; }
+.qri-previa h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.qri-previa > p { margin: 4px 0 14px; font-size: 13px; color: var(--qri-gris); }
+.qri-papel {                                                   /* el área imprimible de la carta: 215.9 − 2 × 5 mm */
+    width: 205.9mm; box-sizing: content-box; padding: 5mm; background: #fff;
+    border: 1px solid var(--qri-borde); border-radius: 6px; box-shadow: 0 4px 18px rgba(30,32,51,.08);
+}
+
+/* ── La hoja: etiquetas a tamaño real, solo negro sobre blanco ──
+   qr_imprimir.js pone en #qri-hoja el diseño (.d-horizontal / .d-vertical / .d-compacta) y el tamaño: --w × --h y
+   --k, la escala respecto al primer tamaño del diseño (DISENOS_ETIQUETA). Todas las medidas de abajo son las del
+   primer tamaño × --k. Columnas: las que quepan con 5 mm entre ellas (mismo cálculo que etiquetas_por_hoja). */
+.qri-hoja {
+    --w: 100mm; --h: 60mm; --k: 1;
+    display: grid; grid-template-columns: repeat(auto-fill, var(--w)); gap: 5mm; align-items: start;
+    color: #000; font-family: 'Lexend', 'DM Sans', system-ui, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;          /* que salgan los fondos negros */
+}
+
+/* Cada etiqueta mide fijo. Cada letra es su tamaño × --k × --f con piso de 7 pt (el código grande: × --fc, piso de
+   10 pt). qr_imprimir.js (ajustarLetra) baja --f en las que no les cabe el texto o el equipo pasa de sus líneas, y
+   --fc si el código no cabe a lo ancho; si con la letra mínima no cabe, achica el QR (--fq, sin bajar del mínimo) y
+   quita lo prescindible (.qri-l-opcional); si ni así cabe, les pone .crece (mejor más alta que con texto cortado).
+   La línea punteada de corte va en la orilla, encima de todo (outline: no mueve nada). */
+.qri-l {
+    --f: 1; --fc: 1; --fq: 1;
+    box-sizing: border-box; width: var(--w); height: var(--h); background: #fff; color: #000;
+    outline: 0.3mm dashed #B5B5B5; outline-offset: -0.3mm;
+    break-inside: avoid; page-break-inside: avoid;
+}
+.qri-l.crece { height: auto; min-height: var(--h); }
+.qri-l-qr { display: block; flex: none; }
+/* El SVG ya trae la zona blanca de 4 módulos alrededor (qr_imprimir.js): la caja mide QR + zona blanca y hace de
+   margen hacia la orilla y el texto. Módulos nítidos, sin suavizado. */
+.qri-l-qr svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.qri-l-rutina {                                                 /* el código de la etiqueta (RMEH001-00P): una línea */
+    display: block; min-width: 0; white-space: nowrap; line-height: 1.15;
+    font-family: 'JetBrains Mono', 'DM Mono', monospace; font-weight: 700;
+}
+.qri-l-codigo { font-family: 'JetBrains Mono', 'DM Mono', monospace; font-weight: 700; line-height: 1.2; }
+.qri-l-equipo { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.qri-l-loc, .qri-l-locarea, .qri-l-area { line-height: 1.25; overflow-wrap: anywhere; }
+.qri-l-loc, .qri-l-escanea { display: flex; align-items: flex-start; }
+.qri-l-loc svg, .qri-l-escanea svg { flex: none; }
+.qri-l-escanea { font-weight: 600; white-space: nowrap; line-height: 1.25; }
+
+/* A · Horizontal con franja (100 × 60): QR a la izquierda; código, "Código PEH-001", raya, equipo (3 líneas) y
+   locación; abajo, la franja negra con "Escanea para registrar" y el área */
+.d-horizontal .qri-l { display: flex; flex-direction: column; }
+.d-horizontal .qri-l-cuerpo { flex: 1; min-height: 0; display: flex; align-items: flex-start; }
+.d-horizontal .qri-l-qr { width: calc(45mm * var(--k) * var(--fq)); height: calc(45mm * var(--k) * var(--fq)); }   /* 37 mm + zona blanca */
+.d-horizontal .qri-l-txt {
+    flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column;
+    padding: calc(4mm * var(--k)) calc(4mm * var(--k)) calc(2mm * var(--k)) 0;
+}
+.d-horizontal .qri-l-rutina { font-size: max(10pt, calc(14pt * var(--k) * var(--fc))); }
+.d-horizontal .qri-l-codigo { margin-top: calc(0.75mm * var(--k)); font-size: max(7pt, calc(8.5pt * var(--k) * var(--f))); }
+.d-horizontal .qri-l-div { flex: none; display: block; height: calc(0.5mm * var(--k)); margin: calc(2.5mm * var(--k)) 0; background: #000; }
+.d-horizontal .qri-l-equipo { font-size: max(7pt, calc(10pt * var(--k) * var(--f))); }
+.d-horizontal .qri-l-loc { margin-top: calc(1.5mm * var(--k)); gap: calc(1mm * var(--k)); font-size: max(7pt, calc(8.5pt * var(--k) * var(--f))); }
+.d-horizontal .qri-l-loc svg { width: calc(3mm * var(--k)); height: calc(3mm * var(--k)); margin-top: 0.2em; }
+.d-horizontal .qri-l-franja {
+    flex: none; height: calc(8.5mm * var(--k)); padding: 0 calc(4mm * var(--k)); box-sizing: border-box;
+    display: flex; align-items: center; justify-content: space-between; gap: calc(3mm * var(--k));
+    background: #000; color: #fff; font-size: max(7pt, calc(8.5pt * var(--k)));
+}
+.d-horizontal .qri-l-escanea { align-items: center; gap: calc(1.5mm * var(--k)); }
+.d-horizontal .qri-l-escanea svg { width: calc(3.5mm * var(--k)); height: calc(3.5mm * var(--k)); }
+.d-horizontal .qri-l-area { min-width: 0; text-align: right; opacity: .8; line-height: 1.15; }
+
+/* B · Vertical (60 × 80): borde negro (es la orilla para recortar), encabezado negro con código y "PEH-001" en un
+   recuadro, el QR centrado en el espacio libre y abajo, centrados, equipo (2 líneas) y "locación · área" */
+.d-vertical .qri-l {
+    display: flex; flex-direction: column; align-items: center;
+    border: calc(0.5mm * var(--k)) solid #000; outline: 0;
+}
+.d-vertical .qri-l-cab {
+    flex: none; align-self: stretch; height: calc(11mm * var(--k)); padding: 0 calc(3mm * var(--k)); box-sizing: border-box;
+    display: flex; align-items: center; justify-content: space-between; gap: calc(2mm * var(--k));
+    background: #000; color: #fff;
+}
+.d-vertical .qri-l-rutina { font-size: max(10pt, calc(12pt * var(--k) * var(--fc))); }
+.d-vertical .qri-l-codigo {
+    flex: none; white-space: nowrap; font-size: max(7pt, calc(8pt * var(--k) * var(--f)));
+    padding: calc(0.3mm * var(--k)) calc(1.2mm * var(--k)); border: calc(0.4mm * var(--k)) solid #fff; border-radius: calc(1mm * var(--k));
+}
+.d-vertical .qri-l-qr { width: calc(51mm * var(--k) * var(--fq)); height: calc(51mm * var(--k) * var(--fq)); margin: auto 0; }   /* 42 mm + zona blanca */
+.d-vertical .qri-l-txt {
+    flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: calc(1mm * var(--k));
+    padding: 0 calc(3mm * var(--k)) calc(3mm * var(--k)); text-align: center;
+}
+.d-vertical .qri-l-equipo { font-size: max(7pt, calc(10pt * var(--k) * var(--f))); }
+.d-vertical .qri-l-locarea { font-size: max(7pt, calc(8pt * var(--k) * var(--f))); }
+
+/* C · Compacta (100 × 40): barra negra a la izquierda, el QR a todo el alto (su zona blanca hace de margen) y el
+   texto centrado: código + "PEH-001", equipo (2 líneas), "locación · área" y "Escanea para registrar" */
+.d-compacta .qri-l { display: flex; border-left: calc(2.5mm * var(--k)) solid #000; }
+.d-compacta .qri-l-qr { width: calc(var(--h) * var(--fq)); height: calc(var(--h) * var(--fq)); margin: auto 0; }
+.d-compacta .qri-l-txt {
+    flex: 1; min-width: 0; margin: auto 0;                      /* centrado; si no cabe, crece hacia abajo (se mide) */
+    display: flex; flex-direction: column; padding: calc(3mm * var(--k)) calc(3mm * var(--k)) calc(3mm * var(--k)) 0;
+}
+.d-compacta .qri-l-cab { display: flex; align-items: baseline; gap: calc(2mm * var(--k)); min-width: 0; }
+.d-compacta .qri-l-rutina { font-size: max(10pt, calc(13.5pt * var(--k) * var(--fc))); }
+.d-compacta .qri-l-codigo { flex: none; white-space: nowrap; opacity: .7; font-size: max(7pt, calc(8pt * var(--k) * var(--f))); }
+.d-compacta .qri-l-equipo { margin-top: calc(2mm * var(--k)); font-size: max(7pt, calc(9pt * var(--k) * var(--f))); }
+.d-compacta .qri-l-locarea { margin-top: calc(1mm * var(--k)); font-size: max(7pt, calc(8pt * var(--k) * var(--f))); }
+.d-compacta .qri-l-escanea {
+    margin-top: calc(2.5mm * var(--k)); align-items: center; gap: calc(1.5mm * var(--k));
+    font-size: max(7pt, calc(8pt * var(--k) * var(--f)));
+}
+.d-compacta .qri-l-escanea svg { width: calc(3.5mm * var(--k)); height: calc(3.5mm * var(--k)); }
+
+/* ── Impresión: solo la hoja ── */
+@media print {
+    @page { size: letter; margin: 5mm; }                       /* = HOJA_MM de la vista */
+    html, body { background: #fff !important; }
+    .app-shell > :not(.main), #toast-container, .main > :not(.qri),
+    .qri > :not(.qri-previa), .qri-previa > :not(.qri-papel) { display: none !important; }
+    /* En carta el área imprimible mide ~740 px y entra el corte de celular de _no_disponible_movil.html
+       (.main > .nd-movil ~ * { display: none !important }), que dejaría la hoja en blanco. */
+    .main > .nd-movil ~ .qri { display: block !important; }
+    .app-shell, .main { display: block !important; margin: 0 !important; padding: 0 !important; width: auto !important; }
+    .qri { padding: 0; display: block; }
+    .qri-previa { display: block !important; }
+    .qri-papel { width: auto; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+}

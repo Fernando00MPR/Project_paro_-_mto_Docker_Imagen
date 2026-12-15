@@ -2,7 +2,9 @@
 {% comment %}
     Contenido del modal "Historial de acciones" (Plan de mantenimiento). Lo pide plan_escritorio con fetch a
     mto:historial_acciones y lo pinta dentro de #ha-cuerpo; historial_acciones.js maneja filtros, chips y paginación.
+    En celular solo se ve el aviso de _no_disponible_movil (el resto se oculta por CSS), igual que en Rutinas.
 {% endcomment %}
+{% include 'menu_app/_no_disponible_movil.html' %}
 <div class="ha" id="ha-raiz">
 
     <div class="ha-kpis">

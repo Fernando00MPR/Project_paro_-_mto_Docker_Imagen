@@ -3,11 +3,11 @@
 {% load paros_extras %}
 {% block extra_css %}
 {% load static %}
-<link rel="stylesheet" href="{% static 'paros_app/css/paros.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/paros.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
 <link rel="stylesheet" href="{% static 'menu_app/css/date_range_picker.css' %}">
 <link rel="stylesheet" href="{% static 'paros_app/css/analisis_escritorio.css' %}">
-<link rel="stylesheet" href="{% static 'paros_app/css/paros_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/paros/paros_escritorio.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -21,12 +21,18 @@
      data-cols-clave="paros-columnas-{{ request.user.id }}">
 
     <header class="ae-head pe-head">
-        <div class="ae-head-textos">
-            <h1 class="ae-titulo">{% trans "Paros" %}</h1>
-            <p class="ae-subtitulo">
-                {% if area_titulo %}{{ area_titulo }}{% else %}{% trans "Todas las áreas" %}{% endif %} ·
-                {% blocktrans count n=page_obj.paginator.count %}{{ n }} paro en el periodo{% plural %}{{ n }} paros en el periodo{% endblocktrans %}
-            </p>
+        <div class="ae-head-textos pe-head-titulo">
+            <span class="pe-head-ico" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            </span>
+            <div class="pe-head-txt">
+                <h1 class="ae-titulo pe-titulo">
+                    <span>{% trans "Paros" %}</span>{% if area_titulo %}<span class="ae-sr">, </span><span class="pe-titulo-sep" aria-hidden="true"></span><span class="pe-titulo-area">{{ area_titulo }}</span>{% endif %}
+                </h1>
+                <p class="ae-subtitulo">
+                    {% blocktrans count n=page_obj.paginator.count %}{{ n }} paro en el periodo{% plural %}{{ n }} paros en el periodo{% endblocktrans %}
+                </p>
+            </div>
         </div>
         <div class="ae-head-acciones pe-head-acciones">
             {% if puede_importar or puede_exportar %}
@@ -149,6 +155,12 @@
         <div class="pe-tabla-head">
             <h2 class="pe-tabla-titulo" id="pe-tabla-titulo">{% trans "Registro de paros" %}</h2>
             <span class="pe-tabla-sub">{% blocktrans with n=page_obj.paginator.count %}· {{ n }} en el periodo{% endblocktrans %}</span>
+            {% if puede_seleccionar and paros %}
+                <button type="button" class="ae-btn ae-btn-chico pe-sel-btn" id="pe-sel-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+                    {% trans "Seleccionar" %}
+                </button>
+            {% endif %}
             <div class="pe-menu-wrap pe-cols-wrap">
                 <button type="button" class="ae-btn ae-btn-chico pe-cols-btn" id="pe-cols-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pe-cols">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M10 4v16M15 4v16"/></svg>
@@ -170,11 +182,60 @@
             </div>
         </div>
 
+                {% if puede_seleccionar and paros %}
+            {% comment %}
+                Barra de acciones en grupo (lista_paros_escritorio.js §12). Oculta hasta entrar en modo selección;
+                el texto y el enlace los pinta el JS. El enlace "todo el periodo" solo existe si hay más de una
+                página y el periodo tiene 100 paros o menos (límite de las acciones en grupo).
+            {% endcomment %}
+                        <div class="pe-sel-barra" id="pe-sel-barra" role="toolbar" aria-label="{% trans 'Acciones para los paros seleccionados' %}"
+                 data-total="{{ page_obj.paginator.count }}" data-area-id="{{ area_actual.id|default:'' }}"
+                                  data-url-grupo="{% url 'paros:paros_en_grupo' %}" data-url-resumen="{% url 'paros:paros_grupo_resumen' %}"
+                 data-url-exportar="{% url 'paros:exportar_excel' %}?{% if area_actual %}area_id={{ area_actual.id }}&{% endif %}{{ request.GET.urlencode }}" hidden>
+                <button type="button" class="pe-sel-salir" id="pe-sel-salir" aria-label="{% trans 'Salir de la selección' %}" title="{% trans 'Salir de la selección' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+                <span class="pe-sel-txt" id="pe-sel-txt" aria-live="polite"></span>
+                {% if page_obj.paginator.num_pages > 1 and page_obj.paginator.count <= 100 %}
+                    <button type="button" class="pe-link pe-sel-todo" id="pe-sel-todo" hidden></button>
+                {% endif %}
+                <div class="pe-sel-acciones" id="pe-sel-acciones">
+                    {% if puede_estatus %}
+                                                <button type="button" class="ae-btn ae-btn-chico" id="pe-sel-estatus" aria-haspopup="menu" aria-expanded="false" aria-controls="pe-sel-st-menu" disabled>
+                            {% trans "Cambiar estatus" %}
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                    {% endif %}
+                    {% if puede_editar %}
+                        <button type="button" class="ae-btn ae-btn-chico" id="pe-sel-editar" aria-haspopup="dialog" aria-controls="pe-ed" disabled>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>
+                            {% trans "Editar responsable/falla/equipo" %}
+                        </button>
+                    {% endif %}
+                    {% if puede_exportar %}
+                        <button type="button" class="ae-btn ae-btn-chico" id="pe-sel-exportar" disabled>
+                            <svg class="ae-ico-verde" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+                            {% trans "Exportar" %}
+                        </button>
+                    {% endif %}
+                    {% if puede_eliminar %}
+                                                <button type="button" class="ae-btn ae-btn-chico pe-sel-eliminar" id="pe-sel-eliminar" aria-haspopup="dialog" aria-controls="pe-conf" disabled>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                            {% trans "Eliminar" %}
+                        </button>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+
         <div class="pe-tabla-wrap">
             <table class="pe-tabla" id="pe-tabla">
                 <thead>
                     <tr>
                         <th class="pe-th-barra" aria-hidden="true"></th>
+                        {% if puede_seleccionar %}
+                            <th class="pe-th-sel"><button type="button" role="checkbox" class="pe-sel-caja" id="pe-sel-todos" aria-checked="false" aria-label="{% trans 'Seleccionar todos los paros de esta página' %}"></button></th>
+                        {% endif %}
                         <th scope="col" data-col="fecha" aria-sort="{% if filtros.orden == 'fecha' %}ascending{% elif filtros.orden == '-fecha' or not filtros.orden %}descending{% else %}none{% endif %}">
                             <button type="button" class="pe-orden" data-orden="fecha">{% trans "Fecha" %}<span aria-hidden="true">{% if filtros.orden == 'fecha' %} ↑{% elif filtros.orden == '-fecha' or not filtros.orden %} ↓{% endif %}</span></button>
                         </th>
@@ -194,8 +255,11 @@
                 </thead>
                 <tbody>
                     {% for paro in paros %}
-                        <tr data-id="{{ paro.id }}">
+                        <tr data-id="{{ paro.id }}"{% if paro.id == paro_resaltado %} class="pe-fila-nueva"{% endif %}>
                             <td class="pe-td-barra pe-barra-{{ paro.estatus }}" title="{% if paro.estatus == 'rojo' %}{{ l_rojo }}{% elif paro.estatus == 'amarillo' %}{{ l_amarillo }}{% else %}{{ l_verde }}{% endif %}"></td>
+                            {% if puede_seleccionar %}
+                                <td class="pe-td-sel"><button type="button" role="checkbox" class="pe-sel-caja" aria-checked="false" aria-label="{% blocktrans with f=paro.fecha|date:'d/m/y' x=paro.falla %}Seleccionar paro del {{ f }}: {{ x }}{% endblocktrans %}"></button></td>
+                            {% endif %}
                             <td data-col="fecha" class="pe-td-fecha">
                                 <div class="pe-mono{% if puede_editar %} editable-fecha{% endif %}" data-campo="fecha" data-iso="{{ paro.fecha|date:'Y-m-d' }}">{{ paro.fecha|date:"d/m/y" }}</div>
                                 <div class="pe-sem" data-semana>{% trans "Sem" %} {{ paro.fecha|semana_iso }}</div>
@@ -281,9 +345,12 @@
                                 {% else %}
                                     <span class="pe-acc pe-oculto" aria-hidden="true"></span>
                                 {% endif %}
-                                {% if puede_eliminar %}
+                                {% if puede_crear or puede_eliminar %}
                                     <button type="button" class="pe-acc pe-acc-mas"
-                                            data-url-eliminar="{% url 'paros:eliminar_paro' paro.id %}?next={{ request.get_full_path|urlencode }}"
+                                            {% if puede_crear %}data-url-duplicar="{% url 'paros:duplicar_paro' paro.id %}?next={{ request.get_full_path|urlencode }}"{% endif %}
+                                            {% if puede_eliminar %}data-url-eliminar="{% url 'paros:eliminar_paro' paro.id %}?next={{ request.get_full_path|urlencode }}"{% endif %}
+                                            data-fecha="{{ paro.fecha|date:'d/m/y' }}" data-hora="{{ paro.hora|time:'H:i' }}" data-turno="{{ paro.get_turno_display }}"
+                                            data-falla="{{ paro.falla }}" data-equipo="{{ paro.equipo }}" data-min="{{ paro.tiempo_minutos }}"
                                             aria-label="{% trans 'Más acciones' %}" title="{% trans 'Más acciones' %}"
                                             aria-haspopup="menu" aria-expanded="false" aria-controls="pe-fila-menu">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -294,7 +361,7 @@
                             </td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="10" class="pe-sin-filas">{% trans "No hay paros registrados con los filtros actuales." %}</td></tr>
+                        <tr><td colspan="11" class="pe-sin-filas">{% include 'paros_app/paros/_vacio_paros.html' %}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -411,10 +478,183 @@
         </div>
     </div>
 
-    {% comment %} ── Menú ⋯ de cada fila (uno solo) ── {% endcomment %}
-    <div class="pe-menu pe-fila-menu" id="pe-fila-menu" role="menu" hidden>
-        <button type="button" role="menuitem" class="pe-menu-peligro" id="pe-fila-eliminar">{% trans "Eliminar paro" %}</button>
+    {% comment %} ── Menú ⋯ de cada fila (uno solo; el JS lo coloca junto al botón y llena el encabezado) ── {% endcomment %}
+    {% if puede_crear or puede_eliminar %}
+    <div class="pe-menu pe-fila-menu" id="pe-fila-menu" role="menu" aria-labelledby="pe-fila-cuando pe-fila-falla" hidden>
+        <div class="pe-fm-cab" role="none">
+            <p class="pe-fm-cuando" id="pe-fila-cuando"></p>
+            <p class="pe-fm-falla" id="pe-fila-falla"></p>
+        </div>
+        {% if puede_crear %}
+        <button type="button" role="menuitem" class="pe-fm-op" id="pe-fila-duplicar">
+            <span class="pe-fm-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>
+            <span class="pe-fm-txt">
+                <span class="pe-fm-tit">{% trans "Duplicar paro" %}</span>
+                <span class="pe-fm-desc">{% trans "Crea una copia en Pendiente para registrar otro paro igual" %}</span>
+            </span>
+        </button>
+        {% endif %}
+        {% if puede_eliminar %}
+        {% if puede_crear %}<div class="pe-fm-sep" role="separator"></div>{% endif %}
+        <button type="button" role="menuitem" class="pe-fm-op pe-fm-peligro" id="pe-fila-eliminar" aria-haspopup="dialog">
+            <span class="pe-fm-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
+            <span class="pe-fm-txt">
+                <span class="pe-fm-tit">{% trans "Eliminar paro" %}</span>
+                <span class="pe-fm-desc">{% trans "Pide confirmación antes de borrar" %}</span>
+            </span>
+        </button>
+        {% endif %}
     </div>
+    {% endif %}
+    {% if puede_crear %}
+        {% comment %} Duplicar: el JS le pone la URL del paro y lo envía; el servidor regresa a esta lista {% endcomment %}
+        <form id="pe-form-duplicar" method="post" hidden>{% csrf_token %}</form>
+    {% endif %}
+    {% if puede_eliminar %}
+        {% comment %} ── Confirmación «¿Eliminar este paro?» (uno solo; el JS llena la tarjeta y la URL) ── {% endcomment %}
+        <div class="pe-conf-fondo" id="pe-elim" hidden>
+            <div class="pe-conf pe-elim" role="alertdialog" aria-modal="true" aria-labelledby="pe-elim-titulo" aria-describedby="pe-elim-texto">
+                <span class="pe-elim-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
+                <h2 class="pe-conf-titulo" id="pe-elim-titulo">{% trans "¿Eliminar este paro?" %}</h2>
+                <p class="pe-conf-texto" id="pe-elim-texto">{% trans "Se borra junto con sus fotos y comentarios, y deja de contar en los indicadores. Esta acción no se puede deshacer." %}</p>
+                <div class="pe-elim-paro">
+                    <p class="pe-elim-falla" id="pe-elim-falla"></p>
+                    <p class="pe-elim-det pe-mono" id="pe-elim-det"></p>
+                </div>
+                <form class="pe-conf-pie" id="pe-elim-form" method="post">
+                    {% csrf_token %}
+                    <button type="button" class="ae-btn" id="pe-elim-cancelar">{% trans "Cancelar" %}</button>
+                    <button type="submit" class="ae-btn pe-conf-ok pe-conf-peligro" id="pe-elim-ok">{% trans "Eliminar paro" %}</button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
+    
+    {% if puede_seleccionar and paros %}
+        {% comment %} ── Acciones en grupo (JS §12b): menú "Cambiar estatus" y confirmación antes de aplicar ── {% endcomment %}
+        {% if puede_estatus %}
+            <div class="pe-menu pe-sel-st-menu" id="pe-sel-st-menu" role="menu" aria-labelledby="pe-sel-st-titulo" hidden>
+                <p class="pe-pop-titulo" id="pe-sel-st-titulo"></p>
+                <button type="button" role="menuitem" class="pe-sel-st-op" data-estatus="verde">
+                    <span class="pe-sel-st-punto pe-sel-st-verde" aria-hidden="true"></span>
+                    <span><b>{{ l_verde }}</b><small>{% trans "Cuentan en indicadores y análisis" %}</small></span>
+                </button>
+                <button type="button" role="menuitem" class="pe-sel-st-op" data-estatus="rojo">
+                    <span class="pe-sel-st-punto pe-sel-st-rojo" aria-hidden="true"></span>
+                    <span><b>{{ l_rojo }}</b><small>{% trans "No cuentan en indicadores" %}</small></span>
+                </button>
+                <button type="button" role="menuitem" class="pe-sel-st-op" data-estatus="amarillo">
+                    <span class="pe-sel-st-punto pe-sel-st-amarillo" aria-hidden="true"></span>
+                    <span><b>{{ l_amarillo }}</b><small>{% trans "Regresan a revisión" %}</small></span>
+                </button>
+            </div>
+        {% endif %}
+        {% if puede_editar %}
+            {% comment %}
+                Modal «Editar responsable, falla, equipo» (JS §12c). Una tarjeta por campo con su interruptor
+                (todos apagados al abrir); el JS pide al servidor los valores actuales y el catálogo del área.
+            {% endcomment %}
+            <div class="pe-mf-fondo" id="pe-ed" hidden>
+                <div class="pe-mf pe-ed" role="dialog" aria-modal="true" aria-labelledby="pe-ed-titulo" aria-describedby="pe-ed-sub">
+                    <div class="pe-mf-head">
+                        <span class="pe-mf-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></span>
+                        <div class="pe-mf-textos">
+                            <h2 class="pe-mf-titulo" id="pe-ed-titulo"></h2>
+                            <p class="pe-mf-sub" id="pe-ed-sub">{% trans "Activa solo lo que quieras cambiar. Lo demás no se toca." %}</p>
+                        </div>
+                        <button type="button" class="pe-mf-x" id="pe-ed-x" aria-label="{% trans 'Cerrar' %}">✕</button>
+                    </div>
+                    <div class="pe-mf-cuerpo">
+                        <p class="pe-ed-aviso" id="pe-ed-aviso" role="status" hidden></p>
+                        <div class="pe-ed-tarjetas" id="pe-ed-tarjetas">
+                            <section class="pe-ed-tarjeta" data-campo="responsable">
+                                <button type="button" class="pe-ed-cab" role="switch" aria-checked="false" aria-describedby="pe-ed-act-responsable">
+                                    <span class="pe-mf-riel" aria-hidden="true"></span>
+                                    <span class="pe-ed-textos">
+                                        <span class="pe-ed-nombre">{% trans "Área responsable" %}</span>
+                                        <span class="pe-ed-actual" id="pe-ed-act-responsable"></span>
+                                    </span>
+                                    <span class="pe-ed-estado"></span>
+                                </button>
+                                <div class="pe-ed-control" hidden>
+                                    <div class="pe-ms" id="pe-ed-responsable">
+                                        <div class="pe-ms-ctl">
+                                            <input type="text" class="pe-ms-input" autocomplete="off" role="combobox" aria-expanded="false"
+                                                   aria-controls="pe-ed-responsable-lista" aria-autocomplete="list"
+                                                   aria-label="{% trans 'Área responsable' %}" placeholder="{% trans 'Buscar área…' %}">
+                                            <svg class="pe-ms-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                        </div>
+                                        <ul class="pe-ms-lista" id="pe-ed-responsable-lista" role="listbox" hidden></ul>
+                                    </div>
+                                    <p class="pe-mf-nota">{% trans "Todos los paros marcados quedarán con esta área" %}</p>
+                                </div>
+                            </section>
+                            <section class="pe-ed-tarjeta" data-campo="falla">
+                                <button type="button" class="pe-ed-cab" role="switch" aria-checked="false" aria-describedby="pe-ed-act-falla">
+                                    <span class="pe-mf-riel" aria-hidden="true"></span>
+                                    <span class="pe-ed-textos">
+                                        <span class="pe-ed-nombre">{% trans "Falla" %}</span>
+                                        <span class="pe-ed-actual" id="pe-ed-act-falla"></span>
+                                    </span>
+                                    <span class="pe-ed-estado"></span>
+                                </button>
+                                <div class="pe-ed-control" hidden>
+                                    <div class="pe-ms" id="pe-ed-falla">
+                                        <div class="pe-ms-ctl">
+                                            <input type="text" class="pe-ms-input" autocomplete="off" role="combobox" aria-expanded="false"
+                                                   aria-controls="pe-ed-falla-lista" aria-autocomplete="list"
+                                                   aria-label="{% trans 'Falla' %}" placeholder="{% trans 'Buscar falla…' %}">
+                                            <svg class="pe-ms-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                        </div>
+                                        <ul class="pe-ms-lista" id="pe-ed-falla-lista" role="listbox" hidden></ul>
+                                    </div>
+                                    <p class="pe-mf-nota">{% trans "Todos los paros marcados quedarán con esta falla" %}</p>
+                                </div>
+                            </section>
+                            <section class="pe-ed-tarjeta" data-campo="equipo">
+                                <button type="button" class="pe-ed-cab" role="switch" aria-checked="false" aria-describedby="pe-ed-act-equipo">
+                                    <span class="pe-mf-riel" aria-hidden="true"></span>
+                                    <span class="pe-ed-textos">
+                                        <span class="pe-ed-nombre">{% trans "Equipo" %}</span>
+                                        <span class="pe-ed-actual" id="pe-ed-act-equipo"></span>
+                                    </span>
+                                    <span class="pe-ed-estado"></span>
+                                </button>
+                                <div class="pe-ed-control" hidden>
+                                    <div class="pe-ms" id="pe-ed-equipo">
+                                        <div class="pe-ms-ctl">
+                                            <input type="text" class="pe-ms-input" autocomplete="off" role="combobox" aria-expanded="false"
+                                                   aria-controls="pe-ed-equipo-lista" aria-autocomplete="list"
+                                                   aria-label="{% trans 'Equipo' %}" placeholder="{% trans 'Buscar equipo…' %}">
+                                            <svg class="pe-ms-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                        </div>
+                                        <ul class="pe-ms-lista" id="pe-ed-equipo-lista" role="listbox" hidden></ul>
+                                    </div>
+                                    <p class="pe-mf-nota">{% trans "El área del equipo se actualiza sola" %}</p>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                    <div class="pe-mf-pie">
+                        <span class="pe-mf-activos" id="pe-ed-cuenta" aria-live="polite"></span>
+                        <button type="button" class="ae-btn pe-mf-cancelar" id="pe-ed-cancelar">{% trans "Cancelar" %}</button>
+                        <button type="button" class="btn btn-primary pe-mf-aplicar" id="pe-ed-aplicar" disabled></button>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+        <div class="pe-conf-fondo" id="pe-conf" hidden>
+            <div class="pe-conf" role="alertdialog" aria-modal="true" aria-labelledby="pe-conf-titulo" aria-describedby="pe-conf-texto">
+                <h2 class="pe-conf-titulo" id="pe-conf-titulo"></h2>
+                <p class="pe-conf-texto" id="pe-conf-texto"></p>
+                <div class="pe-conf-pie">
+                    <button type="button" class="ae-btn" id="pe-conf-cancelar">{% trans "Cancelar" %}</button>
+                    <button type="button" class="ae-btn pe-conf-ok" id="pe-conf-ok"></button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
 
     {% comment %} ── Modal "Más filtros" (1D-a) ── {% endcomment %}
     <div class="pe-mf-fondo" id="pe-mf" hidden>
@@ -530,8 +770,33 @@
                     <h3 class="pe-mf-sec-t" id="mf-t-resp">{% trans "Responsables" %}</h3>
                     <div class="pe-mf-grid pe-mf-grid-b">
                         <div>
-                            <span class="pe-mf-lbl" id="mf-rs-lbl">{% trans "Área responsable del paro" %}</span>
-                            <div class="pe-mf-chips" id="mf-rs" role="group" aria-labelledby="mf-rs-lbl"></div>
+                            {% comment %}
+                                Combo de selección múltiple (lista_paros_escritorio.js §9b): campo con etiquetas + panel con
+                                buscador, Seleccionar todas / Limpiar, conteo y casillas. Opciones: catálogo de responsables del área.
+                            {% endcomment %}
+                            <span class="pe-mf-lbl" id="mf-rs-lbl">{% trans "Área responsable del paro" %} <span class="pe-mf-varios">{% trans "varias" %}</span></span>
+                            <div class="pe-mc" id="mf-rs">
+                                <div class="pe-mc-ctl">
+                                    <span class="pe-mc-tags"></span>
+                                    <button type="button" class="pe-mc-btn" id="mf-rs-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="mf-rs-panel">
+                                        <span class="pe-mc-todas">{% trans "Todas las áreas" %}</span>
+                                        <svg class="pe-mc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </div>
+                                <div class="pe-mc-panel" id="mf-rs-panel" hidden>
+                                    <label class="pe-mc-buscar">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                        <input type="text" id="mf-rs-q" autocomplete="off" role="combobox" aria-expanded="true" aria-autocomplete="list"
+                                               aria-controls="mf-rs-lista" placeholder="{% trans 'Buscar área' %}" aria-label="{% trans 'Buscar área' %}">
+                                    </label>
+                                    <div class="pe-mc-acc">
+                                        <button type="button" class="pe-mc-todas-btn" data-mc="todas">{% trans "Seleccionar todas" %}</button>
+                                        <button type="button" class="pe-mc-limpiar" data-mc="limpiar">{% trans "Limpiar" %}</button>
+                                        <span class="pe-mc-n" aria-live="polite"></span>
+                                    </div>
+                                    <ul class="pe-mc-lista" id="mf-rs-lista" role="listbox" aria-multiselectable="true" aria-labelledby="mf-rs-lbl" tabindex="-1"></ul>
+                                </div>
+                            </div>
                         </div>
                         <div>
                             <label class="pe-mf-lbl" for="mf-atendio">{% trans "Atendió" %}</label>
@@ -787,7 +1052,7 @@
             </div>
         </article>
     {% empty %}
-        <div class="pc-empty">{% trans "No hay paros registrados con los filtros actuales." %}</div>
+        {% include 'paros_app/paros/_vacio_paros.html' %}
     {% endfor %}
 </div>
 
@@ -1047,7 +1312,6 @@
         margin-left: auto; width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
         background: var(--white); color: var(--text-3); display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
-    .pc-empty { text-align: center; padding: 40px 20px; color: var(--text-3); }
 
     #btn-cargar-mas {
         width: 100%; height: 48px; margin-top: 16px; border-radius: 14px; border: 1px solid var(--border);
@@ -1230,6 +1494,9 @@
         cualquiera:          "{% trans 'Cualquiera' %}",
         quitar:              "{% blocktrans with x='{x}' %}Quitar {{ x }}{% endblocktrans %}",
         sinCoincidencias:    "{% trans 'Sin coincidencias' %}",
+        rsNinguna:           "{% trans 'Ninguna seleccionada' %}",
+        rsUna:               "{% trans '1 seleccionada' %}",
+        rsN:                 "{% blocktrans with n='{n}' %}{{ n }} seleccionadas{% endblocktrans %}",
         delAl:               "{% blocktrans with a='{a}' b='{b}' %}Del {{ a }} al {{ b }}{% endblocktrans %}",
         deA:                 "{% blocktrans with a='{a}' b='{b}' %}De {{ a }} a {{ b }}{% endblocktrans %}",
         cuentaCom:           "{% blocktrans with n='{n}' max='{max}' %}{{ n }} / {{ max }} · Ctrl + Enter guarda{% endblocktrans %}",
@@ -1237,6 +1504,58 @@
         semanaInvalida:      "{% trans 'Esa semana no existe en ese año' %}",
         periodoInvertido:    "{% trans 'Desde no puede ser posterior a Hasta' %}",
         anioInvalido:        "{% trans 'Escribe el año con 4 dígitos' %}",
+        // Selección de varios paros (§12)
+        selNinguno:          "{% trans 'Marca los paros que quieras cambiar' %}",
+        selUno:              "{% trans '1 paro seleccionado' %}",
+        selN:                "{% blocktrans with n='{n}' %}{{ n }} paros seleccionados{% endblocktrans %}",
+        selTodoPeriodo:      "{% blocktrans with n='{n}' %}Los {{ n }} paros del periodo seleccionados{% endblocktrans %}",
+        selTodosPeriodo:     "{% blocktrans with n='{n}' %}Seleccionar los {{ n }} del periodo{% endblocktrans %}",
+        selSoloPagina:       "{% trans 'Seleccionar solo esta página' %}",
+        selStTituloUno:      "{% trans 'Cambiar 1 paro a' %}",
+        selStTituloN:        "{% blocktrans with n='{n}' %}Cambiar {{ n }} paros a{% endblocktrans %}",
+        confEstatusUno:      "{% blocktrans with e='{estatus}' %}¿Cambiar 1 paro a {{ e }}?{% endblocktrans %}",
+        confEstatusN:        "{% blocktrans with n='{n}' e='{estatus}' %}¿Cambiar {{ n }} paros a {{ e }}?{% endblocktrans %}",
+        confEstatusTexto:    "{% trans 'Cada cambio queda registrado en la bitácora del paro.' %}",
+        confEstatusOk:       "{% blocktrans with e='{estatus}' %}Cambiar a {{ e }}{% endblocktrans %}",
+        confElimUno:         "{% trans '¿Eliminar 1 paro?' %}",
+        confElimN:           "{% blocktrans with n='{n}' %}¿Eliminar {{ n }} paros?{% endblocktrans %}",
+        confElimTexto:       "{% trans 'Se borran junto con sus fotos y comentarios, y dejan de contar en los indicadores. Esta acción no se puede deshacer.' %}",
+        confElimOkUno:       "{% trans 'Eliminar 1 paro' %}",
+        confElimOkN:         "{% blocktrans with n='{n}' %}Eliminar {{ n }} paros{% endblocktrans %}",
+        toastEstatusUno:     "{% blocktrans with e='{estatus}' %}1 paro cambiado a {{ e }}{% endblocktrans %}",
+        toastEstatusN:       "{% blocktrans with n='{n}' e='{estatus}' %}{{ n }} paros cambiados a {{ e }}{% endblocktrans %}",
+        toastElimUno:        "{% trans '1 paro eliminado' %}",
+        toastElimN:          "{% blocktrans with n='{n}' %}{{ n }} paros eliminados{% endblocktrans %}",
+        toastFallidosUno:    "{% trans '1 paro no se pudo actualizar' %}",
+        toastFallidosN:      "{% blocktrans with n='{n}' %}{{ n }} paros no se pudieron actualizar{% endblocktrans %}",
+        toastFallidosTexto:  "{% trans 'Ya no existen o no tienes acceso a su área' %}",
+        toastExportUno:      "{% trans 'Descargando 1 paro en Excel' %}",
+        toastExportN:        "{% blocktrans with n='{n}' %}Descargando {{ n }} paros en Excel{% endblocktrans %}",
+        errorGrupo:          "{% trans 'No se pudo aplicar el cambio' %}",
+        edTituloUno:         "{% trans 'Editar 1 paro' %}",
+        edTituloN:           "{% blocktrans with n='{n}' %}Editar {{ n }} paros{% endblocktrans %}",
+        edAplicarUno:        "{% trans 'Aplicar a 1 paro' %}",
+        edAplicarN:          "{% blocktrans with n='{n}' %}Aplicar a {{ n }} paros{% endblocktrans %}",
+        edNada:              "{% trans 'Nada por cambiar' %}",
+        edUnCampo:           "{% trans '1 campo por cambiar' %}",
+        edNCampos:           "{% blocktrans with n='{n}' %}{{ n }} campos por cambiar{% endblocktrans %}",
+        edSeCambia:          "{% trans 'Se cambia' %}",
+        edSinCambio:         "{% trans 'Sin cambio' %}",
+        edActual:            "{% blocktrans with v='{valor}' %}Actual: {{ v }}{% endblocktrans %}",
+        edEnTodos:           "{% blocktrans with v='{valor}' %}{{ v }} en todos{% endblocktrans %}",
+        edAreasDistintas:    "{% blocktrans with n='{n}' %}{{ n }} áreas distintas{% endblocktrans %}",
+        edFallasDistintas:   "{% blocktrans with n='{n}' %}{{ n }} fallas distintas{% endblocktrans %}",
+        edEquiposDistintos:  "{% blocktrans with n='{n}' %}{{ n }} equipos distintos{% endblocktrans %}",
+        edCargando:          "{% trans 'Cargando los paros marcados…' %}",
+        edVariasAreas:       "{% trans 'Los paros marcados son de varias áreas. Para editarlos juntos, filtra la lista por una sola área.' %}",
+        edConfUno:           "{% trans '¿Aplicar los cambios a 1 paro?' %}",
+        edConfN:             "{% blocktrans with n='{n}' %}¿Aplicar los cambios a {{ n }} paros?{% endblocktrans %}",
+        edConfTexto:         "{% trans 'El estatus de los paros no cambia.' %}",
+        toastEdUno:          "{% trans '1 paro actualizado' %}",
+        toastEdN:            "{% blocktrans with n='{n}' %}{{ n }} paros actualizados{% endblocktrans %}",
+        // Menú ⋯ de fila (§7)
+        paroDel:             "{% blocktrans with f='{fecha}' h='{hora}' %}Paro del {{ f }} · {{ h }}{% endblocktrans %}",
+        paroEliminado:       "{% trans 'Paro eliminado' %}",
     };
 </script>
 <script src="{% static 'paros_app/js/paros/lista_paros.js' %}" defer></script>

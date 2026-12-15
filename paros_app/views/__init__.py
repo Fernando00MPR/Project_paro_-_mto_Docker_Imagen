@@ -11,7 +11,10 @@ from .paros        import (
     crear_paro,
     editar_paro,
     eliminar_paro,
+    duplicar_paro,
     cambiar_estatus_paro,
+    paros_en_grupo,
+    paros_grupo_resumen,
     actualizar_campo_paro,
     imagenes_paro,
     eliminar_imagen_paro,
@@ -122,4 +125,5 @@ from .bitacora_agv import (
     cumplimiento_agv_data,
     guardar_target_agv,
     get_target_agv,
+    exportar_agv_excel,
 )

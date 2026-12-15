@@ -1,0 +1,213 @@
+{% extends 'menu_app/base_menu.html' %}
+{% load i18n static %}
+{% block title %}{% trans "Etiqueta escaneada" %}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="{% static 'mto_app/css/qr/escaner_qr.css' %}">
+<link rel="stylesheet" href="{% static 'mto_app/css/qr/qr_tarea.css' %}">
+{% endblock %}
+{% block content %}
+{% comment %}
+    Pantalla al escanear el QR de una tarea del Plan (mto_app/views/qr.py · estilos: mto_app/css/qr/qr_tarea.css).
+    Orden: la etiqueta leída, el recuadro de estado (lo primero que se lee), la actividad, la orden de trabajo y las
+    acciones. La acción principal cambia según el caso:
+      esta_semana / atrasada → «Iniciar actividad» (#qr-ir, al Plan con el modal de la tarea abierto)
+      proxima / cerrada / no válida → «Escanear otra etiqueta» (abre el escáner, _escaner_qr.html) + enlaces
+    Cancelar y la ✕ (celular) llevan al Plan del área (url_salir).
+    Escritorio: tarjeta centrada de 540 px con las acciones en fila. Celular (≤1023 px): barra superior propia con ✕,
+    título y selector de idioma; acciones fijas abajo.
+{% endcomment %}
+<div class="qr qr-{{ caso }}">
+
+    <!-- ── Encabezado (en celular es la barra superior: ✕ · título · idioma) ── -->
+    <header class="qr-head">
+        <a class="qr-x" href="{{ url_salir }}" aria-label="{% trans 'Cerrar' %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </a>
+        <div class="qr-head-txt">
+            <h1>{% trans "Etiqueta escaneada" %}</h1>
+            <p>{% trans "Revisa que sea la tarea correcta antes de continuar" %}</p>
+        </div>
+        <div class="qr-head-acc">{% include 'menu_app/_language_selector.html' %}</div>
+    </header>
+
+    <section class="qr-tarj" aria-labelledby="qr-rutina">
+
+        <!-- ── La etiqueta leída ── -->
+        <div class="qr-etq">
+            <span class="qr-ico" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17 20h3v-3"/></svg>
+            </span>
+            <div class="qr-etq-txt">
+                <div class="qr-leida">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                    {% trans "Etiqueta leída" %}<span class="qr-solo-cel"> · <span class="qr-mono">{{ codigo|default:"—" }}</span></span>
+                </div>
+                <div class="qr-rutina qr-mono" id="qr-rutina">{{ rutina|default:"—" }}</div>
+            </div>
+            <div class="qr-etq-cod qr-solo-esc">
+                <span>{% trans "Código" %}</span>
+                <b class="qr-mono">{{ codigo|default:"—" }}</b>
+            </div>
+        </div>
+
+        <div class="qr-cuerpo">
+
+            <!-- ── Recuadro de estado ── -->
+            {% if caso == 'sin_permiso' %}
+            <div class="qr-estado rojo" role="alert">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% trans "No tienes permiso para esta área" %}</strong>
+                    <span>{% blocktrans with a=area.nombre %}Pide a un administrador acceso al Plan de mantenimiento de «{{ a }}».{% endblocktrans %}</span>
+                </div>
+            </div>
+
+            {% elif caso == 'no_existe' %}
+            <div class="qr-estado rojo" role="alert">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% trans "Esta etiqueta no corresponde a ninguna tarea activa" %}</strong>
+                    <span>{% trans "La tarea pudo cambiar de código o rutina, desactivarse o eliminarse en el Plan. Imprime una etiqueta nueva." %}</span>
+                </div>
+            </div>
+
+            {% elif caso == 'sin_programa' %}
+            <div class="qr-estado ambar" role="status">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% trans "Esta tarea no tiene semana de inicio" %}</strong>
+                    <span>{% trans "Sin semana y año de inicio no se sabe cuándo le toca. Complétalos en el Plan." %}</span>
+                </div>
+            </div>
+
+            {% elif caso == 'esta_semana' %}
+            <div class="qr-estado ok" role="status">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% trans "Le toca esta semana" %}</strong>
+                    <span class="qr-num">{{ semana.etiqueta }} · {{ semana.lunes|date:"d/m" }} – {{ semana.domingo|date:"d/m" }}<span class="qr-solo-esc">/{{ semana.domingo|date:"Y" }}</span></span>
+                </div>
+                <span class="qr-chip {{ semana.estado }} qr-solo-esc">{{ semana.estado_txt }}</span>
+            </div>
+
+            {% elif caso == 'proxima' %}
+            <div class="qr-estado neutro" role="status">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% trans "No le toca esta semana" %}</strong>
+                    <span>{% blocktrans count n=semanas_faltan with s=semana.etiqueta %}Próxima en <b>{{ n }} semana</b> · {{ s }}{% plural %}Próxima en <b>{{ n }} semanas</b> · {{ s }}{% endblocktrans %}</span>
+                </div>
+            </div>
+
+            {% elif caso == 'atrasada' %}
+            <div class="qr-estado rojo" role="status">
+                <span class="qr-circ" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                <div class="qr-estado-txt">
+                    <strong>{% blocktrans with s=semana.etiqueta %}Atrasada desde {{ s }}{% endblocktrans %}</strong>
+                    <span>{% blocktrans with s=siguiente.etiqueta %}No se hizo en su semana. La próxima es la {{ s }}.{% endblocktrans %}</span>
+                </div>
+            </div>
+
+            {% elif caso == 'cerrada' %}
+            <div class="qr-estado {% if semana.estado == 'completada' %}ok{% else %}neutro{% endif %}" role="status">
+                <span class="qr-circ" aria-hidden="true">
+                    {% if semana.estado == 'completada' %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                    {% else %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>{% endif %}
+                </span>
+                <div class="qr-estado-txt">
+                    {% if semana.estado == 'completada' %}
+                    <strong>{% trans "Ya se hizo esta semana" %}</strong>
+                    {% if semana.fecha or semana.responsable %}<span>{% if semana.fecha %}<span class="qr-num">{{ semana.fecha|date:"d/m/Y" }}</span>{% endif %}{% if semana.fecha and semana.responsable %} · {% endif %}{{ semana.responsable }}</span>{% endif %}
+                    {% elif semana.estado == 'cancelada' %}
+                    <strong>{% trans "Se canceló esta semana" %}</strong>
+                    <span>{% blocktrans with s=siguiente.etiqueta %}La próxima es la {{ s }}.{% endblocktrans %}</span>
+                    {% else %}
+                    <strong>{% if semana.reagendada %}{% blocktrans with s=semana.reagendada %}Se reagendó a la {{ s }}{% endblocktrans %}{% else %}{% trans "Se reagendó" %}{% endif %}</strong>
+                    <span>{% blocktrans with s=siguiente.etiqueta %}La próxima es la {{ s }}.{% endblocktrans %}</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ── La actividad ── -->
+            {% if plan %}
+            <div class="qr-act">
+                <h2 class="qr-act-t">{{ plan.actividad|default:"—" }}</h2>
+                <div class="qr-act-area">{{ plan.area.nombre }}</div>
+                <dl class="qr-datos">
+                    <div>
+                        <dt><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>{% trans "Equipo" %}</dt>
+                        <dd>{{ plan.nombre_equipo|default:"—" }}</dd>
+                    </div>
+                    <div>
+                        <dt><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{% trans "Locación" %}</dt>
+                        <dd>{{ plan.locacion|default:"—" }}</dd>
+                    </div>
+                    <div>
+                        <dt><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg>{% trans "Frecuencia" %}</dt>
+                        <dd>{{ plan.get_frecuencia_display }} · {% blocktrans count n=intervalo %}cada semana{% plural %}cada {{ n }} semanas{% endblocktrans %}</dd>
+                    </div>
+                </dl>
+            </div>
+            {% endif %}
+
+            <!-- ── La orden de trabajo ── -->
+            {% if semana %}
+            <div class="qr-ot">
+                <div class="qr-ot-txt">
+                    <div class="qr-ot-t">
+                        {% if caso == 'proxima' %}<span class="qr-solo-esc">{% trans "Próxima orden de trabajo" %}</span><span class="qr-solo-cel">{% trans "Próxima orden" %}</span>
+                        {% elif caso == 'atrasada' %}<span class="qr-solo-esc">{% trans "Orden de trabajo atrasada" %}</span><span class="qr-solo-cel">{% trans "Orden atrasada" %}</span>
+                        {% else %}<span class="qr-solo-esc">{% trans "Orden de trabajo de esta semana" %}</span><span class="qr-solo-cel">{% trans "Orden de esta semana" %}</span>{% endif %}
+                    </div>
+                    <div class="qr-ot-num qr-mono">{{ semana.ot }}</div>
+                    <div class="qr-ot-sem qr-num">{{ semana.etiqueta }} · {{ semana.lunes|date:"d/m" }} – {{ semana.domingo|date:"d/m" }}<span class="qr-solo-esc">/{{ semana.domingo|date:"Y" }}</span></div>
+                    {% if semana.responsable and semana.estado != 'completada' %}<div class="qr-ot-sem">{% trans "Asignada a" %} <b>{{ semana.responsable }}</b></div>{% endif %}
+                </div>
+                <span class="qr-chip {{ semana.estado }}">{{ semana.estado_txt }}</span>
+            </div>
+            {% endif %}
+
+            <!-- ── Acciones (celular: barra fija abajo) ── -->
+            {% if caso == 'esta_semana' or caso == 'atrasada' %}
+            <div class="qr-acc">
+                <div class="qr-acc-fila">
+                    <a class="qr-btn-pri" href="{{ semana.url }}" id="qr-ir">
+                        {% trans "Iniciar actividad" %}
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </a>
+                    <a class="qr-btn-sec qr-cancelar" href="{{ url_salir }}">{% trans "Cancelar" %}</a>
+                </div>
+            </div>
+            {% else %}
+            <div class="qr-acc{% if caso == 'proxima' or caso == 'cerrada' %} con-enlaces{% endif %}">
+                <div class="qr-acc-fila">
+                    <button type="button" class="qr-btn-pri" data-abrir-escaner>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17 20h3v-3"/></svg>
+                        {% trans "Escanear otra etiqueta" %}
+                    </button>
+                    <a class="qr-btn-sec qr-cancelar" href="{{ url_salir }}">{% trans "Cancelar" %}</a>
+                </div>
+                {% if caso == 'proxima' %}
+                <div class="qr-enlaces">
+                    <a class="qr-enlace" href="{{ semana.url }}" id="qr-ir">{% trans "Ver la actividad de todos modos" %}</a>
+                </div>
+                {% elif caso == 'cerrada' %}
+                <div class="qr-enlaces">
+                    <a class="qr-enlace" href="{{ siguiente.url }}" id="qr-ir">{% blocktrans with s=siguiente.etiqueta %}Ir a la siguiente · {{ s }}{% endblocktrans %}</a>
+                    <a class="qr-enlace" href="{{ semana.url }}">{% trans "Ver la de esta semana" %}</a>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+{% include 'mto_app/qr/_escaner_qr.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'mto_app/js/qr/escaner_qr.js' %}" defer></script>
+{% endblock %}

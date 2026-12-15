@@ -4,11 +4,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
-from django.db.models import Sum
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, pgettext
+from django.utils.formats import date_format
 
 from ..models import Area, RegistroHoraHora, ConfiguracionHoraHora
 from login_app.permisos import get_perfil
+from .utils import ANIO_MIN, ANIO_MAX, _entero_get
 from django.shortcuts import redirect
 
 from datetime import timedelta
@@ -38,16 +39,38 @@ def hora_hora(request):
         areas = Area.objects.none()
 
     areas_con_tablas     = set(a.id for a in areas)
-    areas_con_tablas_qs  = areas
     areas_grafico        = areas
     
     hoy   = date.today()
-    anio  = int(request.GET.get('anio', hoy.year))
-    mes   = int(request.GET.get('mes',  hoy.month))
+    anio  = _entero_get(request.GET, 'anio', hoy.year,  ANIO_MIN, ANIO_MAX)
+    mes   = _entero_get(request.GET, 'mes',  hoy.month, 1, 12)
 
     import calendar
     dias_mes = calendar.monthrange(anio, mes)[1]
     dias     = list(range(1, dias_mes + 1))
+
+    # Columnas de día de las tablas de escritorio: inicial del día de la semana, fin de semana y hoy.
+    # pgettext porque "M" es martes y miércoles en español, pero en inglés son "T" y "W".
+    iniciales = [
+        pgettext('inicial de lunes', 'L'),     pgettext('inicial de martes', 'M'),
+        pgettext('inicial de miércoles', 'M'), pgettext('inicial de jueves', 'J'),
+        pgettext('inicial de viernes', 'V'),   pgettext('inicial de sábado', 'S'),
+        pgettext('inicial de domingo', 'D'),
+    ]
+    dias_info = []
+    for d in dias:
+        f = date(anio, mes, d)
+        clase = 'hoy' if f == hoy else ('finde' if f.weekday() >= 5 else '')
+        dias_info.append({'n': d, 'ini': iniciales[f.weekday()], 'hoy': f == hoy, 'clase': clase})
+
+    turnos = [
+        {'clave': 'dia',   'nombre': _('Turno de día'),   'rango': '06:00 – 17:00', 'horas': HORAS_DIA},
+        {'clave': 'noche', 'nombre': _('Turno de noche'), 'rango': '18:00 – 05:00', 'horas': HORAS_NOCHE},
+    ]
+
+    # Flechas ‹ › del mes en el encabezado
+    anio_ant, mes_ant = (anio, mes - 1) if mes > 1 else (anio - 1, 12)
+    anio_sig, mes_sig = (anio, mes + 1) if mes < 12 else (anio + 1, 1)
 
     registros_qs = RegistroHoraHora.objects.filter(
         area__in=areas,
@@ -81,6 +104,7 @@ def hora_hora(request):
         (5,_('Mayo')),(6,_('Junio')),(7,_('Julio')),(8,_('Agosto')),
         (9,_('Septiembre')),(10,_('Octubre')),(11,_('Noviembre')),(12,_('Diciembre')),
     ]
+    mes_nombre = dict(meses)[mes]
 
     return render(request, 'paros_app/hora_hora.html', {
         'areas':              areas,
@@ -95,6 +119,15 @@ def hora_hora(request):
         'totales_json':       json.dumps(totales),
         'areas_con_tablas':   areas_con_tablas,
         'areas_grafico':      areas_grafico,
+        'dias_info':          dias_info,
+        'iniciales_json':     json.dumps(iniciales),
+        'turnos':             turnos,
+        'mes_nombre':         mes_nombre,
+        'anio_ant':           anio_ant,
+        'mes_ant':            mes_ant,
+        'anio_sig':           anio_sig,
+        'mes_sig':            mes_sig,
+        'hoy_iso':            hoy.isoformat(),
     })
 
 
@@ -216,6 +249,7 @@ def eficiencia_data(request):
             eficiencia = round(corridos / planeados * 100, 1) if planeados > 0 else None
             
             resultado.append({
+                'fecha':      d.isoformat(),
                 'label':      d.strftime('%d/%m'),
                 'corridos':   corridos,
                 'planeados':  planeados,
@@ -225,9 +259,9 @@ def eficiencia_data(request):
             d += timedelta(days=1)
 
     elif vista == 'mes':
-        anio      = int(request.GET.get('anio', date.today().year))
-        mes_desde = int(request.GET.get('mes_desde', 1))
-        mes_hasta = int(request.GET.get('mes_hasta', 12))
+        anio      = _entero_get(request.GET, 'anio', date.today().year, ANIO_MIN, ANIO_MAX)
+        mes_desde = _entero_get(request.GET, 'mes_desde', 1, 1, 12)
+        mes_hasta = _entero_get(request.GET, 'mes_hasta', 12, mes_desde, 12)
 
         # 1 query: todos los registros del año/meses
         regs_vals = RegistroHoraHora.objects.filter(
@@ -251,13 +285,12 @@ def eficiencia_data(request):
             )
         }
 
-        meses_nombres = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
         for mes in range(mes_desde, mes_hasta + 1):
             corridos  = mes_sum[mes]
             planeados = mes_hrs[mes] * SKIDS_POR_HORA
             eficiencia = round(corridos / planeados * 100, 1) if planeados > 0 else None
             resultado.append({
-                'label':      meses_nombres[mes - 1],
+                'label':      date_format(date(anio, mes, 1), 'M'),     # "Ene" / "Jan" según el idioma
                 'corridos':   corridos,
                 'planeados':  planeados,
                 'eficiencia': eficiencia,
@@ -266,9 +299,8 @@ def eficiencia_data(request):
 
     elif vista == 'anio':
         from ..models import TargetAnualHoraHora
-        anio_desde = int(request.GET.get('anio_desde', date.today().year - 4))
-        anio_hasta = int(request.GET.get('anio_hasta', date.today().year))
-
+        anio_desde = _entero_get(request.GET, 'anio_desde', date.today().year - 4, ANIO_MIN, ANIO_MAX)
+        anio_hasta = _entero_get(request.GET, 'anio_hasta', date.today().year, anio_desde, ANIO_MAX)
         # 1 query: todos los registros del rango de años
         regs_vals = RegistroHoraHora.objects.filter(
             area=area,

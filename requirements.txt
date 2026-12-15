@@ -23,3 +23,7 @@ django-modeltranslation>=0.20.3
 
 # ── Imágenes ───────────────────────────────────────────────────────────────────
 pillow>=12.2.0
+
+# ── Códigos QR (etiquetas de las tareas del Plan de mantenimiento) ─────────────
+# Python puro, sin dependencias; genera el QR como SVG.
+segno>=1.6.6

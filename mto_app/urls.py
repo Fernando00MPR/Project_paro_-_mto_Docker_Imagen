@@ -62,6 +62,9 @@ urlpatterns = [
     path('backlog/',                                                  views.backlog_seguimientos,          name='backlog_seguimientos'),
     path('backlog/exportar/',                                         views.backlog_exportar,              name='backlog_exportar'),
 
+    path('qr/',                                                       views.qr_tarea,                      name='qr_tarea'),
+    path('qr/imprimir/',                                              views.qr_imprimir,                   name='qr_imprimir'),
+
     path('bitacora/',                                                 views.lista_bitacora,                name='lista_bitacora'),
     path('bitacora/nuevo/',                                           views.form_bitacora,                 name='nuevo_bitacora'),
     path('bitacora/editar/<int:pk>/',                                 views.form_bitacora,                 name='editar_bitacora'),

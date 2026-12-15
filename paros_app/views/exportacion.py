@@ -4,97 +4,149 @@ import io
 import unicodedata
 import openpyxl
 from collections import defaultdict
+from datetime import date
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
-from django.utils.translation import gettext as _, ngettext
+from django.utils import translation
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 from menu_app.avisos import aviso
 
 from ..models import Area, Paro
 from login_app.permisos import get_perfil
-from .utils import _aplicar_filtros, _parse_fecha, _estilo_cabecera
-
+from .utils import _aplicar_filtros, _parse_fecha, _estilo_cabecera, _nombre_bilingue
+from .paros import _areas_visibles, LIMITE_GRUPO
 import logging
 
 logger = logging.getLogger(__name__)
 
-@login_required
-def exportar_csv(request):
-    from datetime import date as _date
+# ── Exportar paros (Excel y CSV comparten filtros, columnas y filas) ──────────
+# El archivo sale en el idioma del selector: cabeceras, área, falla, responsable, equipo, turno y estatus.
+# Las columnas se manejan por clave; la cabecera traducida se pone al escribir el archivo.
+COLUMNAS_EXPORTAR = ['area', 'fecha', 'sem', 'turno', 'falla', 'responsable', 'equipo', 'hora', 'tiempo', 'estatus', 'comentarios']
+CABECERAS_EXPORTAR = {
+    'area':        gettext_lazy('Área'),
+    'fecha':       gettext_lazy('Fecha'),
+    'sem':         gettext_lazy('Sem.'),
+    'turno':       gettext_lazy('Turno'),
+    'falla':       gettext_lazy('Falla'),
+    'responsable': gettext_lazy('Responsable'),
+    'equipo':      gettext_lazy('Equipo'),
+    'hora':        gettext_lazy('Hora'),
+    'tiempo':      gettext_lazy('Tiempo (min)'),
+    'estatus':     gettext_lazy('Estatus'),
+    'comentarios': gettext_lazy('Comentarios'),
+}
+
+# Columna opcional de la tabla de escritorio → columnas del archivo que se quitan si está oculta
+COLUMNAS_OCULTABLES = {
+    'turno':       ('turno',),
+    'equipo':      ('equipo', 'responsable'),      # la columna "Equipo · Área" muestra los dos
+    'hora':        ('hora',),
+    'comentarios': ('comentarios',),
+}
+
+# Mismas palabras que reconoce el importador (en español y en inglés), así el archivo se puede volver a importar
+ESTATUS_EXPORTAR = {'rojo': gettext_lazy('Sin revisar'), 'amarillo': gettext_lazy('Pendiente'), 'verde': gettext_lazy('Revisado')}
+
+
+def _cabeceras(columnas):
+    """Cabeceras del archivo en el idioma activo."""
+    return [str(CABECERAS_EXPORTAR[c]) for c in columnas]
+
+
+def _datos_exportar(request):
+    """Paros, columnas y nombre de archivo (sin extensión); None si no tiene permiso.
+    Respeta los filtros de la URL y las áreas que el usuario puede ver. Desde la selección de varios
+    paros (escritorio) llegan además ?ids=1,2,3 (solo los marcados) y ?ocultar=turno,hora (columnas ocultas)."""
     perfil = get_perfil(request.user)
     if not (request.user.is_superuser or (perfil and (perfil.es_admin or perfil.exportar_paros))):
-        from django.http import HttpResponseForbidden
-        return HttpResponseForbidden('Sin permiso para exportar.')
+        return None
 
     get_params = request.GET.copy()
+    hoy = date.today().strftime('%Y-%m-%d')
     if not get_params.get('fecha_desde'):
-        get_params['fecha_desde'] = _date.today().strftime('%Y-%m-%d')
+        get_params['fecha_desde'] = hoy
     if not get_params.get('fecha_hasta'):
-        get_params['fecha_hasta'] = _date.today().strftime('%Y-%m-%d')
+        get_params['fecha_hasta'] = hoy
 
-    paros_qs = _aplicar_filtros(Paro.objects.select_related('area').all(), get_params)
-    area_id = request.GET.get('area_id')
-    if area_id:
+    visibles = _areas_visibles(request.user, perfil)
+    paros_qs = Paro.objects.select_related('area').all()
+    if visibles is not None:
+        paros_qs = paros_qs.filter(area__in=visibles)
+    paros_qs = _aplicar_filtros(paros_qs, get_params)
+
+    ids = [int(i) for i in request.GET.get('ids', '').split(',') if i.isdigit()]
+    if ids:
+        paros_qs = paros_qs.filter(id__in=ids[:LIMITE_GRUPO])
+
+    nombre  = _('Paros_Todas_Las_Areas')
+    area_id = request.GET.get('area_id', '')
+    if area_id.isdigit():
         paros_qs = paros_qs.filter(area_id=area_id)
-        nombre_area = Area.objects.filter(id=area_id).first()
-        filename = f"Paros_{nombre_area.nombre.replace(' ','_')}.csv" if nombre_area else "Paros.csv"
-    else:
-        filename = "Paros_Todas_Las_Areas.csv"
+        area     = Area.objects.filter(id=area_id).first()
+        if area:
+            nombre_area = _nombre_bilingue(area.nombre_es, area.nombre_en) or area.nombre
+            nombre = f"{_('Paros')}_{nombre_area.replace(' ', '_')}"
+        else:
+            nombre = _('Paros')
+
+    quitar = set()
+    for col in request.GET.get('ocultar', '').split(','):
+        quitar.update(COLUMNAS_OCULTABLES.get(col, ()))
+    return paros_qs, [c for c in COLUMNAS_EXPORTAR if c not in quitar], nombre
+
+
+def _fila_exportar(p, columnas):
+    """Valores de un paro en el idioma activo; si falta la traducción al inglés, sale el texto en español."""
+    valores = {
+        'area':        _nombre_bilingue(p.area.nombre_es, p.area.nombre_en) or p.area.nombre,
+        'fecha':       p.fecha.strftime('%d/%m/%Y'),
+        'sem':         p.fecha.isocalendar()[1],
+        'turno':       p.get_turno_display(),
+        'falla':       _nombre_bilingue(p.falla_es, p.falla_en) or p.falla,
+        'responsable': _nombre_bilingue(p.responsable_es, p.responsable_en) or p.responsable,
+        'equipo':      _nombre_bilingue(p.equipo_es, p.equipo_en) or p.equipo,
+        'hora':        p.hora.strftime('%H:%M'),
+        'tiempo':      p.tiempo_minutos,
+        'estatus':     str(ESTATUS_EXPORTAR.get(p.estatus, p.estatus)),
+        'comentarios': p.comentarios or '',
+    }
+    return [valores[c] for c in columnas]
+
+
+@login_required
+def exportar_csv(request):
+    datos = _datos_exportar(request)
+    if datos is None:
+        return HttpResponseForbidden(_('Sin permiso para exportar.'))
+    paros_qs, columnas, nombre = datos
 
     response = HttpResponse(content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['Content-Disposition'] = f'attachment; filename="{nombre}.csv"'
     response.write('\ufeff')
     writer = csv.writer(response)
-    ESTATUS_L = {'rojo': 'Sin revisar', 'amarillo': 'Pendiente', 'verde': 'Revisado'}
-    writer.writerow(['Área', 'Fecha', 'Sem.', 'Turno', 'Falla', 'Responsable', 'Equipo', 'Hora', 'Tiempo (min)', 'Estatus', 'Comentarios'])
+    writer.writerow(_cabeceras(columnas))
     for p in paros_qs:
-        writer.writerow([
-            p.area.nombre_es or p.area.nombre,
-            p.fecha.strftime('%d/%m/%Y'),
-            p.fecha.isocalendar()[1],
-            p.get_turno_display(),
-            p.falla_es or p.falla,
-            p.responsable_es or p.responsable,
-            p.equipo_es or p.equipo,
-            p.hora.strftime('%H:%M'),
-            p.tiempo_minutos,
-            ESTATUS_L.get(p.estatus, p.estatus),
-            p.comentarios,
-        ])
+        writer.writerow(_fila_exportar(p, columnas))
     return response
 
 
 @login_required
 def exportar_excel(request):
-    from datetime import date as _date
-    perfil = get_perfil(request.user)
-    if not (request.user.is_superuser or (perfil and (perfil.es_admin or perfil.exportar_paros))):
-        from django.http import HttpResponseForbidden
-        return HttpResponseForbidden('Sin permiso para exportar.')
-
-    get_params = request.GET.copy()
-    if not get_params.get('fecha_desde'):
-        get_params['fecha_desde'] = _date.today().strftime('%Y-%m-%d')
-    if not get_params.get('fecha_hasta'):
-        get_params['fecha_hasta'] = _date.today().strftime('%Y-%m-%d')
-
-    paros_qs = _aplicar_filtros(Paro.objects.select_related('area').all(), get_params)
-    area_id = request.GET.get('area_id')
-    if area_id:
-        paros_qs = paros_qs.filter(area_id=area_id)
-        nombre_area = Area.objects.filter(id=area_id).first()
-        filename = f"Paros_{nombre_area.nombre.replace(' ','_')}.xlsx" if nombre_area else "Paros.xlsx"
-    else:
-        filename = "Paros_Todas_Las_Areas.xlsx"
+    datos = _datos_exportar(request)
+    if datos is None:
+        return HttpResponseForbidden(_('Sin permiso para exportar.'))
+    paros_qs, columnas, nombre = datos
+    cabeceras = _cabeceras(columnas)
+    filename = f'{nombre}.xlsx'
 
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = 'Paros'
-    ESTATUS_L = {'rojo': 'Sin revisar', 'amarillo': 'Pendiente', 'verde': 'Revisado'}
-    cabeceras = ['Área', 'Fecha', 'Sem.', 'Turno', 'Falla', 'Responsable', 'Equipo', 'Hora', 'Tiempo (min)', 'Estatus', 'Comentarios']
+    ws.title = _('Paros')
     ws.append(cabeceras)
 
     header_fill = PatternFill('solid', fgColor='4F46E5')
@@ -107,24 +159,13 @@ def exportar_excel(request):
         cell.alignment = center
 
     for p in paros_qs:
-        ws.append([
-            p.area.nombre_es or p.area.nombre,
-            p.fecha.strftime('%d/%m/%Y'),
-            p.fecha.isocalendar()[1],
-            p.get_turno_display(),
-            p.falla_es or p.falla,
-            p.responsable_es or p.responsable,
-            p.equipo_es or p.equipo,
-            p.hora.strftime('%H:%M'),
-            p.tiempo_minutos,
-            ESTATUS_L.get(p.estatus, p.estatus),
-            p.comentarios or '',
-        ])
+        ws.append(_fila_exportar(p, columnas))
 
+    col_fecha = columnas.index('fecha') + 1
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
         for cell in row:
             cell.alignment = center
-            if cell.column == 2:
+            if cell.column == col_fecha:
                 cell.number_format = '@'
 
     for col in ws.columns:
@@ -175,6 +216,7 @@ def descargar_plantilla_paros(request):
     wb.save(response)
     return response
 
+
 @login_required
 def importar_paros(request):
     from datetime import datetime as dt
@@ -186,10 +228,16 @@ def importar_paros(request):
         return redirect('paros:lista_paros')
 
     COLUMNAS = ['Área', 'Fecha', 'Sem.', 'Turno', 'Falla', 'Responsable', 'Equipo', 'Hora', 'Tiempo (min)', 'Estatus', 'Comentarios']
+
+    # Archivo exportado con el selector en English: sus cabeceras ("Date", "Fault"…) se leen como las de la plantilla.
+    with translation.override('en'):
+        ALIAS_EN = {_(c): c for c in COLUMNAS}
+
     ESTATUS_MAP = {
         'sin revisar': 'rojo', 'pendiente': 'amarillo', 'revisado': 'verde',
         'not reviewed': 'rojo', 'pending': 'amarillo', 'reviewed': 'verde',
     }
+
     TURNO_MAP = {'turno 1': 1, 'turno 2': 2, 'shift 1': 1, 'shift 2': 2, '1': 1, '2': 2}
 
     errores = []
@@ -231,21 +279,21 @@ def importar_paros(request):
 
     def _crear_paros(filas_list):
         from ..models import CatalogoFalla, CatalogoEquipo, CatalogoResponsable
-        
-        fallas_map = defaultdict(dict)
-        for cf in CatalogoFalla.objects.all():
-            if cf.nombre_es:
-                fallas_map[cf.area_id][cf.nombre_es.lower()] = cf
 
-        equipos_map = defaultdict(dict)
-        for ce in CatalogoEquipo.objects.all():
-            if ce.equipo_es:
-                equipos_map[ce.area_id][ce.equipo_es.lower()] = ce
+        def _por_nombre(objetos, campo):
+            """{área: {nombre en minúsculas: registro}} con el nombre en español y en inglés, porque el archivo puede
+            venir exportado en cualquiera de los dos idiomas. Si un nombre choca, gana el español."""
+            mapa = defaultdict(dict)
+            for sufijo in ('es', 'en'):
+                for obj in objetos:
+                    nombre = getattr(obj, f'{campo}_{sufijo}')
+                    if nombre:
+                        mapa[obj.area_id].setdefault(nombre.lower(), obj)
+            return mapa
 
-        responsables_map = defaultdict(dict)
-        for cr in CatalogoResponsable.objects.all():
-            if cr.responsable_es:
-                responsables_map[cr.area_id][cr.responsable_es.lower()] = cr
+        fallas_map       = _por_nombre(list(CatalogoFalla.objects.all()), 'nombre')
+        equipos_map      = _por_nombre(list(CatalogoEquipo.objects.all()), 'equipo')
+        responsables_map = _por_nombre(list(CatalogoResponsable.objects.all()), 'responsable')
         
         importados = 0
         fallidos = 0
@@ -323,6 +371,7 @@ def importar_paros(request):
                         errores.append("El archivo está vacío.")
                     else:
                         headers = [str(c).strip() if c else '' for c in rows[0]]
+                        headers = [ALIAS_EN.get(h, h) for h in headers]   # cabeceras en inglés → español
                         faltantes = [c for c in COLUMNAS if c not in headers]
                         if faltantes:
                             errores.append(f"Columnas faltantes: {', '.join(faltantes)}")
@@ -355,6 +404,7 @@ def importar_paros(request):
                         return s.strip().lower()
 
                     col_norm = {_norm_h(c): c for c in COLUMNAS}
+                    col_norm.update({_norm_h(en): es for en, es in ALIAS_EN.items()})   # cabeceras en inglés
                     header_map = {rh: col_norm[_norm_h(rh)] for rh in raw_headers if _norm_h(rh) in col_norm}
                     faltantes = [c for c in COLUMNAS if c not in header_map.values()]
                     if faltantes:

@@ -1,0 +1,235 @@
+/* hora_hora_escritorio.css — Hora x hora en escritorio (≥1024 px).
+   Se apoya en .ae / .ae-head / .ae-btn / .ae-seg / .ae-card de analisis_escritorio.css
+   (.ae se oculta solo por debajo de 1024 px). La vista de celular está en hora_hora_movil.css y no se toca.
+
+   Índice: 1 Tokens · 2 Encabezado · 3 Resumen del mes · 4 Tarjeta del área · 5 Encabezado de turno
+           6 Tablas (turno e indicador) · 7 Eficiencia de producción: encabezado y rango · 8 Gráfica */
+
+/* ── 1. Tokens (claro / oscuro); el primario es var(--indigo) ── */
+.hxe {
+    --hx-b2: #ECEDF4; --hx-b3: #F0F1F7;
+    --hx-cab: #FAFBFE; --hx-finde-cab: #F3F3F8; --hx-finde: #FBFBFD; --hx-hover: #F7F8FE; --hx-suma: #F7F8FC;
+    --hx-hoy: color-mix(in srgb, var(--indigo) 6%, transparent);
+    --hx-oscuro: color-mix(in srgb, var(--indigo) 78%, #000);
+    --hx-tenue: #9A9CAE; --hx-ini: #B0B2C2; --hx-vacio: #C5C7D4; --hx-contorno: #C9D2F5;
+    --hx-ok-bg: #E3F3E9; --hx-ok-fg: #22663F; --hx-ok-bd: #B9E0C8; --hx-ok-barra: #2E8B57;
+    --hx-mal-bg: #FBE4E2; --hx-mal-fg: #A8322A; --hx-mal-bd: #F2C4C0; --hx-mal-barra: #D9534F;
+    --hx-meta: #D9A23B; --hx-target: #B7791F;
+    --hx-sol-bg: #FCEFD6; --hx-sol-fg: #8A5A08;
+    --hx-col-finde: rgba(30, 32, 51, .03);
+}
+[data-theme="dark"] .hxe {
+    --hx-b2: var(--border); --hx-b3: rgba(255, 255, 255, .07);
+    --hx-cab: rgba(255, 255, 255, .03); --hx-finde-cab: rgba(255, 255, 255, .07); --hx-finde: rgba(255, 255, 255, .025);
+    --hx-hover: rgba(255, 255, 255, .045); --hx-suma: rgba(255, 255, 255, .035);
+    --hx-oscuro: color-mix(in srgb, var(--indigo) 55%, #fff);
+    --hx-tenue: var(--text-3); --hx-ini: var(--text-3); --hx-vacio: rgba(255, 255, 255, .25); --hx-contorno: rgba(99, 123, 230, .6);
+    --hx-ok-bg: rgba(46, 139, 87, .2); --hx-ok-fg: #7FD3A2; --hx-ok-bd: rgba(46, 139, 87, .5); --hx-ok-barra: #3FA56C;
+    --hx-mal-bg: rgba(217, 83, 79, .2); --hx-mal-fg: #F08A80; --hx-mal-bd: rgba(217, 83, 79, .5); --hx-mal-barra: #E0625E;
+    --hx-target: #D9A23B;
+    --hx-sol-bg: rgba(217, 162, 59, .18); --hx-sol-fg: #F2C46D;
+    --hx-col-finde: rgba(255, 255, 255, .03);
+}
+.hxe [hidden] { display: none !important; }
+.hxe-gris { color: var(--text-2); }
+.hxe-tenue { color: var(--hx-tenue); }
+
+/* ── 2. Encabezado: Área, Mes ‹ ›, Target e idioma, todos a 40 px ── */
+.hxe .ae-head { flex-wrap: wrap; }
+.hxe .ae-head-acciones { --ls-h: 40px; flex-wrap: wrap; }
+.hxe .ae-btn { height: 40px; box-sizing: border-box; padding: 0 12px; font-size: 13px; }
+.hxe-area { cursor: default; }
+.hxe-area:hover { border-color: var(--border); }          /* es informativo: una sola área configurada */
+.hxe-area b, .hxe-target b { font-weight: 600; }
+.hxe-target svg { color: var(--hx-target); flex: none; }
+.hxe-target #hxe-target-n { margin-right: -2px; }
+
+.hxe-mes {
+    display: flex; align-items: center; height: 40px; box-sizing: border-box;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--white);
+}
+.hxe-mes a {
+    width: 36px; height: 38px; border-radius: 9px; color: var(--text-2);
+    display: flex; align-items: center; justify-content: center;
+}
+.hxe-mes a:hover { background: var(--indigo-lt); color: var(--indigo); }
+.hxe-mes a:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
+.hxe-mes span { padding: 0 6px; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--text); }
+
+/* ── 3. Resumen del mes ── */
+.hxe-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hxe-kpi { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 10px 16px; }
+.hxe-kpi-label { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.hxe-kpi-fila { margin: 4px 0 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.hxe-kpi-valor { font-size: 26px; font-weight: 600; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hxe-kpi-valor.ok { color: var(--hx-ok-fg); }
+.hxe-kpi-valor.bajo { color: var(--hx-mal-fg); }
+.hxe-kpi-valor.vacio { color: var(--hx-vacio); }
+.hxe-kpi-sub { font-size: 12px; color: var(--text-2); }
+
+/* ── 4. Tarjeta del área ── */
+.hxe-area-card { overflow: hidden; }
+.hxe-area-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--hx-b2); }
+.hxe-area-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.hxe-chip-mes { padding: 2px 9px; border-radius: 8px; background: var(--hx-b3); color: var(--text-2); font-size: 12px; }
+.hxe-leyenda { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--text-2); }
+.hxe-leyenda > span { display: inline-flex; align-items: center; gap: 6px; }
+.hxe-sw { width: 12px; height: 12px; box-sizing: border-box; border-radius: 4px; }
+.hxe-sw.ok   { background: var(--hx-ok-bg);  border: 1px solid var(--hx-ok-bd); }
+.hxe-sw.bajo { background: var(--hx-mal-bg); border: 1px solid var(--hx-mal-bd); }
+.hxe-sin-acceso { margin: 0; padding: 20px 16px; text-align: center; color: var(--text-3); font-size: 13px; }
+
+/* ── 5. Encabezado de turno: todo es un botón que muestra u oculta la tabla ── */
+.hxe-turno { padding: 14px 18px 18px; }
+.hxe-turno + .hxe-turno { border-top: 1px solid var(--hx-b2); }
+.hxe-turno-btn {
+    width: 100%; display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    padding: 8px 10px 8px 8px; border-radius: 12px; border: 1px solid transparent; background: transparent;
+    font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.hxe-turno.cerrado .hxe-turno-btn { margin-bottom: 0; border-color: var(--border); background: var(--hx-cab); }
+.hxe-turno-btn:hover { background: var(--hx-hover); border-color: var(--border); }
+.hxe-turno-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.hxe-turno-ico { width: 28px; height: 28px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.hxe-turno-ico.dia   { background: var(--hx-sol-bg); color: var(--hx-sol-fg); }
+.hxe-turno-ico.noche { background: var(--indigo-lt); color: var(--hx-oscuro); }
+.hxe-turno-nombre { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.hxe-turno-rango { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.hxe-oculta { display: none; padding: 2px 8px; border-radius: 8px; background: var(--hx-b3); color: var(--text-2); font-size: 11px; white-space: nowrap; }
+.hxe-turno.cerrado .hxe-oculta { display: inline-block; }
+.hxe-turno-tot { margin-left: auto; font-size: 12px; color: var(--text-2); text-align: right; }
+.hxe-turno-tot b { font-size: 14px; font-weight: 600; color: var(--text); }
+.hxe-chev {
+    width: 30px; height: 30px; flex: none; border-radius: 15px; background: var(--white); color: var(--text-2);
+    display: flex; align-items: center; justify-content: center;
+}
+.hxe-chev svg { transition: transform .15s; }
+.hxe-turno:not(.cerrado) .hxe-chev { background: var(--hx-b3); }
+.hxe-turno:not(.cerrado) .hxe-chev svg { transform: rotate(180deg); }
+.hxe-turno-btn:hover .hxe-chev { background: var(--indigo-lt); color: var(--hx-oscuro); }
+
+/* ── 6. Tablas: 1.ª columna de 150 px (fija al hacer scroll), una columna por día ── */
+.hxe-tabla-wrap { border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+.hxe-ind-wrap { margin-top: 14px; }
+.hxe-tabla {
+    width: 100%; min-width: calc(150px + var(--dias, 31) * 30px);    /* chips de 2 dígitos sin encimarse */
+    border-collapse: separate; border-spacing: 0; table-layout: fixed;
+    font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.hxe-tabla th, .hxe-tabla td {
+    height: 28px; padding: 0; text-align: center; vertical-align: middle;
+    border-bottom: 1px solid var(--hx-b3); border-left: 1px solid var(--hx-b3);
+}
+.hxe-tabla tbody tr:last-child > * { border-bottom: 0; }
+.hxe-tabla tr > :first-child {
+    width: 150px; box-sizing: border-box; padding: 0 10px 0 14px; text-align: left; white-space: nowrap;
+    border-left: 0; border-right: 1px solid var(--border);
+    position: sticky; left: 0; z-index: 1; background: var(--white);
+}
+.hxe-tabla thead th { height: 40px; background: var(--hx-cab); border-bottom: 1px solid var(--border); font-weight: 600; color: var(--text-2); }
+.hxe-tabla thead th:first-child {
+    font-size: 11px; letter-spacing: .05em; text-transform: uppercase;
+    background: linear-gradient(var(--hx-cab), var(--hx-cab)), var(--white);    /* fondo sólido: es sticky */
+}
+.hxe-th-sub { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--hx-tenue); }
+.hxe-dn { display: block; font-size: 12px; font-weight: 600; line-height: 1.1; }
+.hxe-di { display: block; margin-top: 2px; font-size: 9px; font-weight: 500; color: var(--hx-ini); }
+.hxe-tabla thead th.finde { background: var(--hx-finde-cab); }
+.hxe-tabla thead th.finde .hxe-di { color: var(--hx-tenue); }
+.hxe-tabla thead th.hoy { background: var(--indigo); color: #fff; border-bottom-color: var(--indigo); }
+.hxe-tabla thead th.hoy .hxe-dn { font-weight: 700; }
+.hxe-tabla thead th.hoy .hxe-di { color: #fff; }
+:lang(en) .hxe-tabla thead th.hoy .hxe-di { font-size: 8px; letter-spacing: -.02em; }   /* "TODAY" cabe en columnas de 30 px */
+.hxe-tabla tbody td.finde { background: var(--hx-finde); }
+.hxe-tabla tbody td.hoy { background: var(--hx-hoy); }
+.hxe-tabla tbody tr:hover td { background-color: var(--hx-hover); }
+.hxe-tabla td.vacio { color: var(--hx-vacio); font-weight: 400; }
+
+.hxe-hora { font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 500; color: var(--text-2); }
+
+/* Celdas de captura: chip verde ≥ target, rojo < target (incluido 0), vacío sin captura */
+.celda-hora { cursor: pointer; }
+.hxe-tabla .valor-celda {
+    display: flex; align-items: center; justify-content: center; height: 22px; margin: 0 2px;
+    border-radius: 6px; font-weight: 600; white-space: nowrap;
+}
+.hxe-tabla .valor-celda.ok    { background: var(--hx-ok-bg);  color: var(--hx-ok-fg);  box-shadow: inset 0 0 0 1px var(--hx-ok-bd); }
+.hxe-tabla .valor-celda.bajo  { background: var(--hx-mal-bg); color: var(--hx-mal-fg); box-shadow: inset 0 0 0 1px var(--hx-mal-bd); }
+.hxe-tabla .valor-celda.neutro { background: var(--indigo-lt); color: var(--hx-oscuro); }   /* sin target configurado */
+.celda-hora:hover .valor-celda { outline: 2px solid var(--hx-contorno); outline-offset: 0; }
+
+/* Total y Hrs */
+.hxe-suma > * { background: var(--hx-suma); }
+.hxe-tabla .hxe-suma > th:first-child { background: linear-gradient(var(--hx-suma), var(--hx-suma)), var(--white); }
+.hxe-suma-total > * { border-top: 1px solid var(--border); color: var(--hx-oscuro); font-weight: 700; }
+.hxe-suma:not(.hxe-suma-total) > th { color: var(--text-2); font-weight: 600; }
+.hxe-suma:not(.hxe-suma-total) > td { color: var(--text-2); font-weight: 500; }
+
+/* Indicador (día y gráfica) */
+.hxe-ind tbody th { color: var(--text); font-weight: 500; }
+.hxe-ind tbody td { font-weight: 500; }
+.hxe-chip-ef {
+    display: flex; align-items: center; justify-content: center; height: 22px; margin: 0 2px;
+    border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.hxe-chip-ef.ok   { background: var(--hx-ok-bg);  color: var(--hx-ok-fg); }
+.hxe-chip-ef.bajo { background: var(--hx-mal-bg); color: var(--hx-mal-fg); }
+
+/* ── 7. Eficiencia de producción: encabezado y rango ── */
+.hxe-ef { overflow: hidden; }
+.hxe-ef-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 14px 10px; }
+.hxe-ef-textos { flex: 1; min-width: 220px; }
+.hxe-ef-textos h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.hxe-ef-textos p { margin: 2px 0 0; font-size: 12px; color: var(--text-2); }
+.hxe-rango-grupo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.hxe-rsel {
+    height: 32px; box-sizing: border-box; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--white); color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+}
+.hxe-rsel:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
+.hxe-rsel-anio { width: 78px; text-align: center; }
+select.hxe-rsel {
+    padding-right: 30px; appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231E1B4B' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+    background-repeat: no-repeat; background-position: right 9px center; background-size: 13px;
+}
+[data-theme="dark"] select.hxe-rsel {
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23E2E0FF' stroke-width='2'%3e%3cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important; background-position: right 9px center !important; background-size: 13px !important;
+}
+.hxe-rango .dp-control { height: 32px; box-sizing: border-box; padding: 0 10px; border-radius: 9px; gap: 8px; }
+.hxe-rango .dp-text { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hxe-sep { width: 1px; height: 22px; background: var(--hx-b2); }
+.hxe-meta-ley { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.hxe-meta-ley i { width: 18px; border-top: 2px dashed var(--hx-meta); }
+.hxe .ae-seg button { height: 28px; font-size: 12px; }
+
+/* ── 8. Gráfica: eje Y de 150 px + una columna por periodo, alineada con la tabla de abajo ── */
+.hxe-ef-scroll { overflow-x: auto; }
+.hxe-ef-lienzo { min-width: calc(150px + var(--n, 31) * 30px); }       /* igual que las tablas de turno; "101.6" cabe sobre la barra */
+.hxe-ef .hxe-tabla { min-width: 0; border-top: 1px solid var(--border); }
+.hxe-graf { display: grid; grid-template-columns: 150px minmax(0, 1fr); padding: 6px 0 10px; }
+.hxe-graf-y { position: relative; height: 150px; }
+.hxe-graf-y span {
+    position: absolute; right: 10px; transform: translateY(50%);
+    font-size: 11px; color: var(--hx-tenue); font-variant-numeric: tabular-nums;
+}
+.hxe-graf-area { position: relative; height: 150px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.hxe-graf-guia { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hx-b3); }
+.hxe-graf-meta { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--hx-meta); z-index: 2; }   /* detrás de las barras */
+.hxe-graf-cols { position: absolute; inset: 0; z-index: 3; display: grid; grid-template-columns: repeat(var(--n, 31), minmax(0, 1fr)); }
+.hxe-col { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.hxe-col.hoy    { background: color-mix(in srgb, var(--indigo) 7%, transparent); }
+.hxe-col.finde  { background: var(--hx-col-finde); }
+.hxe-col.actual { background: color-mix(in srgb, var(--indigo) 6%, transparent); }
+.hxe-col-val {
+    margin-bottom: 3px; padding: 0 1px; border-radius: 4px; background: var(--white);   /* la línea de meta no lo tacha */
+    font-size: 10px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.hxe-col-val.ok   { color: var(--hx-ok-fg); }
+.hxe-col-val.bajo { color: var(--hx-mal-fg); }
+.hxe-barra { display: block; width: 64%; max-width: 26px; border-radius: 4px 4px 0 0; }
+.hxe-barra.ok   { background: var(--hx-ok-barra); }
+.hxe-barra.bajo { background: var(--hx-mal-barra); }
+.hxe-ef .hxe-tabla thead th.actual { background: var(--indigo-lt); color: var(--hx-oscuro); }
+.hxe-ef .hxe-tabla tbody td.actual { background: var(--hx-hoy); }

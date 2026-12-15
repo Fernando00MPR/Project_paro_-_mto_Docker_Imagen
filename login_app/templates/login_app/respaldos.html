@@ -183,16 +183,16 @@
         {% endif %}
     </section>
 
-    <!-- ── Cómo restaurar (abierto: esta pantalla solo la ve el superusuario) ── -->
+    <!-- ── Cómo restaurar (siempre visible: esta pantalla solo la ve el superusuario) ── -->
     {% if ultimo %}
-    <details class="rsp-restaurar" id="rsp-restaurar" open>
-        <summary><span class="rsp-chev" aria-hidden="true">▾</span>{% trans "Cómo restaurar un respaldo" %}</summary>
+    <section class="rsp-restaurar" id="rsp-restaurar" aria-labelledby="rsp-restaurar-tit">
+        <h2 class="rsp-restaurar-tit" id="rsp-restaurar-tit">{% trans "Cómo restaurar un respaldo" %}</h2>
         <p>{% trans "Descarga el archivo y ejecuta este comando en el servidor. Reemplaza el contenido actual de la base, así que hazlo fuera del horario de producción." %}</p>
         <div class="rsp-cmd">
             <code class="rsp-mono" id="rsp-cmd-txt" data-base="{{ base }}">pg_restore --clean --if-exists --no-owner -d {{ base }} {{ ultimo.nombre }}</code>
             <button type="button" id="rsp-copiar-cmd">{% trans "Copiar" %}</button>
         </div>
-    </details>
+    </section>
     {% endif %}
 </div>
 

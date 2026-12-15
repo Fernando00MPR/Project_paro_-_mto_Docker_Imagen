@@ -9,11 +9,11 @@ sus `areas_produccion` (superusuario y administrador: todas). Sin permiso → Li
 **Archivos:**
 - Vista: `paros_app/views/indicadores_produccion.py` → `indicadores_produccion` (página), `tendencia_indicadores`
   (JSON de la tendencia), `guardar_target`, `guardar_accion_dia` y `get_accion_dia`.
-- Plantillas: `paros_app/indicadores_produccion.html` (escritorio ≥1024 px, dentro de `.ipe-escritorio`) e
+- Plantillas: `paros_app/indicadores/indicadores_produccion.html` (escritorio ≥1024 px, dentro de `.ipe-escritorio`) e
   `_indicadores_movil.html` (celular ≤1023 px, `#ipm`).
-- JS: `static/paros_app/js/indicadores_produccion.js` (escritorio: Chart.js 4 para las dos gráficas, SheetJS para el
+- JS: `static/paros_app/js/indicadores/indicadores_produccion.js` (escritorio: Chart.js 4 para las dos gráficas, SheetJS para el
   Excel y html2canvas-pro para la imagen de la tabla; en celular no arranca) e `indicadores_movil.js` (celular).
-- CSS: `paros_app/css/indicadores_produccion.css` (encabezado, segmented, ‹ › y botones salen de
+- CSS: `paros_app/css/indicadores/indicadores_produccion.css` (encabezado, segmented, ‹ › y botones salen de
   `paros_app/css/analisis_escritorio.css`) e `indicadores_movil.css`.
 - Modelos: `AccionDia` (una fila por área, equipo, fecha e indicador) y `TargetIndicador` (área, indicador, año, mes).
 

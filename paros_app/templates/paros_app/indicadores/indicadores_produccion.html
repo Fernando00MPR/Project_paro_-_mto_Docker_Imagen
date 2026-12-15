@@ -1,0 +1,720 @@
+{% extends 'menu_app/base_menu.html' %}
+{% load i18n %}
+{% load static %}
+{% block title %}{% trans "Indicadores de producción" %}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'mto_app/css/filter_select.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/analisis_escritorio.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/indicadores/indicadores_produccion.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/indicadores/indicadores_formulas.css' %}">
+<link rel="stylesheet" href="{% static 'paros_app/css/indicadores/indicadores_movil.css' %}">
+<link rel="stylesheet" href="{% static 'menu_app/css/date_picker.css' %}">
+{% endblock %}
+{% block content %}
+{% include 'paros_app/indicadores/_indicadores_movil.html' %}
+
+{% comment %} Escritorio (≥1024px): en celular se oculta (indicadores_movil.css) {% endcomment %}
+<div class="ipe-escritorio">
+
+<header class="ae-head ipe-head">
+    <div class="ae-head-textos">
+        <h1 class="ae-titulo">{% trans "Indicadores de producción" %}</h1>
+        <p class="ae-subtitulo">{% trans "Análisis histórico de downtime, disponibilidad, MTTR y MTBF por área" %}</p>
+    </div>
+    <div class="ae-head-acciones">
+        {% include 'menu_app/_language_selector.html' %}
+    </div>
+</header>
+
+<!-- Filtros -->
+<section class="ipe-filtros" aria-label="{% trans 'Filtros' %}">
+    <form method="get" id="form-filtros">
+        {% comment %}
+          FilterSelect sin name (no recargan solos): al elegir, indicadores_produccion.js (fs:cambio) pone el
+          valor en el input oculto de data-ipe-input y envía el formulario; Período primero muestra sus campos
+          (togglePeriodo) y Target solo filtra la tabla. Semana, Año y Desde/Hasta siguen siendo cajas .ipe-campo.
+        {% endcomment %}
+        <div class="ipe-fila">
+            <div class="ipe-fs ipe-w-area" data-ipe-param="area" data-ipe-input="ipe-in-area">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-area' name='' label=_("Área") icono='edificio' valor=ipe_fs.area.valor valor_label=ipe_fs.area.texto opciones=ipe_fs.area.opciones sin_todas=True %}
+            </div>
+            <div class="ipe-fs ipe-w-periodo" data-ipe-param="periodo" data-ipe-input="sel-periodo">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-periodo' name='' label=_("Período") icono='calendario' valor=ipe_fs.periodo.valor valor_label=ipe_fs.periodo.texto opciones=ipe_fs.periodo.opciones sin_todas=True %}
+            </div>
+            <div class="ipe-fs ipe-w-sub" data-ipe-param="sub_area" data-ipe-input="ipe-in-sub_area">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-sub' name='' label=_("Sub área") icono='etiqueta' valor=ipe_fs.sub_area.valor valor_label=ipe_fs.sub_area.texto todas_label=_("Todas") opciones=ipe_fs.sub_area.opciones %}
+            </div>
+            {% if ipe_fs.linea.visible %}
+                <div class="ipe-fs ipe-w-sub" data-ipe-param="linea" data-ipe-input="ipe-in-linea">
+                    {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-linea' name='' label=_("Línea") icono='etiqueta' valor=ipe_fs.linea.valor valor_label=ipe_fs.linea.texto todas_label=_("Todas") opciones=ipe_fs.linea.opciones %}
+                </div>
+            {% endif %}
+            <div class="ipe-fs ipe-w-equipo" data-ipe-param="equipo" data-ipe-input="ipe-in-equipo">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-equipo' name='' label=_("Equipo") icono='llave' valor=ipe_fs.equipo.valor valor_label=ipe_fs.equipo.texto todas_label=_("Indicador general") opciones=ipe_fs.equipo.opciones %}
+            </div>
+
+            {% comment %} ‹ semana ›: los botones cambian de semana y recargan; también se puede escribir el número {% endcomment %}
+            <div id="wrap-semana-num" style="display:{% if ipe_fs.periodo.valor == 'semana_num' %}flex{% else %}none{% endif %};" class="ipe-campo ipe-w-sem" role="group" aria-labelledby="ipe-sem-l">
+                <button type="button" class="ipe-sem-btn" onclick="cambiarSemana(-1)" aria-label="{% trans 'Semana anterior' %}"{% if semana_num == '1' %} disabled{% endif %}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="ipe-campo-l" id="ipe-sem-l">{% trans "Semana" %}</span>
+                <input type="number" id="ipe-semana-num" name="semana_num" value="{{ semana_num|default:semana_actual }}" min="1" max="{{ semana_actual }}"
+                       onchange="cambiarSemana(0)" inputmode="numeric" autocomplete="off" aria-labelledby="ipe-sem-l">
+                <button type="button" class="ipe-sem-btn" onclick="cambiarSemana(1)" aria-label="{% trans 'Semana siguiente' %}"{% if not semana_num or semana_num == semana_actual|stringformat:'d' %} disabled{% endif %}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+
+            <div id="wrap-mes-elegido" style="display:{% if ipe_fs.periodo.valor == 'mes_elegido' %}flex{% else %}none{% endif %};" class="ipe-fs ipe-w-mes" data-ipe-param="mes" data-ipe-input="ipe-in-mes_num">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-mes' name='' label=_("Mes") icono='calendario' valor=ipe_fs.mes.valor valor_label=ipe_fs.mes.texto opciones=ipe_fs.mes.opciones sin_todas=True %}
+            </div>
+
+            <label id="wrap-anio-mes-elegido" style="display:{% if ipe_fs.periodo.valor == 'mes_elegido' %}flex{% else %}none{% endif %};" class="ipe-campo ipe-w-num">
+                <span class="ipe-campo-l">{% trans "Año" %}</span>
+                <input type="number" name="anio_mes" value="{{ anio_mes|default:anio_actual }}" min="2015" max="{{ anio_actual }}" onchange="this.form.submit()">
+            </label>
+
+            <div id="wrap-desde" style="display:{% if ipe_fs.periodo.valor == 'custom' %}flex{% else %}none{% endif %};" class="ipe-campo ipe-campo-dp">
+                <span class="ipe-campo-l">{% trans "Desde" %}</span>
+                {% include 'menu_app/_date_picker.html' with name='fecha_desde' initial=fecha_desde dp_id='dp-fecha-desde' %}
+            </div>
+
+            <div id="wrap-hasta" style="display:{% if ipe_fs.periodo.valor == 'custom' %}flex{% else %}none{% endif %};" class="ipe-campo ipe-campo-dp">
+                <span class="ipe-campo-l">{% trans "Hasta" %}</span>
+                {% include 'menu_app/_date_picker.html' with name='fecha_hasta' initial=fecha_hasta dp_id='dp-fecha-hasta' %}
+            </div>
+
+            <div class="ipe-fs ipe-w-target" data-ipe-param="target" data-ipe-input="sel-filtro-target">
+                {% include 'mto_app/_filter_select.html' with fs_id='ipe-fs-target' name='' label=_("Target") icono='alerta' valor=ipe_fs.target.valor valor_label=ipe_fs.target.texto opciones=ipe_fs.target.opciones sin_todas=True %}
+            </div>
+
+            {% comment %} Valores que envía el formulario (los FilterSelect no tienen name) {% endcomment %}
+            <input type="hidden" name="area"     id="ipe-in-area"     value="{{ ipe_fs.area.valor }}">
+            <input type="hidden" name="periodo"  id="sel-periodo"     value="{{ ipe_fs.periodo.valor }}">
+            <input type="hidden" name="linea"    id="ipe-in-linea"    value="{{ ipe_fs.linea.valor }}">
+            <input type="hidden" name="sub_area" id="ipe-in-sub_area" value="{{ ipe_fs.sub_area.valor }}">
+            <input type="hidden" name="equipo"   id="ipe-in-equipo"   value="{{ ipe_fs.equipo.valor }}">
+            <input type="hidden" name="mes_num"  id="ipe-in-mes_num"  value="{{ ipe_fs.mes.valor }}">
+            <input type="hidden"                 id="sel-filtro-target" value="fuera">
+            <input type="hidden" name="indicador" id="input-indicador" value="{{ indicador }}">
+        </div>
+
+        <!-- Indicador en gráfica -->
+        <div class="ipe-ind">
+            <span class="ipe-ind-l" id="ipe-ind-l">{% trans "Indicador en gráfica" %}</span>
+            <div class="ae-seg ipe-seg" role="radiogroup" aria-labelledby="ipe-ind-l">
+                {% comment %} Los principales a la vista; el resto en «Más» (INDICADORES_MAS en la vista) {% endcomment %}
+                {% for val, nombre, unidad in ind_visibles %}
+                <button type="button" role="radio" aria-checked="{% if indicador == val %}true{% else %}false{% endif %}"
+                        onclick="seleccionarIndicador('{{ val }}')">
+                    {{ nombre }} <small>{{ unidad }}</small>
+                </button>
+                {% endfor %}
+                {% if ind_mas %}
+                <div class="ipe-mas">
+                    {% comment %} Con un indicador de «Más» elegido, el botón muestra su nombre y se ve como opción activa {% endcomment %}
+                    <button type="button" id="ipe-mas-btn" class="ipe-mas-btn{% if ind_mas_sel %} activo{% endif %}"
+                            aria-haspopup="menu" aria-expanded="false" aria-controls="ipe-mas-menu">
+                        {% if ind_mas_sel %}{{ ind_mas_sel.1 }} <small>{{ ind_mas_sel.2 }}</small>{% else %}{% trans "Más" %}{% endif %}
+                        <svg class="ipe-mas-chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="ipe-mas-menu" id="ipe-mas-menu" role="menu" aria-labelledby="ipe-mas-t" hidden>
+                        <div class="ipe-mas-t" id="ipe-mas-t">{% trans "Más indicadores" %}</div>
+                        {% for val, nombre, unidad in ind_mas %}
+                        <button type="button" class="ipe-mas-op" role="menuitemradio" aria-checked="{% if indicador == val %}true{% else %}false{% endif %}"
+                                onclick="seleccionarIndicador('{{ val }}')">
+                            <span class="ipe-mas-ok" aria-hidden="true">{% if indicador == val %}✓{% endif %}</span>
+                            <span>{{ nombre }}</span> <small>{{ unidad }}</small>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% include 'paros_app/indicadores/_indicadores_formulas.html' %}
+        </div>
+    </form>
+</section>
+
+<!-- Tendencia (semana / mes / año) -->
+<section class="ae-card ipe-card" aria-labelledby="ipe-tend-titulo">
+    <div class="ipe-card-head">
+        <button type="button" class="ipe-colapsar" onclick="toggleTendencia()" aria-controls="tendencia-content"
+                aria-label="{% trans 'Contraer o expandir la tendencia' %}">
+            <svg id="chev-tendencia" class="chev-tendencia" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            </svg>
+        </button>
+        <div class="ipe-card-textos">
+            <h2 class="ipe-card-titulo" id="ipe-tend-titulo">{% trans "Tendencia" %} · <span id="tendencia-ind-label">{{ indicador_label }}</span></h2>
+            <p class="ipe-card-sub" id="tendencia-periodo-label"></p>
+        </div>
+        <div class="ipe-card-acciones">
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Tipo de gráfica' %}">
+                <button type="button" id="btn-tipo-tend-bar" role="radio" aria-checked="true" onclick="cambiarTipoTendencia('bar')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="6" width="3" height="9" rx="1"/><rect x="6" y="3" width="3" height="12" rx="1"/><rect x="11" y="8" width="3" height="7" rx="1"/></svg>
+                    {% trans "Barras" %}
+                </button>
+                <button type="button" id="btn-tipo-tend-line" role="radio" aria-checked="false" onclick="cambiarTipoTendencia('line')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polyline points="1,13 5,7 9,10 13,3 15,5"/></svg>
+                    {% trans "Línea" %}
+                </button>
+                <button type="button" id="btn-tipo-tend-area" role="radio" aria-checked="false" onclick="cambiarTipoTendencia('area')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" opacity=".4" aria-hidden="true"><polygon points="1,15 1,9 5,5 9,8 13,2 15,4 15,15"/></svg>
+                    {% trans "Área" %}
+                </button>
+            </div>
+
+            {% comment %} Un ‹ año › por granularidad; el JS muestra el que toca y apaga › en el año actual. {% endcomment %}
+            <div id="wrap-anio-semana" class="ae-paso ipe-paso" role="group" aria-label="{% trans 'Año' %}">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-semana', -1)" aria-label="{% trans 'Año anterior' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <input type="number" id="tendencia-anio-semana" class="ae-paso-num" value="{% now 'Y' %}" min="2000" max="{% now 'Y' %}"
+                       onchange="cambiarAnio('tendencia-anio-semana', 0)" inputmode="numeric" autocomplete="off" aria-label="{% trans 'Año' %}">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-semana', 1)" aria-label="{% trans 'Año siguiente' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+            <div id="wrap-anio-mes" class="ae-paso ipe-paso" role="group" aria-label="{% trans 'Año' %}" style="display:none;">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-mes', -1)" aria-label="{% trans 'Año anterior' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <input type="number" id="tendencia-anio-mes" class="ae-paso-num" value="{% now 'Y' %}" min="2000" max="{% now 'Y' %}"
+                       onchange="cambiarAnio('tendencia-anio-mes', 0)" inputmode="numeric" autocomplete="off" aria-label="{% trans 'Año' %}">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-mes', 1)" aria-label="{% trans 'Año siguiente' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+            <div id="wrap-anio-inicio" class="ae-paso ipe-paso" role="group" aria-label="{% trans 'Desde el año' %}" style="display:none;">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-inicio', -1)" aria-label="{% trans 'Año anterior' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <input type="number" id="tendencia-anio-inicio" class="ae-paso-num" value="2022" min="2000" max="{% now 'Y' %}"
+                       onchange="cambiarAnio('tendencia-anio-inicio', 0)" inputmode="numeric" autocomplete="off" aria-label="{% trans 'Desde el año' %}">
+                <button type="button" onclick="cambiarAnio('tendencia-anio-inicio', 1)" aria-label="{% trans 'Año siguiente' %}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Ver por' %}">
+                <button type="button" id="btn-gran-semana" role="radio" aria-checked="true"  onclick="cambiarGranularidadTendencia('semana')">{% trans "Semana" %}</button>
+                <button type="button" id="btn-gran-mes"    role="radio" aria-checked="false" onclick="cambiarGranularidadTendencia('mes')">{% trans "Mes" %}</button>
+                <button type="button" id="btn-gran-anio"   role="radio" aria-checked="false" onclick="cambiarGranularidadTendencia('anio')">{% trans "Año" %}</button>
+            </div>
+            <button type="button" class="ae-btn ae-btn-chico" onclick="descargarGraficaTendencia()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Descargar" %}
+            </button>
+        </div>
+    </div>
+
+    <div id="tendencia-content" class="area-content ipe-card-cuerpo">
+        <div class="ipe-graf">
+            <canvas id="chartTendencia"></canvas>
+        </div>
+        <div class="ipe-leyenda">
+            <span><i class="ipe-ley-barra" aria-hidden="true"></i><span id="tendencia-ley-ind">{{ indicador_label }}</span></span>
+            <span><i class="ipe-ley-sel" aria-hidden="true"></i>{% trans "Período de los filtros" %}</span>
+            <span><b class="ipe-ley-cero" aria-hidden="true">0</b>{% trans "Con registro, valor 0" %}</span>
+        </div>
+    </div>
+</section>
+
+{% if datos_dias %}
+<!-- Gráfica del período por día (con target) -->
+<section class="ae-card ipe-card" aria-labelledby="ipe-mes-titulo">
+    <div class="ipe-card-head">
+        <div class="ipe-card-textos">
+            <h2 class="ipe-card-titulo" id="ipe-mes-titulo">{{ indicador_label }} · {{ area_sel.nombre }}</h2>
+            <p class="ipe-card-sub">{{ sub_grafica }}</p>
+        </div>
+        <div class="ipe-card-acciones">
+            <div class="ae-seg" role="radiogroup" aria-label="{% trans 'Tipo de gráfica' %}">
+                <button type="button" id="btn-tipo-bar" role="radio" aria-checked="true" onclick="cambiarTipo('bar')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="6" width="3" height="9" rx="1"/><rect x="6" y="3" width="3" height="12" rx="1"/><rect x="11" y="8" width="3" height="7" rx="1"/></svg>
+                    {% trans "Barras" %}
+                </button>
+                <button type="button" id="btn-tipo-line" role="radio" aria-checked="false" onclick="cambiarTipo('line')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polyline points="1,13 5,7 9,10 13,3 15,5"/></svg>
+                    {% trans "Línea" %}
+                </button>
+                <button type="button" id="btn-tipo-area" role="radio" aria-checked="false" onclick="cambiarTipo('area')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" opacity=".4" aria-hidden="true"><polygon points="1,15 1,9 5,5 9,8 13,2 15,4 15,15"/></svg>
+                    {% trans "Área" %}
+                </button>
+            </div>
+            {% if indicador != 't_muerto_mant' and indicador != 'planeado' %}
+            <button type="button" class="ae-btn ae-btn-chico ipe-btn-target{% if target_valor is None %} ipe-btn-target-vacio{% endif %}" onclick="abrirModalTarget(event)">
+                {% if target_valor is not None %}
+                {% trans "Target" %} {{ target_valor|stringformat:"g" }}{% if indicador == 'downtime' or indicador == 'disponibilidad' or indicador == 'eficiencia_skids' %}%{% elif indicador == 'mttr' %} min{% else %} h{% endif %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                {% else %}
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><line x1="1" y1="8" x2="15" y2="8" stroke="#D9A23B" stroke-width="2" stroke-dasharray="3 2"/></svg>
+                {% trans "Agregar target" %}
+                {% endif %}
+            </button>
+            {% endif %}
+            <button type="button" class="ae-btn ae-btn-chico" onclick="descargarGrafica()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                {% trans "Descargar" %}
+            </button>
+        </div>
+    </div>
+    <div class="ipe-card-cuerpo">
+        <div class="ipe-graf ipe-graf-mes">
+            <canvas id="chartIndicador"></canvas>
+        </div>
+        <div class="ipe-leyenda">
+            {% if target_valor is not None %}
+            <span><i class="ipe-ley-barra" aria-hidden="true"></i>{% trans "Dentro de target" %}</span>
+            <span><i class="ipe-ley-barra ipe-ley-rojo" aria-hidden="true"></i>{% trans "Fuera de target" %}</span>
+            <span><i class="ipe-ley-target" aria-hidden="true"></i>{% trans "Target" %}</span>
+            {% else %}
+            <span><i class="ipe-ley-barra" aria-hidden="true"></i>{{ indicador_label }}</span>
+            {% endif %}
+            <span><b class="ipe-ley-finde" aria-hidden="true">{% trans "sáb · dom" %}</b>{% trans "Fin de semana" %}</span>
+        </div>
+    </div>
+</section>
+
+{% if indicador != 'disponibilidad' and indicador != 't_muerto_mant' and indicador != 'planeado' %}
+    <section class="ae-card ipe-tabla-card" aria-labelledby="ipe-tabla-titulo">
+        <div class="ipe-tabla-head">
+            <h2 class="ipe-card-titulo" id="ipe-tabla-titulo">{% trans "Detalle por día" %}</h2>
+            <span class="ipe-chip-ind" id="badge-indicador">{{ indicador_label }}</span>
+            <span class="ipe-tabla-cuenta">{% blocktrans count n=dias_con_registro %}{{ n }} día con registro{% plural %}{{ n }} días con registro{% endblocktrans %}</span>
+            <div class="ipe-tabla-acciones">
+                <button type="button" id="btn-filtrar" class="ae-btn ae-btn-chico" role="switch" aria-checked="true" onclick="toggleSinRegistros()">
+                    <span class="ipe-switch" aria-hidden="true"><i></i></span>
+                    {% trans "Mostrar días sin registro" %}
+                </button>
+                <button type="button" class="ae-btn ae-btn-chico" onclick="exportarExcel()">
+                    <svg class="ae-ico-verde" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+                    {% trans "Excel" %}
+                </button>
+                <button type="button" id="btn-imagen" class="ae-btn ae-btn-chico" onclick="descargarTablaImagen()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                    {% trans "Imagen" %}
+                </button>
+                <div class="col-panel-wrap">
+                    <button type="button" class="ae-btn ae-btn-chico" onclick="toggleColPanel()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                        {% trans "Columnas" %}
+                    </button>
+                    <div class="col-panel" id="col-panel">
+                        <div class="col-panel-title">{% trans "Mostrar / ocultar" %}</div>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-problema')"> {% trans "Problema" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-equipo')">   {% trans "Equipo" %}</label>
+                        <hr>
+                        <label class="col-item"><input type="checkbox" onchange="toggleCol('col-planeado')">   {% trans "Planeado" %}</label>
+                        <label class="col-item"><input type="checkbox" onchange="toggleCol('col-tmuerto')">    {% trans "T. muerto" %}</label>
+                        <label class="col-item"><input type="checkbox" onchange="toggleCol('col-tperdido')">   {% trans "T. perdido mant." %}</label>
+                        <label class="col-item"><input type="checkbox" onchange="toggleCol('col-nparos')">     {% trans "No. paros mant." %}</label>
+                        <label class="col-item"><input type="checkbox" onchange="toggleCol('col-equipos')">    {% trans "Equipos" %}</label>
+                        <hr>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-dt')">   {% trans "Downtime %" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-mttr')"> {% trans "MTTR (min)" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-mtbf')"> {% trans "MTBF (h)" %}</label>
+                        <hr>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-cont')">  {% trans "Contención" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-corr')">  {% trans "Correctiva" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-prev')">  {% trans "Preventiva" %}</label>
+                        <label class="col-item"><input type="checkbox" checked onchange="toggleCol('col-resp')">  {% trans "Responsable" %}</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <datalist id="datalist-responsables">
+            {% for u in usuarios %}
+            <option value="{{ u.get_full_name }}"></option>
+            {% endfor %}
+        </datalist>
+        <div id="resp-autocomplete" class="resp-autocomplete" role="listbox" style="display:none;"></div>
+
+        <div class="table-wrapper">
+            <table class="ipe-tabla">
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="cell-sticky ipe-th-fecha">{% trans "Fecha" %}</th>
+                        <th rowspan="2" class="col-problema ipe-th-problema">{% trans "Problema" %}</th>
+                        <th rowspan="2" class="col-equipo ipe-th-centro ipe-th-chica">{% trans "Equipo" %}</th>
+                        <th rowspan="2" class="col-planeado ipe-th-centro ipe-th-chica" style="display:none;">{% trans "Planeado" %}</th>
+                        <th rowspan="2" class="col-tmuerto ipe-th-centro ipe-th-chica" style="display:none;">{% trans "T. muerto" %}</th>
+                        <th rowspan="2" class="col-tperdido ipe-th-centro ipe-th-chica" style="display:none;">{% trans "T. perdido mant." %}</th>
+                        <th rowspan="2" class="col-nparos ipe-th-centro ipe-th-chica" style="display:none;">{% trans "No. paros mant." %}</th>
+                        <th rowspan="2" class="col-equipos ipe-th-centro ipe-th-chica" style="display:none;">{% trans "Equipos" %}</th>
+                        <th rowspan="2" class="col-dt th-ind ipe-th-centro ipe-th-chica">{% trans "Downtime %" %}</th>
+                        <th rowspan="2" class="col-mttr th-ind ipe-th-centro ipe-th-chica">{% trans "MTTR (min)" %}</th>
+                        <th rowspan="2" class="col-mtbf th-ind ipe-th-centro ipe-th-chica">{% trans "MTBF (h)" %}</th>
+                        <th rowspan="2" class="col-cont th-cont sep-cont ipe-th-grupo">{% trans "Contención" %}</th>
+                        <th rowspan="2" class="col-corr th-corr sep-corr ipe-th-grupo">{% trans "Correctiva" %}</th>
+                        <th rowspan="2" class="col-prev th-prev sep-prev ipe-th-grupo">{% trans "Preventiva" %}</th>
+                        <th rowspan="2" class="col-resp ipe-th-centro ipe-th-resp">{% trans "Responsable" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in datos_dias %}
+                    <tr class="{% if not d.tiene_registros %}sin-registro{% endif %}" data-fecha="{{ d.fecha }}" data-idx="{{ forloop.counter }}">
+                        <td class="cell-sticky">
+                            <div class="fecha-dia">{{ d.fecha }}</div>
+                            <div class="fecha-dia-nombre">{{ d.dia_semana|capfirst }}</div>
+                        </td>
+                        <td class="col-problema">
+                            {% if d.tiene_registros %}
+                            <div class="ipe-texto">
+                                <textarea class="accion-input problema-input" rows="2" maxlength="200" placeholder="{% trans 'Describir problema…' %}">{% if d.accion %}{{ d.accion.problema }}{% endif %}</textarea>
+                                <div class="char-counter">0/200</div>
+                            </div>
+                            {% else %}<span class="ipe-sin-registro">{% trans "Sin registro" %}</span>{% endif %}
+                        </td>
+                        <td class="col-equipo ipe-td-centro ipe-td-gris">{% if filtro_txt %}{{ filtro_txt }}{% else %}{% trans "Indicador General" %}{% endif %}</td>
+                        <td class="col-planeado ipe-td-centro ipe-td-gris" style="display:none;">{% if d.tiene_registros %}{{ d.planeado }} min{% else %}—{% endif %}</td>
+                        <td class="col-tmuerto ipe-td-centro ipe-td-rojo" style="display:none;">{% if d.tiene_registros %}{{ d.muerto }} min{% else %}—{% endif %}</td>
+                        <td class="col-tperdido ipe-td-centro ipe-td-rojo" style="display:none;">{% if d.tiene_registros %}{{ d.t_muerto_mant|default:0 }} min{% else %}—{% endif %}</td>
+                        <td class="col-nparos ipe-td-centro ipe-td-gris" style="display:none;">{% if d.tiene_registros %}{{ d.n_paros_mant }}{% else %}—{% endif %}</td>
+                        <td class="col-equipos ipe-td-centro ipe-td-gris" style="display:none;">{% if d.tiene_registros %}{{ d.equipos_unicos }}{% else %}—{% endif %}</td>
+                        <td class="col-dt ipe-td-ind" id="tdt-{{ forloop.counter }}">{% if d.tiene_registros %}<span class="val-na">—</span>{% else %}—{% endif %}</td>
+                        <td class="col-mttr ipe-td-ind" id="tmttr-{{ forloop.counter }}">{% if d.tiene_registros %}<span class="val-na">—</span>{% else %}—{% endif %}</td>
+                        <td class="col-mtbf ipe-td-ind" id="tmtbf-{{ forloop.counter }}">{% if d.tiene_registros %}<span class="val-na">—</span>{% else %}—{% endif %}</td>
+
+                        <!-- Contención: acción y, debajo, el chip de fechas -->
+                        <td class="col-cont bg-cont sep-cont ipe-td-grupo">
+                            {% if d.tiene_registros %}
+                            <div class="ipe-texto">
+                                <textarea class="accion-input cont-accion" rows="2" maxlength="200" placeholder="{% trans 'Describir acción…' %}">{% if d.accion %}{{ d.accion.cont_accion }}{% endif %}</textarea>
+                                <div class="char-counter">0/200</div>
+                            </div>
+                            <input type="hidden" class="cont-fi">
+                            <input type="hidden" class="cont-ff">
+                            <input type="hidden" class="cont-status" value="{% if d.accion %}{{ d.accion.cont_estatus }}{% else %}p{% endif %}">
+                            <div class="rango-fechas rango-cont rango-vacia" role="button" tabindex="0"
+                                 aria-label="{% trans 'Editar fechas de contención' %}"
+                                 onclick="abrirModalFechas(event, this,'cont')"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalFechas(event, this,'cont');}">
+                                <button type="button" class="rango-dot-btn" aria-haspopup="menu" title="{% trans 'Pendiente' %}" aria-label="{% trans 'Estatus' %}: {% trans 'Pendiente' %}"
+                                        onclick="event.stopPropagation(); abrirMenuEstatus(event, this, 'cont');">
+                                    <span class="rango-dot rango-dot-n"></span>
+                                </button>
+                                <span class="rango-placeholder">{% trans "Fijar fechas" %}</span>
+                            </div>
+                            {% else %}—{% endif %}
+                        </td>
+
+                        <!-- Correctiva -->
+                        <td class="col-corr bg-corr sep-corr ipe-td-grupo">
+                            {% if d.tiene_registros %}
+                            <div class="ipe-texto">
+                                <textarea class="accion-input corr-accion" rows="2" maxlength="200" placeholder="{% trans 'Describir acción…' %}">{% if d.accion %}{{ d.accion.corr_accion }}{% endif %}</textarea>
+                                <div class="char-counter">0/200</div>
+                            </div>
+                            <input type="hidden" class="corr-fi">
+                            <input type="hidden" class="corr-ff">
+                            <input type="hidden" class="corr-status" value="{% if d.accion %}{{ d.accion.corr_estatus }}{% else %}p{% endif %}">
+                            <div class="rango-fechas rango-corr rango-vacia" role="button" tabindex="0"
+                                 aria-label="{% trans 'Editar fechas de la acción correctiva' %}"
+                                 onclick="abrirModalFechas(event, this,'corr')"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalFechas(event, this,'corr');}">
+                                <button type="button" class="rango-dot-btn" aria-haspopup="menu" title="{% trans 'Pendiente' %}" aria-label="{% trans 'Estatus' %}: {% trans 'Pendiente' %}"
+                                        onclick="event.stopPropagation(); abrirMenuEstatus(event, this, 'corr');">
+                                    <span class="rango-dot rango-dot-n"></span>
+                                </button>
+                                <span class="rango-placeholder">{% trans "Fijar fechas" %}</span>
+                            </div>
+                            {% else %}—{% endif %}
+                        </td>
+
+                        <!-- Preventiva -->
+                        <td class="col-prev bg-prev sep-prev ipe-td-grupo">
+                            {% if d.tiene_registros %}
+                            <div class="ipe-texto">
+                                <textarea class="accion-input prev-accion" rows="2" maxlength="200" placeholder="{% trans 'Describir acción…' %}">{% if d.accion %}{{ d.accion.prev_accion }}{% endif %}</textarea>
+                                <div class="char-counter">0/200</div>
+                            </div>
+                            <input type="hidden" class="prev-fi">
+                            <input type="hidden" class="prev-ff">
+                            <input type="hidden" class="prev-status" value="{% if d.accion %}{{ d.accion.prev_estatus }}{% else %}p{% endif %}">
+                            <div class="rango-fechas rango-prev rango-vacia" role="button" tabindex="0"
+                                 aria-label="{% trans 'Editar fechas de la acción preventiva' %}"
+                                 onclick="abrirModalFechas(event, this,'prev')"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalFechas(event, this,'prev');}">
+                                <button type="button" class="rango-dot-btn" aria-haspopup="menu" title="{% trans 'Pendiente' %}" aria-label="{% trans 'Estatus' %}: {% trans 'Pendiente' %}"
+                                        onclick="event.stopPropagation(); abrirMenuEstatus(event, this, 'prev');">
+                                    <span class="rango-dot rango-dot-n"></span>
+                                </button>
+                                <span class="rango-placeholder">{% trans "Fijar fechas" %}</span>
+                            </div>
+                            {% else %}—{% endif %}
+                        </td>
+
+                        <td class="col-resp ipe-td-centro">
+                            {% if d.tiene_registros %}
+                            <input type="text" class="resp-input" autocomplete="off"
+                                   placeholder="— {% trans 'Responsable' %} —"
+                                   value="{% if d.accion %}{{ d.accion.responsable }}{% endif %}">
+                            {% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="ipe-tabla-pie" id="leyenda-estatus">
+            <span class="ipe-pie-l">{% trans "Estatus de acciones:" %}</span>
+            <span class="leyenda-item"><span class="rango-dot rango-dot-p"></span>{% trans "Pendiente" %}</span>
+            <span class="leyenda-item"><span class="rango-dot rango-dot-e"></span>{% trans "En proceso" %}</span>
+            <span class="leyenda-item"><span class="rango-dot rango-dot-c"></span>{% trans "Cerrada" %}</span>
+            <span class="leyenda-item"><span class="rango-dot rango-dot-n"></span>{% trans "No aplica" %}</span>
+        </div>
+    </section>
+
+    <!-- Menú de estatus manual (contención / correctiva / preventiva) -->
+    <div id="menu-estatus" class="menu-estatus" role="menu" style="display:none;">
+        <button type="button" class="menu-estatus-item" role="menuitemradio" data-val="p" onclick="seleccionarEstatusMenu('p')">
+            <span class="rango-dot rango-dot-p"></span>
+            <span class="menu-estatus-label">{% trans "Pendiente" %}</span>
+            <span class="menu-estatus-actual">{% trans "actual" %}</span>
+        </button>
+        <button type="button" class="menu-estatus-item" role="menuitemradio" data-val="e" onclick="seleccionarEstatusMenu('e')">
+            <span class="rango-dot rango-dot-e"></span>
+            <span class="menu-estatus-label">{% trans "En proceso" %}</span>
+            <span class="menu-estatus-actual">{% trans "actual" %}</span>
+        </button>
+        <button type="button" class="menu-estatus-item" role="menuitemradio" data-val="c" onclick="seleccionarEstatusMenu('c')">
+            <span class="rango-dot rango-dot-c"></span>
+            <span class="menu-estatus-label">{% trans "Cerrada" %}</span>
+            <span class="menu-estatus-actual">{% trans "actual" %}</span>
+        </button>
+        <button type="button" class="menu-estatus-item" role="menuitemradio" data-val="n" onclick="seleccionarEstatusMenu('n')">
+            <span class="rango-dot rango-dot-n"></span>
+            <span class="menu-estatus-label">{% trans "No aplica" %}</span>
+            <span class="menu-estatus-actual">{% trans "actual" %}</span>
+        </button>
+        <div class="menu-estatus-footer">
+            <button type="button" class="menu-estatus-auto" onclick="seleccionarEstatusMenu(null)">{% trans "Usar fechas automáticas" %}</button>
+            <div class="menu-estatus-nota">{% trans "Un estatus fijado a mano no se sobrescribe al guardar fechas." %}</div>
+        </div>
+    </div>
+
+        <!-- Modal "Fechas de {grupo}" (spec 38D-a): títulos y subtítulo traducidos en data-*, los usa abrirModalFechas -->
+    <div id="modal-fechas" class="modal-fechas-overlay">
+        <div class="modal-fechas-panel fase-cont" role="dialog" aria-modal="true" aria-labelledby="modal-fechas-titulo"
+             data-titulo-cont="{% trans 'Fechas de contención' %}"
+             data-titulo-corr="{% trans 'Fechas de acción correctiva' %}"
+             data-titulo-prev="{% trans 'Fechas de acción preventiva' %}"
+             data-sub="{% trans 'Registro del {fecha} · {dia}' %}">
+            <div class="modal-fechas-header">
+                <span class="modal-fechas-ico" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                </span>
+                <div class="modal-fechas-textos">
+                    <h2 class="modal-fechas-titulo" id="modal-fechas-titulo"></h2>
+                    <div class="modal-fechas-subtitulo" id="modal-fechas-subtitulo"></div>
+                </div>
+                <button type="button" class="modal-fechas-cerrar" onclick="cerrarModalFechas()" aria-label="{% trans 'Cerrar' %}">✕</button>
+            </div>
+            <div class="modal-fechas-body">
+                <div class="modal-fechas-campos">
+                    <div class="modal-fechas-campo">
+                        <label>{% trans "Fecha de inicio" %}</label>
+                        {% include 'menu_app/_date_picker.html' with name='modal_fecha_inicio_iso' dp_id='dp-modal-inicio' %}
+                        <div class="modal-fechas-error" id="modal-fechas-error-inicio"></div>
+                    </div>
+                    <div class="modal-fechas-campo">
+                        <label>{% trans "Fecha de cierre" %} <small>{% trans "opcional" %}</small></label>
+                        {% include 'menu_app/_date_picker.html' with name='modal_fecha_cierre_iso' dp_id='dp-modal-cierre' %}
+                        <div class="modal-fechas-error" id="modal-fechas-error-cierre"></div>
+                    </div>
+                </div>
+                <div class="modal-fechas-atajos">
+                    <button type="button" class="chip-atajo" onclick="modalAtajoInicioHoy()">{% trans "Inicio hoy" %}</button>
+                    <button type="button" class="chip-atajo" onclick="modalAtajoCierreHoy()">{% trans "Cerrar hoy" %}</button>
+                    <button type="button" class="chip-atajo" onclick="modalAtajoMismoDia()">{% trans "Mismo día" %}</button>
+                    <button type="button" class="chip-atajo" onclick="modalAtajoSinCierre()">{% trans "Sin cierre" %}</button>
+                </div>
+                <div class="modal-fechas-resumen" id="modal-fechas-resumen">
+                    <span class="modal-fechas-resumen-label">{% trans "Duración" %}</span>
+                    <span class="modal-fechas-resumen-valor" id="modal-fechas-duracion">—</span>
+                </div>
+                <p class="modal-fechas-error-orden" id="modal-fechas-error-orden" hidden>{% trans "La fecha de cierre no puede ser anterior al inicio." %}</p>
+            </div>
+            <div class="modal-fechas-footer">
+                <span class="modal-fechas-hint">{% trans "Esc cancela · Ctrl + Enter guarda" %}</span>
+                <div class="modal-fechas-acciones">
+                    <button type="button" class="btn-modal-cancelar" onclick="cerrarModalFechas()">{% trans "Cancelar" %}</button>
+                    <button type="button" class="btn-modal-guardar" id="modal-fechas-guardar" onclick="guardarModalFechas()">{% trans "Guardar" %}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmar descartar cambios sin guardar (reemplaza confirm() nativo) -->
+    <div id="modal-descartar-fechas" class="modal-backdrop"
+         style="display:none; position:fixed; inset:0; background:rgba(30,27,75,.45);
+                z-index:1100; align-items:center; justify-content:center;">
+        <div class="modal-box" style="background:var(--white); border-radius:14px; padding:28px 32px;
+                    min-width:320px; max-width:420px; box-shadow:0 8px 40px rgba(0,0,0,.18); text-align:left;">
+            <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">{% trans "¿Descartar cambios?" %}</div>
+            <div style="font-size:13px; color:var(--text-2); margin-bottom:24px;">{% trans "Cambiaste las fechas de inicio o cierre y no las has guardado. Si cierras ahora, se pierden." %}</div>
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" onclick="cerrarModalDescartarCambios()" class="btn btn-ghost">{% trans "Seguir editando" %}</button>
+                <button type="button" onclick="confirmarDescartarCambios()" class="btn btn-danger"
+                        style="background:#EF4444; color:#fff; border-color:#EF4444;">
+                    {% trans "Descartar cambios" %}
+                </button>
+            </div>
+        </div>
+    </div>
+
+{% else %}
+    <div class="card" style="text-align:center; padding:40px; color:var(--text-3);">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" 
+            stroke-width="1.5" style="margin-bottom:10px; opacity:.4;">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <div style="font-size:13px; font-weight:600; margin-bottom:4px;">{% trans "Sin detalle disponible" %}</div>
+        <div style="font-size:12px;">{% trans "El indicador" %} <strong>{{ indicador_label }}</strong>{% trans " no cuenta con registro de acciones por día." %}</div>
+    </div>
+{% endif %}
+
+{% else %}
+<div class="card" style="text-align:center; padding:40px; color:var(--text-3);">
+    {% trans "No hay registros de producción para el período seleccionado." %}
+</div>
+{% endif %}
+
+
+{% if indicador != 't_muerto_mant' and indicador != 'planeado' %}
+<!-- Modal target -->
+<div id="modal-target" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:1000; align-items:center; justify-content:center;">
+    <div class="modal-box" style="background:var(--white); border-radius:12px; padding:24px; width:320px; text-align:left;">
+        <div style="font-size:14px; font-weight:600; color:var(--text); margin-bottom:4px;">{% trans "Configurar target" %}</div>
+        <div style="font-size:12px; color:var(--text-3); margin-bottom:16px;">{{ area_sel.nombre }} — {{ indicador_label }}</div>
+
+        <div class="modal-row" style="display:flex; flex-direction:column; gap:6px; margin-bottom:16px;">
+            <label style="font-size:11px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.05em;">{% trans "Valor objetivo" %}</label>
+            <input type="number" id="input-target" value="{{ target_valor_input }}" step="any" min="0"
+                   placeholder="{% trans 'Ej. 5' %}"
+                   style="height:33px; border:1px solid var(--border); border-radius:7px; padding:0 10px; font-size:13px; background:var(--white); color:var(--text); width:100%; box-sizing:border-box;">
+            <div style="font-size:11px; color:var(--text-3);">{% trans "Deja vacío para eliminar el target" %}</div>
+        </div>
+
+        <div id="target-error" style="display:none; font-size:12px; color:#EF4444; margin-bottom:10px;"></div>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button onclick="cerrarModalTarget()" style="padding:6px 14px; border:1px solid var(--border); border-radius:7px; font-size:12px; background:var(--white); color:var(--text); cursor:pointer; font-family:inherit;">
+                {% trans "Cancelar" %}
+            </button>
+           <button onclick="guardarTarget()" style="padding:6px 14px; border:none; border-radius:7px; font-size:12px; background:var(--indigo); color:#fff; cursor:pointer; font-family:inherit; font-weight:600;">
+                {% trans "Guardar" %}
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}
+</div>{% comment %} /.ipe-escritorio {% endcomment %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="{% static 'menu_app/js/date_picker.js' %}"></script>
+<script src="{% static 'mto_app/js/filter_select.js' %}"></script>
+{{ ejes_mes|json_script:"ipe-ejes-mes" }}
+<script>
+    document.querySelector('#dp-fecha-desde .dp-value').addEventListener('change', function () {
+        document.getElementById('form-filtros').submit();
+    });
+    document.querySelector('#dp-fecha-hasta .dp-value').addEventListener('change', function () {
+        document.getElementById('form-filtros').submit();
+    });
+
+    // Variables de la gráfica
+    const LABELS  = {{ labels|safe }};
+    const VALORES = {{ valores|safe }};
+    const IND_LBL = "{{ indicador_label }}";
+    const TARGET  = {% if target_valor is not None %}{{ target_valor|stringformat:"g" }}{% else %}null{% endif %};
+    window.TARGET_MES  = {{ d_desde.month }};  
+    window.TARGET_ANIO = {{ d_desde.year }};    
+
+    // Período de los filtros: la tendencia resalta las semanas / meses / años que caen dentro
+    window.RANGO_FILTROS = { desde: "{{ d_desde|date:'Y-m-d' }}", hasta: "{{ d_hasta|date:'Y-m-d' }}" };
+    // Datos de la tabla (acciones)
+    const DATOS_DIAS = [
+        {% for d in datos_dias %}
+        {
+            dt:      {% if d.downtime is not None %}{{ d.downtime|stringformat:"g" }}{% else %}null{% endif %},
+            mttr:    {% if d.mttr is not None %}{{ d.mttr|stringformat:"g" }}{% else %}null{% endif %},
+            mtbf:    {% if d.mtbf is not None %}{{ d.mtbf|stringformat:"g" }}{% else %}null{% endif %},
+            disp:    {% if d.disponibilidad is not None %}{{ d.disponibilidad|stringformat:"g" }}{% else %}null{% endif %},
+            ef:      {% if d.eficiencia_skids is not None %}{{ d.eficiencia_skids|stringformat:"g" }}{% else %}null{% endif %},
+            tiene:   {{ d.tiene_registros|yesno:"true,false" }},
+        },
+        {% endfor %}
+    ];
+
+    // Configuración de URLs y CSRF
+    window.URLS = {
+        guardarAccion: "{% url 'paros:guardar_accion_dia' %}",
+        obtenerAccion: "{% url 'paros:get_accion_dia' %}",
+        guardarTarget: "{% url 'paros:guardar_target' %}",
+        tendencia:     "{% url 'paros:tendencia_indicadores' %}"
+    };
+    window.CSRF_TOKEN =       "{{ csrf_token }}";
+    window.AREA_ID =          "{{ area_sel.id }}";
+    window.EQUIPO_SEL =       "{{ filtro_txt }}";
+    window.INDICADOR_ACTUAL = "{{ indicador }}";
+    window.INDICADOR_LABEL =  "{{ indicador_label }}";
+    window.AREA_NOMBRE =      "{{ area_sel.nombre }}";
+    window.SEMANA_ACTUAL = {{ semana_actual|default:"null" }};
+    window.TARGET_VALOR =  {% if target_valor is not None %}{{ target_valor|stringformat:"g" }}{% else %}null{% endif %};
+
+    // Textos traducidos usados dinámicamente desde indicadores_produccion.js
+    window.TXT_GENERANDO_IMAGEN     = "{% trans 'Generando…' %}";
+    window.TXT_ACCION_GUARDADA      = "{% trans 'Acción guardada' %}";
+    window.TXT_ACCION_ACTUALIZADA   = "{% trans 'Acción actualizada' %}";
+    window.TXT_ERROR_ACCION         = "{% trans 'No se pudo guardar la acción' %}";
+    window.TXT_REVISA_CONEXION      = "{% trans 'Revisa tu conexión e inténtalo de nuevo' %}";
+    window.TXT_TARGET               = "{% trans 'Target' %}";
+    // Textos de indicadores_produccion.js (modal de fechas, chip, estatus, tooltips, Responsable, target y Excel)
+    window.IPE_TXT = {
+        sinCierre:        "{% trans 'Sin cierre' %}",
+        enCurso:          "{% trans 'En curso' %}",
+        unDia:            "{% trans '1 día' %}",
+        nDias:            "{% trans '{n} días' %}",
+        revisaFechas:     "{% trans 'Revisa las fechas' %}",
+        capturaInicio:    "{% trans 'Captura primero la fecha de inicio' %}",
+        inicioFuturo:     "{% trans 'El inicio no puede ser futuro' %}",
+        fijarFechas:      "{% trans 'Fijar fechas' %}",
+        estatus:          { p: "{% trans 'Pendiente' %}", e: "{% trans 'En proceso' %}", c: "{% trans 'Cerrada' %}", n: "{% trans 'No aplica' %}" },
+        estatusTitulo:    "{% trans 'Estatus' %}",
+        fijadoMano:       "{% trans 'fijado a mano' %}",
+        editarFechas:     { cont: "{% trans 'Editar fechas de contención' %}",
+                            corr: "{% trans 'Editar fechas de la acción correctiva' %}",
+                            prev: "{% trans 'Editar fechas de la acción preventiva' %}" },
+        inicioDe:         "{% trans 'inicio {f}' %}",
+        sinCoincidencias: "{% trans 'Sin coincidencias' %}",
+        superaTarget:     "{% trans 'Supera el target de {t}' %}",
+        bajoTarget:       "{% trans 'Bajo el target de {t}' %}",
+        dentroTarget:     "{% trans 'Dentro del target de {t}' %}",
+        sobreLimite:      "{% trans '{d} sobre el límite' %}",
+        bajoLimite:       "{% trans '{d} bajo el límite' %}",
+        errorGuardar:     "{% trans 'Error al guardar' %}",
+        errorConexion:    "{% trans 'Error de conexión' %}",
+        // Encabezados del Excel sin la columna del indicador (el JS la mete en la 4.ª posición)
+        excel: ["{% trans 'Fecha' %}", "{% trans 'Día' %}", "{% trans 'Equipo' %}", "{% trans 'Problema' %}",
+                "{% trans 'Cont. Acción' %}", "{% trans 'Cont. F. Inicio' %}", "{% trans 'Cont. F. Cierre' %}", "{% trans 'Cont. Estatus' %}",
+                "{% trans 'Corr. Acción' %}", "{% trans 'Corr. F. Inicio' %}", "{% trans 'Corr. F. Cierre' %}", "{% trans 'Corr. Estatus' %}",
+                "{% trans 'Prev. Acción' %}", "{% trans 'Prev. F. Inicio' %}", "{% trans 'Prev. F. Cierre' %}", "{% trans 'Prev. Estatus' %}",
+                "{% trans 'Responsable' %}"],
+    };
+</script>
+<script src="{% static 'paros_app/js/indicadores/indicadores_movil.js' %}"></script>
+<script src="{% static 'paros_app/js/indicadores/indicadores_produccion.js' %}"></script>
+<script src="{% static 'paros_app/js/indicadores/indicadores_formulas.js' %}"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas-pro@2.4.0/dist/html2canvas-pro.min.js"></script>
+{% endblock %}

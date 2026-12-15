@@ -13,6 +13,11 @@ ENABLE_REQUEST_TIMING = os.environ.get('ENABLE_REQUEST_TIMING', 'False') == 'Tru
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 CSRF_TRUSTED_ORIGINS = [origin for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if origin]
 
+# Dirección pública del sistema (p. ej. https://paros.tuplanta.com). La llevan los QR de las etiquetas del Plan para que
+# abran en los celulares aunque se impriman desde localhost o la IP de la PC. Si falta se usa el primer origen https de
+# CSRF_TRUSTED_ORIGINS y, si tampoco hay, la dirección desde la que se imprime (con aviso). Ver mto_app/views/qr.py.
+URL_SISTEMA = os.environ.get('URL_SISTEMA', '').strip().rstrip('/')
+
 LOGIN_REDIRECT_URL = '/paros/'
 LOGIN_URL = '/login/'
 
