@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 17:16-0600\n"
+"POT-Creation-Date: 2026-12-15 14:49-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -4494,6 +4494,7 @@ msgstr "Validate"
 
 #: .\login_app\templates\login_app\form_usuario.html:473
 #: .\menu_app\funciones_app.py:147
+#: .\menu_app\templates\menu_app\base_menu.html:1125
 #: .\menu_app\templates\menu_app\base_menu.html:1131 .\mto_app\models.py:109
 #: .\mto_app\templates\mto_app\dashboard.html:278
 #: .\mto_app\templates\mto_app\plan\lista.html:4
@@ -4552,6 +4553,7 @@ msgstr "Create user"
 #: .\login_app\templates\login_app\lista_usuarios.html:3
 #: .\login_app\templates\login_app\lista_usuarios.html:10
 #: .\login_app\templates\login_app\lista_usuarios.html:23
+#: .\menu_app\templates\menu_app\base_menu.html:1198
 #: .\menu_app\templates\menu_app\base_menu.html:1204
 #: .\menu_app\templates\menu_app\base_menu.html:1408
 #: .\menu_app\templates\menu_app\base_menu.html:1414
@@ -5230,6 +5232,7 @@ msgid "Gestión de paros"
 msgstr "Downtime management"
 
 #: .\login_app\views.py:67 .\login_app\views.py:77
+#: .\menu_app\templates\menu_app\base_menu.html:1069
 #: .\menu_app\templates\menu_app\base_menu.html:1075
 #: .\menu_app\templates\menu_app\base_menu.html:1233
 #: .\menu_app\templates\menu_app\base_menu.html:1239
@@ -5956,7 +5959,6 @@ msgid "Tu sesión y tus preferencias."
 msgstr "Your session and your preferences."
 
 #: .\menu_app\funciones_app.py:230
-#: .\menu_app\templates\menu_app\base_menu.html:1435
 #: .\menu_app\templates\menu_app\base_menu.html:1528
 msgid "Cambiar contraseña"
 msgstr "Change password"
@@ -5970,7 +5972,6 @@ msgid "Cambiar idioma: español o inglés"
 msgstr "Change language: Spanish or English"
 
 #: .\menu_app\funciones_app.py:236
-#: .\menu_app\templates\menu_app\base_menu.html:1198
 #: .\menu_app\templates\menu_app\base_menu.html:1407
 msgid "Usuarios"
 msgstr "Users"
@@ -6136,6 +6137,13 @@ msgstr "Maintenance Management"
 msgid "Paros de Producción"
 msgstr "Production Downtime"
 
+#: .\menu_app\templates\menu_app\base_menu.html:1081
+#: .\mto_app\templates\mto_app\seguimientos\backlog_seguimientos.html:4
+#: .\mto_app\templates\mto_app\seguimientos\backlog_seguimientos.html:23
+msgid "Backlog de seguimientos"
+msgstr "Follow-Up Backlog"
+
+#: .\menu_app\templates\menu_app\base_menu.html:1093
 #: .\menu_app\templates\menu_app\base_menu.html:1099
 #: .\mto_app\templates\mto_app\documentacion\carpeta_detalle.html:4
 #: .\mto_app\templates\mto_app\documentacion\carpeta_detalle.html:12
@@ -6164,10 +6172,6 @@ msgstr "Change area"
 #: .\paros_app\templates\paros_app\registro_produccion.html:348
 msgid "Mantenimiento"
 msgstr "Maintenance"
-
-#: .\menu_app\templates\menu_app\base_menu.html:1125
-msgid "Plan de Mantenimiento"
-msgstr "Maintenance Plan"
 
 #: .\menu_app\templates\menu_app\base_menu.html:1179
 msgid "Seg. de refacciones"
@@ -6262,6 +6266,10 @@ msgstr "Task Panel"
 msgid "Indicadores"
 msgstr "Indicators"
 
+#: .\menu_app\templates\menu_app\base_menu.html:1435
+msgid "Mi perfil"
+msgstr "My profile"
+
 #: .\menu_app\templates\menu_app\base_menu.html:1452
 #: .\menu_app\templates\menu_app\base_menu.html:1510
 msgid "Superusuario"
@@ -6271,6 +6279,10 @@ msgstr "Superuser"
 #: .\menu_app\templates\menu_app\base_menu.html:1510
 msgid "Rol Especifico"
 msgstr "Specific Role"
+
+#: .\menu_app\templates\menu_app\base_menu.html:1465
+msgid "Cambiar tema"
+msgstr "Change theme"
 
 #: .\menu_app\templates\menu_app\base_menu.html:1475
 msgid "Modo oscuro"
@@ -12338,11 +12350,6 @@ msgstr "imported on %(f)s"
 #: .\mto_app\templates\mto_app\rutinas\_rutinas_modal.html:148
 msgid "Elige una rutina de la lista."
 msgstr "Choose a routine from the list."
-
-#: .\mto_app\templates\mto_app\seguimientos\backlog_seguimientos.html:4
-#: .\mto_app\templates\mto_app\seguimientos\backlog_seguimientos.html:23
-msgid "Backlog de seguimientos"
-msgstr "Follow-Up Backlog"
 
 #: .\mto_app\templates\mto_app\seguimientos\backlog_seguimientos.html:24
 msgid "Órdenes con fecha de compromiso vencida — pendientes y en proceso"

@@ -412,6 +412,9 @@
             opacity: 0; transition: opacity .15s; z-index: 9999;
         }
         .sidebar.collapsed .sidebar-nav a:hover::after { opacity: 1; }
+        
+        /* Altura del tooltip: la pone el JS al pasar el mouse (centro del ícono), así sigue al scroll del menú */
+        .sidebar.collapsed .tip-y::after { top: var(--tip-y); transform: translateY(-50%); }
 
         /* ── Footer ── */
         .sidebar-footer {
@@ -1066,7 +1069,7 @@ window.avisarAlCargar = function (avisos) {
             
             <!-- ── Sidebar - Dashboard ── -->
             {% if request.user.is_superuser or perfil.es_admin or request.user.acceso_mto.ver_dashboard %}
-            <a href="{% url 'mto:dashboard' %}" data-tooltip="Dashboard"
+            <a href="{% url 'mto:dashboard' %}" data-tooltip="{% trans 'Dashboard' %}"
                 class="{% if 'mto:dashboard' in request.resolver_match.url_name %}active{% endif %}">
                 <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1078,7 +1081,7 @@ window.avisarAlCargar = function (avisos) {
 
             <!-- ── Sidebar - Backlog ── -->
             {% if request.user.is_superuser or perfil.es_admin or request.user.acceso_mto.ver_backlog %}
-            <a href="{% url 'mto:backlog_seguimientos' %}" data-tooltip="Backlog de seguimientos"
+            <a href="{% url 'mto:backlog_seguimientos' %}" data-tooltip="{% trans 'Backlog de seguimientos' %}"
                 class="{% if request.resolver_match.url_name == 'backlog_seguimientos' %}active{% endif %}">
                 <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1090,7 +1093,7 @@ window.avisarAlCargar = function (avisos) {
 
             <!-- ── Sidebar - Documentos Generales ── -->
             {% if request.user.is_superuser or perfil.es_admin or request.user.acceso_mto.ver_documentacion  %}
-            <a href="{% url 'mto:documentos_generales' %}" data-tooltip="Documentos Generales"
+            <a href="{% url 'mto:documentos_generales' %}" data-tooltip="{% trans 'Documentos Generales' %}"
                 class="{% if request.resolver_match.url_name == 'documentos_generales' %}active{% endif %}">
                 <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1122,7 +1125,7 @@ window.avisarAlCargar = function (avisos) {
 
             <!-- ── Sidebar - Plan de Mantenimiento ── -->
             {% if request.user.is_superuser or perfil.es_admin or request.user.acceso_mto.ver_plan_mantenimiento %}
-            <a href="#" id="link-plan-mantenimiento" data-tooltip="{% trans 'Plan de Mantenimiento' %}" data-base-url="{% url 'mto:lista_plan' %}" 
+            <a href="#" id="link-plan-mantenimiento" data-tooltip="{% trans 'Plan de mantenimiento' %}" data-base-url="{% url 'mto:lista_plan' %}" 
                 class="link-area-dinamico {% if request.resolver_match.url_name == 'lista_plan' %}active{% endif %}">
                 <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1195,7 +1198,7 @@ window.avisarAlCargar = function (avisos) {
         <!-- ── Usuarios ── -->
             {% if request.user.is_superuser or perfil.es_admin %}
             <div class="sidebar-section" style="margin-top:4px;">{% trans "Administración" %}</div>
-            <a href="{% url 'lista_usuarios' %}" data-tooltip="{% trans 'Usuarios' %}"
+            <a href="{% url 'lista_usuarios' %}" data-tooltip="{% trans 'Gestión de usuarios' %}"
                 class="{% if 'usuario' in request.resolver_match.url_name %}active{% endif %}">
                 <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1432,7 +1435,7 @@ window.avisarAlCargar = function (avisos) {
 
         <div class="sidebar-footer">
             <!-- Usuario actual -->
-            <button type="button" onclick="abrirModalUsuario()" class="user-menu-btn" title="{% trans 'Cambiar contraseña' %}"
+            <button type="button" onclick="abrirModalUsuario()" class="user-menu-btn" title="{% trans 'Mi perfil' %}"
                         style="all:unset; cursor:pointer; display:flex; align-items:center; gap:8px;
                         overflow:hidden; padding:8px 12px 4px; width:100%; box-sizing:border-box;
                         border-radius:7px; transition:background .15s;"
@@ -1462,7 +1465,7 @@ window.avisarAlCargar = function (avisos) {
 
             <!-- Dark mode toggle -->
             <div class="footer-row">
-                <button class="btn-theme" id="btn-theme" title="Cambiar tema" aria-label="Cambiar tema">
+                <button class="btn-theme" id="btn-theme" title="{% trans 'Cambiar tema' %}" aria-label="{% trans 'Cambiar tema' %}">
                     <svg id="icon-sun" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                               d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707M17.657 17.657l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z"/>
@@ -1820,6 +1823,16 @@ document.documentElement.classList.remove('sidebar-pre-collapsed');
 btnCollapse.addEventListener('click', () => {
     sidebar.classList.toggle('collapsed');
     localStorage.setItem('sidebar_collapsed', sidebar.classList.contains('collapsed') ? '1' : '0');
+});
+
+// Tooltips del menú colapsado: son ::after con position: fixed y sin top, así que toman la altura del
+// ícono al dibujar la página y no siguen el scroll del menú. Al pasar el mouse se les da la altura actual.
+sidebar.addEventListener('mouseover', e => {
+    const el = e.target.closest('[data-tooltip]');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--tip-y', (r.top + r.height / 2) + 'px');
+    el.classList.add('tip-y');
 });
 
 /* ── Sidebar como cajón en celular ── */
